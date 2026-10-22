@@ -417,6 +417,41 @@ public:
         return false;
     }
 
+    // -----------------------------------------------------------------
+    // Minimap support -- a lightweight, render-state-free snapshot of
+    // where every plate sits in the grid, for the overview minimap
+    // overlay in SlicerCorePlugin (see renderMultiPlateMinimap()).
+    // Deliberately just id+worldCenter rather than handing out
+    // PlateEntry itself: the minimap has no business touching
+    // plateModel/instanceModels/ghost state, only the same worldCenter
+    // used for layout/camera framing elsewhere in this class.
+    // -----------------------------------------------------------------
+    struct PlateMapEntry
+    {
+        std::string plateId;
+        glm::vec2 worldCenter{ 0.0f };
+    };
+
+    std::vector<PlateMapEntry> plateMapEntries() const
+    {
+        std::vector<PlateMapEntry> out;
+        out.reserve(m_plates.size());
+        for (auto& p : m_plates) out.push_back({ p.plateId, p.worldCenter });
+        return out;
+    }
+
+    // Grid cell size (world units) -- a plate's minimap footprint is a
+    // square of this size centered on its worldCenter, same convention
+    // rebuildSceneExtents() uses to derive m_sceneMinXZ/m_sceneMaxXZ.
+    float itemSize() const { return m_itemSize; }
+
+    // Already-computed bounds of the whole grid (all plates' worldCenter
+    // +/- itemSize/2) -- see rebuildSceneExtents(). Reused as-is so the
+    // minimap's world-to-screen mapping matches this layout exactly
+    // rather than recomputing a slightly different bounding box.
+    glm::vec2 sceneMinXZ() const { return m_sceneMinXZ; }
+    glm::vec2 sceneMaxXZ() const { return m_sceneMaxXZ; }
+
     // True while any plate is short of fully opaque -- used to decide
     // whether GL_BLEND needs to be enabled this frame, independent of
     // whether a transition is actively in flight (covers the one frame
@@ -478,7 +513,30 @@ public:
         float distanceForWidth = halfWidthNeeded / (std::tan(halfFovY) * aspect);
         float fitDistance = (std::max)(distanceForHeight, distanceForWidth) * 1.15f;   // small margin off the frustum edge
 
-        s.distance = glm::clamp(fitDistance, 400.0f, 3000.0f);
+        // Only a floor here, no ceiling. A hard upper clamp (previously
+        // 3000.0f) silently overrides the fit computation above once a
+        // grid's true required distance exceeds it -- fine for the
+        // handful of plates this was tuned against, but for larger grids
+        // (e.g. 30 plates) it stops the camera backing off far enough and
+        // the outer rows/columns get cropped by the frustum edges. The
+        // floor still matters: a 1-plate (or otherwise tiny) scene can
+        // compute a near-zero fitDistance, which would put the camera
+        // uncomfortably close.
+        s.distance = (std::max)(fitDistance, 400.0f);
+
+        // CameraState::farPlane defaults to a fixed 2000.0f (see
+        // I3DViewportGLRender.h), sized for the single-plate editable
+        // view, not a many-plate grid. Once s.distance above pushes the
+        // camera out past that, the far corners of the grid -- while
+        // correctly inside the frustum's screen-space bounds -- fall
+        // beyond the GL far clip plane and get culled, which looks
+        // exactly like the same "cropped edges" symptom the distance fix
+        // above addressed, just from depth clipping instead of framing.
+        // distance + the scene's own diagonal comfortably covers every
+        // corner regardless of yaw/pitch, +25% margin to match
+        // fitDistance's own margin above.
+        float sceneDiagonal = glm::length(m_sceneMaxXZ - m_sceneMinXZ);
+        s.farPlane = (s.distance + sceneDiagonal) * 1.25f;
         return s;
     }
 

@@ -121,6 +121,16 @@ public:
 
     void setTarget(const glm::vec3& target) { cancelCameraTransition(); m_camera.target = target; }
 
+    // Direct far-clip-plane override, deliberately NOT going through
+    // animateTo()'s target -- animateTo() always carries farPlane over
+    // from whatever it currently is (see its comment below), by design,
+    // so a target CameraState's farPlane is otherwise ignored. Callers
+    // that need the far plane to actually change for the camera move
+    // they're about to animate (e.g. beginSwitchToMultiPlate() sizing it
+    // for a large grid) must set it here FIRST so it's already the
+    // "current" value animateTo() carries over.
+    void setFarPlane(float farPlane) { m_camera.farPlane = farPlane; }
+
     // Absolute set � used by the gizmo's click-to-snap, distinct from
     // orbit()'s incremental delta used for drag.
     void setYawPitch(float yaw, float pitch)

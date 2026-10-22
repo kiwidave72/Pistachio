@@ -1261,6 +1261,12 @@ private:
     bool m_vpOrbitArmed = false;
     bool m_vpPanning = false;
 
+    // Accumulated |dx|+|dy| since the gizmo's own InvisibleButton was
+    // last pressed -- see renderGizmoOverlay(). Distinguishes "clicked
+    // the gizmo" (snap to face) from "dragged the gizmo" (orbit), since
+    // both start as the same mouse-down on the same widget.
+    float m_gizmoDragDistance = 0.0f;
+
     // -----------------------------------------------------------------------
     // Main panel
     // -----------------------------------------------------------------------
@@ -1716,51 +1722,147 @@ private:
     }
     void renderGizmoOverlay(ImVec2 viewportTopLeft, ImVec2 avail)
     {
-        const uint32_t gizmoSize = 200;
+        const uint32_t gizmoSize = 100;   // hit-test/projection area only now -- see below
         const float pad = 14.0f;
         ImVec2 gizmoScreenPos(
             viewportTopLeft.x + avail.x - gizmoSize - pad,
             viewportTopLeft.y + pad);
         ImVec2 gizmoCentre(gizmoScreenPos.x + gizmoSize * 0.5f, gizmoScreenPos.y + gizmoSize * 0.5f);
 
-        GLuint gizmoTex = m_viewportController->renderGizmoAndGetTexture(gizmoSize);
-
-        ImGui::SetCursorScreenPos(gizmoScreenPos);
-        if (gizmoTex)
-            ImGui::Image((ImTextureID)(intptr_t)gizmoTex, ImVec2((float)gizmoSize, (float)gizmoSize), ImVec2(0, 1), ImVec2(1, 0));
+        // Still rendered (updates the gizmo's internal view/proj matrices,
+        // used below by project2D()/hitTestFace()) but the old heavily
+        // chamfered/shaded GL cube texture is no longer displayed --
+        // replaced by a plain, hand-drawn cube below (flat pale faces,
+        // axis-colored edges) projected with this same view/proj, to
+        // match the reference gizmo's minimal style. It IS still a real
+        // cube, just drawn via project2D() + ImDrawList instead of GL --
+        // the reference frame that looked like a flat card was simply a
+        // near-top-down view of one, which foreshortens a cube's other
+        // faces down to thin edge-stubs.
+        m_viewportController->renderGizmoAndGetTexture(gizmoSize);
 
         ImDrawList* dl = ImGui::GetWindowDrawList();
-
         auto* gizmo = m_viewportController->gizmo();
+        glm::vec3 camFwd = gizmo->cameraForward();
+
+        // Face order fixed here (TOP,FRONT,RIGHT,BACK,LEFT,BTM = indices
+        // 0..5) -- the edge table below refers to faces by these indices,
+        // so this order can't change without updating that table too.
         struct LabelDef { glm::vec3 normal; const char* text; };
         LabelDef labels[] = {
             { { 0, 1, 0}, "TOP"  }, { { 0, 0, 1}, "FRONT"}, { { 1, 0, 0}, "RIGHT"},
             { { 0, 0,-1}, "BACK" }, { {-1, 0, 0}, "LEFT" }, { { 0,-1, 0}, "BTM"  },
         };
-        const float faceS = 0.72f;
-        glm::vec3 camFwd = gizmo->cameraForward();
-        for (auto& lb : labels)
+        bool faceVisible[6];
+        for (int i = 0; i < 6; ++i) faceVisible[i] = glm::dot(labels[i].normal, camFwd) < -0.05f;
+
+        // 8 corners of a plain (non-chamfered) unit cube in the gizmo's
+        // own local space -- h picked to roughly match where the old
+        // label projection (lb.normal * 0.72f) used to sit on the old
+        // chamfered cube's surface.
+        const float h = 0.75f;
+        glm::vec3 corners3D[8] = {
+            { -h,-h,-h }, {  h,-h,-h }, {  h, h,-h }, { -h, h,-h },
+            { -h,-h, h }, {  h,-h, h }, {  h, h, h }, { -h, h, h },
+        };
+        ImVec2 c2[8];
+        for (int i = 0; i < 8; ++i)
         {
-            if (glm::dot(lb.normal, camFwd) >= -0.1f) continue;
-            glm::vec2 local = gizmo->project2D(lb.normal * faceS, gizmoSize, gizmoSize);
-            ImVec2 screenPt(gizmoScreenPos.x + local.x, gizmoScreenPos.y + local.y);
-            ImVec2 ts = ImGui::CalcTextSize(lb.text);
-            float bpad = 3.0f;
-            dl->AddRectFilled(
-                ImVec2(screenPt.x - ts.x * 0.5f - bpad, screenPt.y - ts.y * 0.5f - bpad),
-                ImVec2(screenPt.x + ts.x * 0.5f + bpad, screenPt.y + ts.y * 0.5f + bpad),
-                IM_COL32(0, 0, 0, 90), 3.0f);
-            dl->AddText(ImVec2(screenPt.x - ts.x * 0.5f, screenPt.y - ts.y * 0.5f), IM_COL32(255, 255, 255, 245), lb.text);
+            glm::vec2 p = gizmo->project2D(corners3D[i], gizmoSize, gizmoSize);
+            c2[i] = ImVec2(gizmoScreenPos.x + p.x, gizmoScreenPos.y + p.y);
         }
 
+        // Each face's 4 corner indices, in perimeter order (winding
+        // doesn't matter for a filled convex quad -- only that it's a
+        // valid loop around the square, not a diagonal criss-cross).
+        static const int faceCornerIdx[6][4] = {
+            { 3, 2, 6, 7 },   // TOP    (+Y)
+            { 4, 5, 6, 7 },   // FRONT  (+Z)
+            { 1, 2, 6, 5 },   // RIGHT  (+X)
+            { 0, 1, 2, 3 },   // BACK   (-Z)
+            { 0, 4, 7, 3 },   // LEFT   (-X)
+            { 0, 1, 5, 4 },   // BTM    (-Y)
+        };
+        const ImU32 faceFill = IM_COL32(214, 214, 218, 235);
+        const ImU32 faceBorder = IM_COL32(120, 120, 125, 200);
+        const ImU32 labelColor = IM_COL32(40, 40, 45, 255);
+
+        // Smaller than the default UI font -- at gizmoSize=100 a
+        // full-size "FRONT"/"RIGHT" label barely fit the face quad (see
+        // the earlier "BACK" screenshot). CalcTextSizeA() (not the plain
+        // ImGui::CalcTextSize() the old code used) so centering matches
+        // this smaller size instead of the default font's.
+        ImFont* font = ImGui::GetFont();
+        const float labelFontSize = ImGui::GetFontSize() * 0.6f;
+
+        for (int i = 0; i < 6; ++i)
+        {
+            if (!faceVisible[i]) continue;
+            ImVec2 quad[4];
+            ImVec2 centre(0, 0);
+            for (int k = 0; k < 4; ++k) { quad[k] = c2[faceCornerIdx[i][k]]; centre.x += quad[k].x * 0.25f; centre.y += quad[k].y * 0.25f; }
+            dl->AddConvexPolyFilled(quad, 4, faceFill);
+            dl->AddPolyline(quad, 4, faceBorder, true, 1.0f);
+
+            ImVec2 ts = font->CalcTextSizeA(labelFontSize, FLT_MAX, 0.0f, labels[i].text);
+            dl->AddText(font, labelFontSize, ImVec2(centre.x - ts.x * 0.5f, centre.y - ts.y * 0.5f), labelColor, labels[i].text);
+        }
+
+        // Edges, colored by which world axis they run parallel to (a
+        // common orientation-cube convention: X=orange/red-ish,
+        // Y=green(up), Z=blue). Each edge sits between exactly 2 faces
+        // (indices into `labels`/`faceVisible` above); only drawn if at
+        // least one of those 2 is currently visible, so hidden-side
+        // edges don't clutter through the solid faces.
+        struct CubeEdge { int a, b, face1, face2; };
+        const ImU32 xCol = IM_COL32(220, 150, 60, 255);
+        const ImU32 yCol = IM_COL32(95, 200, 95, 255);
+        const ImU32 zCol = IM_COL32(90, 150, 230, 255);
+        static const CubeEdge edgeTemplate[12] = {
+            // X-parallel (BTM/TOP <-> BACK/FRONT)
+            { 0,1, 5,3 }, { 3,2, 0,3 }, { 4,5, 5,1 }, { 7,6, 0,1 },
+            // Y-parallel (LEFT/RIGHT <-> BACK/FRONT)
+            { 0,3, 4,3 }, { 1,2, 2,3 }, { 4,7, 4,1 }, { 5,6, 2,1 },
+            // Z-parallel (LEFT/RIGHT <-> BTM/TOP)
+            { 0,4, 4,5 }, { 1,5, 2,5 }, { 2,6, 2,0 }, { 3,7, 4,0 },
+        };
+        for (int e = 0; e < 12; ++e)
+        {
+            const CubeEdge& ed = edgeTemplate[e];
+            if (!faceVisible[ed.face1] && !faceVisible[ed.face2]) continue;
+            ImU32 col = (e < 4) ? xCol : (e < 8) ? yCol : zCol;
+            dl->AddLine(c2[ed.a], c2[ed.b], col, 1.6f);
+        }
+
+        // ---- Input: click-to-snap vs drag-to-orbit ---------------------
         ImVec2 mousePos = ImGui::GetMousePos();
         ImGui::SetCursorScreenPos(gizmoScreenPos);
         ImGui::InvisibleButton("##camgizmo", ImVec2((float)gizmoSize, (float)gizmoSize));
 
-        // Drag-to-orbit lives on the main viewport now (see renderBuildPlate())
-        // -- the gizmo itself only handles click-to-snap-to-face and the
-        // nudge arrows below.
-        if (ImGui::IsItemClicked(ImGuiMouseButton_Left))
+        // Both start as the same mouse-down on this one button, so they're
+        // told apart by how far the mouse actually moved before release --
+        // a real orbit-drag, not just IsAnyItemHovered() on the main
+        // viewport's own orbit logic seeing this button as "some other
+        // widget" and refusing to arm (which is what silently made
+        // dragging over the gizmo do nothing before: click-to-snap still
+        // fired since that only ever needed IsItemClicked() here, but
+        // nothing else was listening for a drag that started ON the
+        // gizmo itself).
+        if (ImGui::IsItemActivated())
+            m_gizmoDragDistance = 0.0f;
+
+        bool orbitAllowed = m_viewportController->activeId() != "multi_plate_scene";
+        if (ImGui::IsItemActive() && orbitAllowed)
+        {
+            ImVec2 delta = ImGui::GetIO().MouseDelta;
+            if (delta.x != 0.0f || delta.y != 0.0f)
+            {
+                m_gizmoDragDistance += std::fabs(delta.x) + std::fabs(delta.y);
+                m_viewportController->orbit(delta.x * 0.005f, -delta.y * 0.005f);
+            }
+        }
+
+        if (ImGui::IsItemDeactivated() && m_gizmoDragDistance < 4.0f)
         {
             m_viewportController->handleGizmoClick(mousePos.x - gizmoScreenPos.x, mousePos.y - gizmoScreenPos.y, gizmoSize);
         }
@@ -1775,16 +1877,195 @@ private:
         {
             float ax = gizmoCentre.x + std::cos(arr.angle) * arrowR;
             float ay = gizmoCentre.y - std::sin(arr.angle) * arrowR;
-            float as = 9.0f, tipAngle = arr.angle + glm::pi<float>();
+            float as = gizmoSize * 0.045f, tipAngle = arr.angle + glm::pi<float>();
             ImVec2 tip(ax + std::cos(tipAngle) * as, ay - std::sin(tipAngle) * as);
             ImVec2 lft(ax + std::cos(tipAngle + glm::half_pi<float>()) * as * 0.5f, ay - std::sin(tipAngle + glm::half_pi<float>()) * as * 0.5f);
             ImVec2 rgt(ax + std::cos(tipAngle - glm::half_pi<float>()) * as * 0.5f, ay - std::sin(tipAngle - glm::half_pi<float>()) * as * 0.5f);
             bool hov = glm::length(glm::vec2(mousePos.x - ax, mousePos.y - ay)) < as * 1.5f;
             dl->AddTriangleFilled(tip, lft, rgt, hov ? IM_COL32(230, 230, 230, 255) : IM_COL32(160, 160, 165, 200));
-            if (hov && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && m_viewportController->activeId() != "multi_plate_scene")
+            if (hov && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && orbitAllowed)
                 m_viewportController->orbit(arr.dYawRad, glm::radians(arr.dPitchDeg));
         }
     }
+    // -----------------------------------------------------------------------
+    // Multi-plate overview minimap -- bottom-left overlay showing every
+    // build plate's grid position (from MultiPlateSceneLayout::
+    // plateMapEntries(), the same worldCenter data the real layout uses)
+    // plus a highlighted footprint of whatever the main viewport's camera
+    // is actually looking at right now, so panning/zooming the multi-plate
+    // view doesn't leave the user wondering where the rest of the plates
+    // went.
+    //
+    // Now rendered unconditionally (not just while multi_plate_scene is
+    // active) -- it's a locator for the one shared CameraState, and
+    // stays meaningful from editable_scene too: it shows the active
+    // plate's grid cell among the others even though editable_scene
+    // itself re-centers that plate at the origin. No gating needed here
+    // beyond the m_multiPlateScene null-check below, since the plate
+    // grid data and world positions this reads never change based on
+    // which renderer is currently active.
+    //
+    // Draw-list only, no ImGui widgets/IDs -- matches renderGizmoOverlay's
+    // label rendering, and (unlike an InvisibleButton) means this can never
+    // register as IsAnyItemHovered() and interfere with the viewport's own
+    // pan/zoom input handling below.
+    // -----------------------------------------------------------------------
+    void renderMultiPlateMinimap(ImVec2 viewportTopLeft, ImVec2 avail)
+    {
+        if (!m_multiPlateScene) return;
+        auto& layout = m_multiPlateScene->sceneLayout();
+
+        auto plates = layout.plateMapEntries();
+        if (plates.empty()) return;
+
+        glm::vec2 sceneMin = layout.sceneMinXZ();
+        glm::vec2 sceneMax = layout.sceneMaxXZ();
+        glm::vec2 sceneSize = sceneMax - sceneMin;
+        if (sceneSize.x <= 0.0f || sceneSize.y <= 0.0f) return;
+
+        // ---- Re-derive the camera's ground-plane footprint --------------
+        // Same camPos/right/up formulas as ViewportController::pan() and
+        // MultiPlateSceneLayout::computeOverviewCamera() -- not exposed by
+        // either, so reconstructed here from the one shared CameraState.
+        // Intersecting the 4 frustum-corner rays with the y=0 ground plane
+        // gives the actual (possibly trapezoidal, since pitch != 90deg)
+        // footprint the user is currently seeing, rather than assuming a
+        // simple centered rectangle.
+        const CameraState& cam = m_viewportController->camera();
+
+        glm::vec3 camPos(
+            cam.target.x + cam.distance * std::cos(cam.pitch) * std::cos(cam.yaw),
+            cam.target.y + cam.distance * std::sin(cam.pitch),
+            cam.target.z + cam.distance * std::cos(cam.pitch) * std::sin(cam.yaw));
+
+        glm::vec3 forward = glm::normalize(cam.target - camPos);
+        glm::vec3 right(std::sin(cam.yaw), 0.0f, -std::cos(cam.yaw));
+        glm::vec3 up = -glm::normalize(glm::cross(right, forward));
+
+        float halfFovY = std::tan(cam.fovYRadians * 0.5f);
+        float halfFovX = halfFovY * m_lastViewportAspect;
+
+        const float cornerSX[4] = { -1.0f,  1.0f, 1.0f, -1.0f };
+        const float cornerSY[4] = { -1.0f, -1.0f, 1.0f,  1.0f };
+
+        glm::vec2 groundCorners[4];
+        glm::vec2 visMin(FLT_MAX), visMax(-FLT_MAX);
+        bool haveFootprint = true;
+
+        for (int i = 0; i < 4 && haveFootprint; ++i)
+        {
+            glm::vec3 dir = glm::normalize(forward + right * (halfFovX * cornerSX[i]) + up * (halfFovY * cornerSY[i]));
+            // Camera looking parallel to (or away from) the ground plane --
+            // can happen mid-transition between views. Skip the highlight
+            // for this frame rather than draw a nonsensical footprint;
+            // the plate list itself still renders below.
+            if (dir.y >= -1e-4f) { haveFootprint = false; break; }
+
+            float t = -camPos.y / dir.y;
+            glm::vec3 p = camPos + dir * t;
+            groundCorners[i] = glm::vec2(p.x, p.z);
+            visMin = glm::min(visMin, groundCorners[i]);
+            visMax = glm::max(visMax, groundCorners[i]);
+        }
+
+        // ---- Layout the overlay panel ------------------------------------
+        const ImVec2 mapSize(85.0f, 65.0f);   // half the previous 170x130
+        const float pad = 14.0f;
+        const float innerPad = 5.0f;
+        ImVec2 mapPos(viewportTopLeft.x + pad, viewportTopLeft.y + avail.y - mapSize.y - pad);
+
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(mapPos, ImVec2(mapPos.x + mapSize.x, mapPos.y + mapSize.y), IM_COL32(15, 15, 18, 195), 4.0f);
+        dl->AddRect(mapPos, ImVec2(mapPos.x + mapSize.x, mapPos.y + mapSize.y), IM_COL32(90, 90, 100, 220), 4.0f);
+
+        ImVec2 innerTL(mapPos.x + innerPad, mapPos.y + innerPad);
+        ImVec2 innerBR(mapPos.x + mapSize.x - innerPad, mapPos.y + mapSize.y - innerPad);
+        ImVec2 innerSize(innerBR.x - innerTL.x, innerBR.y - innerTL.y);
+
+        // Uniform scale (not independent X/Y) so square plate cells stay
+        // square on the minimap instead of stretching to fill a
+        // differently-proportioned panel; centered within innerSize on
+        // whichever axis has slack.
+        //
+        // The whole map is rendered rotated 90 degrees counterclockwise
+        // (see worldToMap() below), so the axis that fills the panel's
+        // WIDTH is world Z (sceneSize.y) and the one filling its HEIGHT
+        // is world X (sceneSize.x) -- swapped from the unrotated case.
+        float scale = (std::min)(innerSize.x / sceneSize.y, innerSize.y / sceneSize.x);
+        ImVec2 usedSize(sceneSize.y * scale, sceneSize.x * scale);
+        ImVec2 origin(innerTL.x + (innerSize.x - usedSize.x) * 0.5f, innerTL.y + (innerSize.y - usedSize.y) * 0.5f);
+
+        // world (x,z) -> minimap screen point, rotated 90 degrees
+        // counterclockwise from the "plain top-down" mapping. u0/v0 are
+        // that plain mapping (u0: world X left->right, v0: world Z
+        // bottom->top, top-down image convention); (u0,v0) -> (v0,u0) is
+        // that 90 deg CCW rotation with the row axis additionally flipped
+        // -- row 0 (largest world X / nearest the camera) lands at the
+        // BOTTOM of the panel, matching which physical row is actually
+        // in view (verified against the camera-footprint highlight; a
+        // plain (v0, 1-u0) rotation put row 0 at the top instead, which
+        // is where the highlighted plates showed up on the wrong edge).
+        auto worldToMap = [&](const glm::vec2& worldXZ) -> ImVec2 {
+            float u0 = (worldXZ.x - sceneMin.x) / sceneSize.x;
+            float v0 = 1.0f - (worldXZ.y - sceneMin.y) / sceneSize.y;
+            float u = v0;
+            float v = u0;
+            return ImVec2(origin.x + u * usedSize.x, origin.y + v * usedSize.y);
+            };
+
+        // Highlight fill for the camera's current ground footprint. Plain
+        // axis-aligned rectangle (visMin/visMax, the AABB of the frustum's
+        // ground-plane corners) rather than the true perspective-skewed
+        // quad -- easier to read at a glance and good enough at this
+        // scale, since worldToMap() is axis-aligned itself (a linear
+        // swap+flip, no rotation/shear), so a world-space AABB always
+        // lands as a screen-space AABB with no distortion. Drawn BEHIND
+        // the plate squares so plate borders/fills stay legible on top.
+        if (haveFootprint)
+        {
+            ImVec2 c0 = worldToMap(glm::vec2(visMin.x, visMin.y));
+            ImVec2 c1 = worldToMap(glm::vec2(visMax.x, visMax.y));
+            ImVec2 rMin((std::min)(c0.x, c1.x), (std::min)(c0.y, c1.y));
+            ImVec2 rMax((std::max)(c0.x, c1.x), (std::max)(c0.y, c1.y));
+            // The frustum can extend past the plate grid (e.g. zoomed out,
+            // or panned toward empty space beyond the outermost plates) --
+            // clamp to the panel's inner bounds so the highlight never
+            // draws bigger than the minimap itself.
+            rMin.x = (std::max)(rMin.x, innerTL.x); rMin.y = (std::max)(rMin.y, innerTL.y);
+            rMax.x = (std::min)(rMax.x, innerBR.x); rMax.y = (std::min)(rMax.y, innerBR.y);
+            if (rMax.x > rMin.x && rMax.y > rMin.y)
+            {
+                dl->AddRectFilled(rMin, rMax, IM_COL32(90, 150, 240, 70));
+                dl->AddRect(rMin, rMax, IM_COL32(120, 180, 255, 230), 0.0f, 0, 1.5f);
+            }
+        }
+
+        // Shrink each plate's drawn footprint below its true grid-cell
+        // pitch (layout.itemSize(), which already includes plate spacing)
+        // so cells render as smaller, clearly separated squares instead
+        // of a solid tiled block.
+        float halfItem = layout.itemSize() * 0.5f * 0.65f;
+        for (auto& p : plates)
+        {
+            float testHalfItem = layout.itemSize() * 0.5f;
+            bool visible = haveFootprint
+                && (p.worldCenter.x + testHalfItem) >= visMin.x && (p.worldCenter.x - testHalfItem) <= visMax.x
+                && (p.worldCenter.y + testHalfItem) >= visMin.y && (p.worldCenter.y - testHalfItem) <= visMax.y;
+
+            glm::vec2 cellMinW(p.worldCenter.x - halfItem, p.worldCenter.y - halfItem);
+            glm::vec2 cellMaxW(p.worldCenter.x + halfItem, p.worldCenter.y + halfItem);
+            ImVec2 a = worldToMap(cellMinW);
+            ImVec2 b = worldToMap(cellMaxW);
+            ImVec2 cellMin((std::min)(a.x, b.x), (std::min)(a.y, b.y));
+            ImVec2 cellMax((std::max)(a.x, b.x), (std::max)(a.y, b.y));
+
+            ImU32 fill = visible ? IM_COL32(120, 180, 255, 230) : IM_COL32(150, 150, 160, 150);
+            ImU32 border = visible ? IM_COL32(230, 240, 255, 255) : IM_COL32(90, 90, 100, 200);
+            dl->AddRectFilled(cellMin, cellMax, fill, 2.0f);
+            dl->AddRect(cellMin, cellMax, border, 2.0f, 0, visible ? 1.8f : 1.0f);
+        }
+    }
+
     // editable_scene always re-centers whichever plate is active at world
     // origin, so its own default*() camera hooks are always the right
     // "come back to the single-plate view" target -- shared by the
@@ -1999,6 +2280,14 @@ private:
 
         CameraState fromCam = m_viewportController->camera();
         CameraState toCam = m_multiPlateScene->sceneLayout().computeOverviewCamera(fromCam.fovYRadians, m_lastViewportAspect);
+
+        // animateTo() carries farPlane over from the CURRENT camera, not
+        // the target -- set it here first so the transition (and the
+        // settled multi-plate view) actually get toCam's larger far
+        // plane instead of silently keeping whatever editable_scene was
+        // using. See setFarPlane()'s comment.
+        m_viewportController->setFarPlane(toCam.farPlane);
+
         printf("[SlicerCorePlugin][toggle->multi] lastViewportAspect=%.4f fovY=%.4f\n", m_lastViewportAspect, fromCam.fovYRadians);
         printf("[SlicerCorePlugin][toggle->multi] FROM target=(%.2f,%.2f,%.2f) distance=%.2f yaw=%.4f pitch=%.4f\n",
             fromCam.target.x, fromCam.target.y, fromCam.target.z, fromCam.distance, fromCam.yaw, fromCam.pitch);
@@ -2264,6 +2553,14 @@ private:
         }
 
         renderGizmoOverlay(viewportTopLeft, avail);
+
+        // Always visible now, not just while multi_plate_scene is active
+        // -- it's a locator for the one shared camera (see
+        // ViewportController's class comment), which stays meaningful
+        // even from editable_scene: it shows where the active plate's
+        // grid cell sits among the others. renderMultiPlateMinimap()
+        // itself already no-ops if m_multiPlateScene has no plates.
+        renderMultiPlateMinimap(viewportTopLeft, avail);
 
         if (m_viewportController->activeLayerCount() > 0)
         {
