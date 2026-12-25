@@ -139,30 +139,6 @@ namespace {
         return space;
     }
 
-    // "Plate 3" for the third plate, or the next number that is not in use.
-    std::string newPlateName(const domain::v1::Project& project)
-    {
-        for (size_t number = project.buildPlates.size() + 1;; ++number)
-        {
-            const std::string name = "Plate " + std::to_string(number);
-            const bool isUsed = std::any_of(project.buildPlates.begin(), project.buildPlates.end(),
-                [&](const domain::v1::BuildPlate* plate) { return plate && plate->name == name; });
-            if (!isUsed) return name;
-        }
-    }
-
-    domain::v1::BuildPlate& addPlateLike(const domain::v1::BuildPlate& original, domain::v1::Project& project)
-    {
-        auto plate = std::make_unique<domain::v1::BuildPlate>();
-        plate->Id = utils::generateGuid();
-        plate->name = newPlateName(project);
-        plate->label = "Added by arrange";
-        plate->buildPlateModel = original.buildPlateModel;
-
-        project.buildPlates.push_back(plate.get());
-        return *plate.release();
-    }
-
     void place(domain::v1::ModelInstance& part, const Mesh& mesh, glm::vec2 footprintCenter)
     {
         const glm::vec2 origin = footprintCenter - Footprint(mesh).centerOffset;
@@ -171,8 +147,32 @@ namespace {
 
 }
 
+std::string numberedPlateName(const domain::v1::Project& project, const std::string& base, size_t number)
+{
+    for (;; ++number)
+    {
+        const std::string name = base + " " + std::to_string(number);
+        const bool isUsed = std::any_of(project.buildPlates.begin(), project.buildPlates.end(),
+            [&](const domain::v1::BuildPlate* plate) { return plate && plate->name == name; });
+        if (!isUsed) return name;
+    }
+}
+
+domain::v1::BuildPlate& addPlateLike(const domain::v1::BuildPlate& original, domain::v1::Project& project,
+    const std::string& name, const std::string& label)
+{
+    auto plate = std::make_unique<domain::v1::BuildPlate>();
+    plate->Id = utils::generateGuid();
+    plate->name = name;
+    plate->label = label;
+    plate->buildPlateModel = original.buildPlateModel;
+
+    project.buildPlates.push_back(plate.get());
+    return *plate.release();
+}
+
 ports::ArrangeResult arrangeBuildPlate(domain::v1::Project& project, domain::v1::BuildPlate& plate,
-    const domain::v1::ModelCache& cache)
+    const domain::v1::ModelCache& cache, Overflow overflow)
 {
     ports::ArrangeResult result;
     if (!hasMesh(plate))
@@ -186,8 +186,11 @@ ports::ArrangeResult arrangeBuildPlate(domain::v1::Project& project, domain::v1:
     // The first one is the plate itself, which starts empty. New plates are
     // added at the end, so the parts after it can use them too.
     std::vector<PlateSpace> spaces{ PlateSpace(plate) };
-    for (auto* other : project.buildPlates)
-        if (other && other != &plate && hasMesh(*other)) spaces.push_back(spaceAround(*other, cache));
+    if (overflow == Overflow::AnyPlate)
+    {
+        for (auto* other : project.buildPlates)
+            if (other && other != &plate && hasMesh(*other)) spaces.push_back(spaceAround(*other, cache));
+    }
 
     struct Part
     {
@@ -247,7 +250,10 @@ ports::ArrangeResult arrangeBuildPlate(domain::v1::Project& project, domain::v1:
 
         if (!spot)
         {
-            spaces.emplace_back(addPlateLike(bigEnough->plate(), project));
+            spaces.emplace_back(overflow == Overflow::OwnPlates
+                ? addPlateLike(plate, project, numberedPlateName(project, plate.name, 2), plate.label)
+                : addPlateLike(bigEnough->plate(), project,
+                    numberedPlateName(project, "Plate", project.buildPlates.size() + 1), "Added by arrange"));
             target = &spaces.back();
             spot = target->findSpot(footprint.halfSize);
             ++result.platesAdded;

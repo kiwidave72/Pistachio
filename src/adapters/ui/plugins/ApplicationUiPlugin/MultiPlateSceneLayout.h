@@ -519,18 +519,20 @@ public:
             glm::vec3(m_sceneMaxXZ.x, 0.0f, m_sceneMaxXZ.y),
         };
 
-        float halfWidthNeeded = 0.0f, halfHeightNeeded = 0.0f;
+        // The distance at which every corner is inside the frustum. A corner
+        // nearer to the camera than the target looks bigger, so it needs
+        // extra distance (dot(offset, forward) is negative there).
+        const float tanHalfY = std::tan(fovYRadians * 0.5f);
+        const float tanHalfX = tanHalfY * aspect;
+        float fitDistance = 0.0f;
         for (auto& c : corners)
         {
-            glm::vec3 offset = c - s.target;
-            halfWidthNeeded = (std::max)(halfWidthNeeded, std::fabs(glm::dot(offset, right)));
-            halfHeightNeeded = (std::max)(halfHeightNeeded, std::fabs(glm::dot(offset, up)));
+            const glm::vec3 offset = c - s.target;
+            const float forWidth = std::fabs(glm::dot(offset, right)) / tanHalfX;
+            const float forHeight = std::fabs(glm::dot(offset, up)) / tanHalfY;
+            fitDistance = (std::max)(fitDistance, (std::max)(forWidth, forHeight) - glm::dot(offset, forward));
         }
-
-        float halfFovY = fovYRadians * 0.5f;
-        float distanceForHeight = halfHeightNeeded / std::tan(halfFovY);
-        float distanceForWidth = halfWidthNeeded / (std::tan(halfFovY) * aspect);
-        float fitDistance = (std::max)(distanceForHeight, distanceForWidth) * 1.15f;   // small margin off the frustum edge
+        fitDistance *= 1.1f;   // small margin off the frustum edge
 
         // Only a floor here, no ceiling. A hard upper clamp (previously
         // 3000.0f) silently overrides the fit computation above once a

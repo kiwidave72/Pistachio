@@ -53,6 +53,15 @@ namespace ports {
         virtual void addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
             const std::vector<std::string>& stlPaths) = 0;
 
+        // Adds the parts as addParts() does, but on one plate for each folder
+        // that directly holds some of the files, named after the folder, and
+        // arranges those plates. Parts that do not fit go to further plates for
+        // the same folder. The plates are added to the project of the given
+        // plate. If that is the project's only plate and is empty, the first
+        // folder uses it.
+        virtual ArrangeResult addPartsByFolder(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
+            const std::vector<std::string>& stlPaths) = 0;
+
         // Lays the plate's parts out from the centre, largest first. A part
         // that does not fit moves to the first other plate of the project
         // with room for it, or else to a new plate added at the end. The parts

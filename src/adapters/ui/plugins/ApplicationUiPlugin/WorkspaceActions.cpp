@@ -148,6 +148,36 @@ void WorkspaceActions::addParts(const std::vector<std::string>& stlPaths)
         });
 }
 
+void WorkspaceActions::distributeParts(const std::vector<std::string>& stlPaths,
+    const DistributePartsDialog::Choice& choice)
+{
+    if (!viewsReady()) return;
+
+    // One undo step, which also brings back a replaced workspace.
+    m_ctx.history()->execute(*m_ctx.workspace, "Drop Models", [this, &stlPaths, &choice]()
+        {
+            if (choice.newWorkspace) m_ctx.workspaces()->createNew(*m_ctx.workspace);
+
+            auto* buildPlate = m_ctx.navigation().currentBuildPlate();
+            if (!buildPlate) return;
+
+            // Scenes are refreshed by k_workspaceHistoryChanged.
+            if (choice.platePerFolder)
+            {
+                dismissNotice();
+                m_notice = describe(m_ctx.workspaces()->addPartsByFolder(*m_ctx.workspace, buildPlate->Id, stlPaths));
+            }
+            else
+            {
+                m_ctx.workspaces()->addParts(*m_ctx.workspace, buildPlate->Id, stlPaths);
+                arrangeWithoutUndo();
+            }
+            save();
+        });
+
+    m_views.showAllPlates();
+}
+
 void WorkspaceActions::slice()
 {
     auto* buildPlate = m_ctx.navigation().currentBuildPlate();

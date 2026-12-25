@@ -660,7 +660,9 @@ add_library(pistachio_application_ui SHARED
     src/adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViewport.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/CameraGizmoOverlay.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/DistributePartsDialog.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/EditableSceneGLRender.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/ModalPanel.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/MultiPlateMinimap.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/MultiPlateSceneGLRender.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.cpp

@@ -20,15 +20,43 @@
 
 namespace {
 
-    domain::v1::BuildPlate* findBuildPlate(const domain::v1::Workspace& ws, const std::string& id)
+    struct PlateInProject
+    {
+        domain::v1::Project* project = nullptr;
+        domain::v1::BuildPlate* plate = nullptr;   // null if not found
+    };
+
+    PlateInProject findBuildPlate(const domain::v1::Workspace& ws, const std::string& id)
     {
         for (auto* project : ws.projects)
         {
             if (!project) continue;
             for (auto* plate : project->buildPlates)
-                if (plate && plate->Id == id) return plate;
+                if (plate && plate->Id == id) return { project, plate };
         }
-        return nullptr;
+        return {};
+    }
+
+    // The folder's name. With its parent's name in front if a plate for another
+    // folder has the same one, and a number if this folder has a plate already.
+    std::string folderPlateName(const domain::v1::Project& project, const std::filesystem::path& folder)
+    {
+        auto findPlate = [&](const std::string& name) -> const domain::v1::BuildPlate*
+            {
+                for (const auto* plate : project.buildPlates)
+                    if (plate && plate->name == name) return plate;
+                return nullptr;
+            };
+
+        // Names have to be UTF-8 to be saved as JSON.
+        std::string name = folder.filename().u8string();
+        if (name.empty()) name = "Parts";   // the root of a drive
+
+        const auto* sameName = findPlate(name);
+        if (sameName && sameName->label != folder.u8string())
+            name = folder.parent_path().filename().u8string() + "/" + name;
+
+        return findPlate(name) ? numberedPlateName(project, name, 2) : name;
     }
 
 }
@@ -200,7 +228,7 @@ bool WorkspaceService::save(const domain::v1::WorkspaceStore& store, const std::
     }
 }
 
-void WorkspaceService::addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
+std::vector<std::unique_ptr<domain::v1::ModelInstance>> WorkspaceService::createParts(
     const std::vector<std::string>& stlPaths)
 {
     adapters::scanning::FolderScanner scanner;
@@ -251,10 +279,17 @@ void WorkspaceService::addParts(domain::v1::WorkspaceStore& store, const std::st
         auto instances = factory.createFromFileMeta(*asset, model->mesh.get());
         std::move(instances.begin(), instances.end(), std::back_inserter(added));
     }
+    return added;
+}
+
+void WorkspaceService::addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
+    const std::vector<std::string>& stlPaths)
+{
+    auto added = createParts(stlPaths);
 
     store.commit([&](domain::v1::Workspace& ws)
         {
-            auto* plate = findBuildPlate(ws, buildPlateId);
+            auto* plate = findBuildPlate(ws, buildPlateId).plate;
             if (!plate)
             {
                 printf("[WorkspaceService] addParts: no build plate %s\n", buildPlateId.c_str());
@@ -264,22 +299,81 @@ void WorkspaceService::addParts(domain::v1::WorkspaceStore& store, const std::st
         });
 }
 
+ports::ArrangeResult WorkspaceService::addPartsByFolder(domain::v1::WorkspaceStore& store,
+    const std::string& buildPlateId, const std::vector<std::string>& stlPaths)
+{
+    struct Folder
+    {
+        std::filesystem::path path;
+        std::vector<std::string> files;
+        std::vector<std::unique_ptr<domain::v1::ModelInstance>> parts;
+    };
+
+    // In the order the files were given.
+    std::vector<Folder> folders;
+    for (const std::string& file : stlPaths)
+    {
+        const std::filesystem::path path = std::filesystem::path(file).parent_path().make_preferred();
+        auto folder = std::find_if(folders.begin(), folders.end(), [&](const Folder& f) { return f.path == path; });
+        if (folder == folders.end())
+        {
+            folders.emplace_back();
+            folder = std::prev(folders.end());
+            folder->path = path;
+        }
+        folder->files.push_back(file);
+    }
+    for (Folder& folder : folders) folder.parts = createParts(folder.files);
+
+    ports::ArrangeResult result;
+    store.commit([&](domain::v1::Workspace& ws)
+        {
+            const auto [project, original] = findBuildPlate(ws, buildPlateId);
+            if (!original)
+            {
+                printf("[WorkspaceService] addPartsByFolder: no build plate %s\n", buildPlateId.c_str());
+                return;
+            }
+            bool useOriginal = project->buildPlates.size() == 1 && original->modelInstances.empty();
+
+            for (Folder& folder : folders)
+            {
+                if (folder.parts.empty()) continue;
+
+                const std::string name = folderPlateName(*project, folder.path);
+                const std::string label = folder.path.u8string();
+                domain::v1::BuildPlate* plate = original;
+                if (useOriginal)
+                {
+                    plate->name = name;
+                    plate->label = label;
+                    useOriginal = false;
+                }
+                else
+                {
+                    plate = &addPlateLike(*original, *project, name, label);
+                }
+
+                plate->modelInstances = std::move(folder.parts);
+                ports::ArrangeResult arranged = arrangeBuildPlate(*project, *plate, m_cache, Overflow::OwnPlates);
+                result.movedToOtherPlates += arranged.movedToOtherPlates;
+                result.platesAdded += arranged.platesAdded;
+                std::move(arranged.tooBig.begin(), arranged.tooBig.end(), std::back_inserter(result.tooBig));
+            }
+        });
+    return result;
+}
+
 ports::ArrangeResult WorkspaceService::arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId)
 {
     ports::ArrangeResult result;
     store.commit([&](domain::v1::Workspace& ws)
         {
-            for (auto* project : ws.projects)
-            {
-                if (!project) continue;
-                for (auto* plate : project->buildPlates)
-                {
-                    if (!plate || plate->Id != buildPlateId) continue;
-                    result = arrangeBuildPlate(*project, *plate, m_cache);
-                    return;   // arranging can add plates, so don't go on with this loop
-                }
-            }
-            printf("[WorkspaceService] arrange: no build plate %s\n", buildPlateId.c_str());
+            const auto [project, plate] = findBuildPlate(ws, buildPlateId);
+            if (plate)
+                result = arrangeBuildPlate(*project, *plate, m_cache);
+            else
+                printf("[WorkspaceService] arrange: no build plate %s\n", buildPlateId.c_str());
         });
     return result;
 }

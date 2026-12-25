@@ -2,6 +2,7 @@
 
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/DistributePartsDialog.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/StartupSplash.h"
 #include "ports/Contributions.h"
 
@@ -37,6 +38,8 @@ public:
     // The same, but not as an undo step of its own.
     void arrangeWithoutUndo();
     void addParts(const std::vector<std::string>& stlPaths);
+    // Adds them as chosen in the dialog, then shows all plates.
+    void distributeParts(const std::vector<std::string>& stlPaths, const DistributePartsDialog::Choice& choice);
     void slice();
 
     std::optional<std::string> browseStlFolder();
