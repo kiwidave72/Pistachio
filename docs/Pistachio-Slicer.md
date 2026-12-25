@@ -74,6 +74,8 @@ A project may contain multiple build plates.
 
 Each build plate can generate independent output.
 
+Its size comes from the settings, see [Pistachio-Core](Pistachio-Core.md#build-plate-size-and-grid).
+
 ---
 
 ## Model
