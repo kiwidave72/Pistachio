@@ -213,6 +213,16 @@ public:
         }
     }
 
+    // Without the build plates. Leaves out plates that have faded away.
+    void renderParts(GLuint shader, const domain::v1::RenderCameraContext& cameraContext)
+    {
+        for (auto& p : m_plates)
+        {
+            if (p.ghostFactor <= 0.0f) continue;
+            for (auto& m : p.instanceModels) m->render(shader, cameraContext, p.instanceRenderCenter);
+        }
+    }
+
     // Parts only, the build plates have no edge lines.
     void renderPartEdges(PartEdgeRenderer& edges, const domain::v1::RenderCameraContext& cameraContext)
     {

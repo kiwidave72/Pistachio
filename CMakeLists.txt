@@ -674,6 +674,7 @@ add_library(pistachio_application_ui SHARED
     src/adapters/rendering/CameraGizmoGLRender.cpp
     src/adapters/rendering/MeshEdges.cpp
     src/adapters/rendering/PartEdgeRenderer.cpp
+    src/adapters/rendering/PlateReflection.cpp
     src/adapters/rendering/RenderModel.cpp
 )
 

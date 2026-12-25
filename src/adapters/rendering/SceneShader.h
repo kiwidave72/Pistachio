@@ -10,6 +10,9 @@
 // A build plate also has grid lines, calculated for each pixel instead of
 // read from an image, so that they stay sharp at any zoom and fit any plate
 // size. They start at the front left corner, where parts have position 0, 0.
+//
+// The top of a plate is also a little shiny, like satin metal: it reflects a
+// soft light, and the parts that stand on it (see PlateReflection.h).
 
 inline constexpr float k_plateGridSpacing = 20.0f;   // mm
 
@@ -18,12 +21,17 @@ inline constexpr const char* k_sceneVS = R"GLSL(
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNrm;
 uniform mat4 uModel, uView, uProj;
+uniform bool uMirrored;       // draws the reflection, upside down below the plate
 out vec3 vNormal;
 out vec3 vMeshPos;
+out vec3 vWorldPos;           // never mirrored
 void main() {
     vNormal = mat3(uModel) * aNrm;
     vMeshPos = aPos;
-    gl_Position = uProj * uView * uModel * vec4(aPos, 1.0);
+    vec4 world = uModel * vec4(aPos, 1.0);
+    vWorldPos = world.xyz;
+    if (uMirrored) world.y = -world.y;
+    gl_Position = uProj * uView * world;
 }
 )GLSL";
 
@@ -31,14 +39,25 @@ inline constexpr const char* k_sceneFS = R"GLSL(
 #version 330 core
 in vec3 vNormal;
 in vec3 vMeshPos;
+in vec3 vWorldPos;
 uniform vec3 uCamPos, uLightDir, uBaseColor;
 uniform float uGhostFactor;
 uniform float uGridSpacing;   // mm, 0 for no grid
 uniform vec3 uGridOrigin;
+uniform bool uMirrored;
+uniform bool uHasReflection;
+uniform sampler2D uReflection;   // mirrored parts, color already multiplied by alpha
+uniform vec2 uViewport;          // pixels
 out vec4 FragColor;
 
 const float k_lineWidth = 0.6;      // mm, but never thinner than a pixel
 const float k_lineDarkness = 0.55;
+
+const float k_partReflection = 0.30;       // seen from above, more at a flat angle
+const float k_reflectionHeight = 70.0;     // mm, higher up a part reflects less
+const float k_reflectionBlur = 0.003;      // of the height of the view
+const vec3 k_lightColor = vec3(1.0, 0.99, 0.97);
+const float k_lightReflection = 0.30;
 
 // 0 between the grid lines, 1 on them.
 float gridLine() {
@@ -52,14 +71,53 @@ float gridLine() {
     return max(line.x, line.y);
 }
 
+// The parts mirrored in the plate, slightly blurred.
+vec4 reflectedParts() {
+    vec2 uv = gl_FragCoord.xy / uViewport;
+    vec2 blur = k_reflectionBlur * vec2(uViewport.y / uViewport.x, 1.0);
+    vec4 sum = vec4(0.0);
+    for (int x = -2; x <= 2; ++x)
+        for (int y = -2; y <= 2; ++y)
+            sum += texture(uReflection, uv + 0.5 * vec2(x, y) * blur);
+    return sum / 25.0;
+}
+
+// Adds what the shiny top of a plate reflects to its own color.
+vec3 addReflections(vec3 color) {
+    vec3 toCamera = normalize(uCamPos - vWorldPos);
+    float flatness = pow(1.0 - clamp(toCamera.y, 0.0, 1.0), 3.0);
+
+    // A long, soft lamp above the plate. It has a fixed place, so its
+    // reflection moves over the plate when the camera does.
+    vec3 mirrored = vec3(-toCamera.x, toCamera.y, -toCamera.z);
+    float across = dot(mirrored, normalize(vec3(0.75, 0.0, 0.66))) + 0.45;
+    float lamp = exp(-across * across / 0.03);
+    color += k_lightColor * k_lightReflection * lamp * (0.6 + 0.4 * flatness);
+
+    if (uHasReflection) {
+        vec4 parts = reflectedParts() * (k_partReflection + 0.4 * flatness);
+        color = color * (1.0 - parts.a) + parts.rgb;
+    }
+    return color;
+}
+
 void main() {
+    if (uMirrored && vWorldPos.y < 0.0) discard;   // below the top of the plate
+
     // Floor raised from 0.2 -- surfaces facing away from the light (e.g. a
     // mostly-horizontal plate seen at a typical orbit angle) were regularly
     // landing at or near the old floor, whatever their color was.
     float diff = max(dot(normalize(vNormal), -normalize(uLightDir)), 0.55);
     vec3 color = uBaseColor * diff;
-    if (uGridSpacing > 0.0 && abs(vMeshPos.z - uGridOrigin.z) < 0.01)   // only the top
+    if (uMirrored) {
+        float alpha = uGhostFactor * exp(-vWorldPos.y / k_reflectionHeight);
+        FragColor = vec4(color * alpha, alpha);
+        return;
+    }
+    if (uGridSpacing > 0.0 && abs(vMeshPos.z - uGridOrigin.z) < 0.01) {   // only the top
         color *= 1.0 - k_lineDarkness * gridLine();
+        color = addReflections(color);
+    }
     FragColor = vec4(color, uGhostFactor);
 }
 )GLSL";

@@ -201,6 +201,11 @@ public:
             m_plateModel->render(shader, cameraContext, m_plateOffset);
             hidePlateGrid(shader);
         }
+        renderParts(shader, cameraContext);
+    }
+
+    void renderParts(GLuint shader, const domain::v1::RenderCameraContext& cameraContext)
+    {
         for (auto& m : m_instanceModels) m->render(shader, cameraContext, m_instanceOffset);
     }
 
