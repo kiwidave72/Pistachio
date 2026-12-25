@@ -162,6 +162,21 @@ void TaskRunner::waitAll()
                 s.thread_.join();
 }
 
+void TaskRunner::shutdown()
+{
+    waitAll();
+
+    {
+        std::lock_guard<std::mutex> lk(mtx_);
+        entries_.clear();
+    }
+    {
+        std::lock_guard<std::mutex> lk(cbMtx_);
+        pendingCallbacks_.clear();
+    }
+    onAllCompleted = nullptr;
+}
+
 void TaskRunner::pruneFinished(float retainSeconds)
 {
     auto now = std::chrono::steady_clock::now();

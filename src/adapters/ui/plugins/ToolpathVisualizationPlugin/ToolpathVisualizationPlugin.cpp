@@ -7,6 +7,7 @@
 #include "ports/IViewportRendererRegistry.h"
 #include "core/ServiceRegistry.h"
 #include "ports/IEventBus.h"
+#include "ports/EventSubscriptions.h"
 #include "domain/ToolpathStore.h"
 #include "domain/ToolpathBinaryIO.h"
 
@@ -68,7 +69,7 @@ public:
 
 
 
-        m_eventBus->subscribe("toolpathStore.updated", [this, &svc](const std::string&) {
+        m_subscriptions.add(*m_eventBus, "toolpathStore.updated", [this, &svc](const std::string&) {
             auto* store = svc.application->services().resolve<domain::v1::ToolpathStore>();
             if (store && store->hasToolpath())
                 m_ribbon->setToolpath(*store->get());
@@ -95,15 +96,15 @@ public:
             m_debugComparison->loadToolpath(toolpath);
      
 
-       m_eventBus->subscribe("debug.toggle.model", [this](const std::string& payload) {
+       m_subscriptions.add(*m_eventBus, "debug.toggle.model", [this](const std::string& payload) {
             if (m_debugComparison) m_debugComparison->setShowModel(payload == "1");
             });
 
-       m_eventBus->subscribe("debug.toggle.solidshader", [this](const std::string& payload) {
+       m_subscriptions.add(*m_eventBus, "debug.toggle.solidshader", [this](const std::string& payload) {
            if (m_debugComparison) m_debugComparison->setUseSolidShader(payload == "1");
            });
 
-       m_eventBus->subscribe("debug.toggle.ribbon", [this](const std::string& payload) {
+       m_subscriptions.add(*m_eventBus, "debug.toggle.ribbon", [this](const std::string& payload) {
             if (m_debugComparison) m_debugComparison->setShowRibbon(payload == "1");
             });
     }
@@ -111,6 +112,7 @@ public:
     void onUnload(UiHostServices& svc, domain::DataContext& dataContext) override
     {
         printf("[ToolpathVisualization] onUnload\n");
+        m_subscriptions.clear();
 
         if (svc.application)
         {
@@ -133,6 +135,7 @@ private:
     std::unique_ptr<DebugComparisonGLRender>  m_debugComparison;
 
     ports::IEventBus* m_eventBus = nullptr;
+    ports::EventSubscriptions m_subscriptions;
 
 };
 

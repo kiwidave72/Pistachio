@@ -235,6 +235,9 @@ namespace core {
             m_renderer->shutdown();
         }
 
+        // Before the UI adapter, which unloads the plugins the tasks belong to.
+        taskRunner->shutdown();
+
         if (m_uiAdapter) {
             m_uiAdapter->shutdown();
         }

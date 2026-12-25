@@ -13,6 +13,7 @@
 #include "domain/ToolpathStore.h"
 #include "ports/IConfigPort.h"
 #include "ports/IEventBus.h"
+#include "ports/EventSubscriptions.h"
 #include "adapters/plugins/ToolpathEnginePlugin/ImportPhase.h"
 #include "adapters/plugins/ToolpathEnginePlugin/ValidationPhase.h"
 #include "adapters/plugins/ToolpathEnginePlugin/AccelerationPhase.h"
@@ -117,7 +118,7 @@ public:
         {
             // payload = buildPlateId. Fired by the UI (SlicerCorePlugin)
             // whenever the user actually triggers a slice, not automatic.
-            m_eventBus->subscribe("run.pipeline", [this](const std::string& buildPlateId)
+            m_subscriptions.add(*m_eventBus, "run.pipeline", [this](const std::string& buildPlateId)
                 {
                     onRunPipeline(buildPlateId);
                 });
@@ -131,6 +132,7 @@ public:
     void onUnload(core::IApplication& app) override
     {
         printf("[ToolpathEngine] onUnload\n");
+        m_subscriptions.clear();
     }
 
 
@@ -141,6 +143,7 @@ private:
     domain::v1::ToolpathStore* m_toolPathStore = nullptr;
     ports::IConfigPort* m_config = nullptr;
     ports::IEventBus* m_eventBus = nullptr;
+    ports::EventSubscriptions m_subscriptions;
     TaskRunner* m_taskRunner = nullptr;
 
     void onRunPipeline(const std::string& buildPlateId)
