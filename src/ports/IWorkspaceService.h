@@ -57,7 +57,7 @@ namespace ports {
         // asks for (_x2). The files do not have to be in the STL library: a
         // part from elsewhere keeps the location of its file, so that load()
         // finds it again. Returns the names of the files that no model could
-        // be read from.
+        // be read from. A hidden plate is shown when parts are added to it.
         virtual std::vector<std::string> addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
             const std::vector<std::string>& stlPaths) = 0;
 
@@ -72,14 +72,19 @@ namespace ports {
 
         // Lays the plate's parts out from the centre, largest first. A part
         // that does not fit moves to the first other plate of the project
-        // with room for it, or else to a new plate added at the end. The parts
-        // already on other plates stay where they are. Parts bigger than an
+        // with room for it, or else to a new plate added at the end, but never
+        // to a hidden plate. The parts already on other plates stay where they
+        // are. Parts bigger than an
         // empty plate stay with this one, placed next to it.
         virtual ArrangeResult arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId) = 0;
 
         // Shows or hides a part. A hidden part is not drawn and not sliced, but
         // keeps its place on the plate, also when arranging.
         virtual void setPartVisible(domain::v1::WorkspaceStore& store, const std::string& instanceId, bool visible) = 0;
+
+        // Shows or hides a plate with everything on it. The parts keep their own
+        // setting for when the plate is shown again.
+        virtual void setPlateVisible(domain::v1::WorkspaceStore& store, const std::string& buildPlateId, bool visible) = 0;
 
         // Makes all plates the size that is in the settings now. New and loaded
         // plates have it already, so this is for when the settings change.

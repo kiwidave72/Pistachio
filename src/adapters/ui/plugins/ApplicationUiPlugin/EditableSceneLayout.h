@@ -107,6 +107,9 @@ public:
             m_plateStrategy->setHeightOffset(offsets.plateHeightOffset);
         }
 
+        // Measured all the same, for the camera, but there is nothing to draw.
+        if (!plate->visible) return;
+
         if (plate->buildPlateModel)
         {
             auto rm = std::make_shared<RenderModel>();

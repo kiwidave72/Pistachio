@@ -49,7 +49,8 @@ namespace {
         "  --arrange            Arrange the plate. Parts that do not fit move to the other\n"
         "                       plates, or to new ones\n"
         "  --save <file>        Save the workspace, for example after arranging\n"
-        "  --slice              Slice the plate, without the hidden parts\n"
+        "  --slice              Slice the plate, without the hidden parts. Fails if\n"
+        "                       the plate itself is hidden\n"
         "  --toolpath <file>    Save the toolpath, as JSON if the name ends in .json,\n"
         "                       otherwise in Pistachio's binary format. Implies --slice\n"
         "  --library <folder>   STL folder to use instead of the one in the settings\n"
@@ -154,8 +155,8 @@ namespace {
                     for (auto* plate : project->buildPlates)
                     {
                         if (!plate) continue;
-                        fprintf(out, "  %s (%s): %zu part(s)\n", plate->name.c_str(), plate->label.c_str(),
-                            plate->modelInstances.size());
+                        fprintf(out, "  %s (%s): %zu part(s)%s\n", plate->name.c_str(), plate->label.c_str(),
+                            plate->modelInstances.size(), plate->visible ? "" : ", hidden");
                         if (!selected && (wanted.empty() || plate->Id == wanted
                             || plate->name == wanted || plate->label == wanted))
                             selected = plate;
@@ -226,6 +227,9 @@ namespace {
         const domain::v1::BuildPlate& plate = selectPlate(store, options.plate, out);
 
         if (options.arrange || options.slice) checkParts(plate, cache);
+
+        if (options.slice && !plate.visible)
+            throw std::runtime_error(plate.name + " is hidden, there is nothing to slice");
 
         const auto& parts = plate.modelInstances;
         if (options.slice && std::none_of(parts.begin(), parts.end(), [](const auto& part) { return part->visible; }))

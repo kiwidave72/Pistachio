@@ -338,6 +338,7 @@ std::vector<std::string> WorkspaceService::addParts(domain::v1::WorkspaceStore& 
                 printf("[WorkspaceService] addParts: no build plate %s\n", buildPlateId.c_str());
                 return;
             }
+            if (!added.empty()) plate->visible = true;
             std::move(added.begin(), added.end(), std::back_inserter(plate->modelInstances));
         });
     return unreadable;
@@ -392,6 +393,7 @@ ports::ArrangeResult WorkspaceService::addPartsByFolder(domain::v1::WorkspaceSto
                 {
                     plate->name = name;
                     plate->label = label;
+                    plate->visible = true;
                     useOriginal = false;
                 }
                 else
@@ -437,6 +439,14 @@ void WorkspaceService::setPartVisible(domain::v1::WorkspaceStore& store, const s
                         if (instance && instance->id == instanceId) instance->visible = visible;
                 }
             }
+        });
+}
+
+void WorkspaceService::setPlateVisible(domain::v1::WorkspaceStore& store, const std::string& buildPlateId, bool visible)
+{
+    store.commit([&](domain::v1::Workspace& ws)
+        {
+            if (auto* plate = findBuildPlate(ws, buildPlateId).plate) plate->visible = visible;
         });
 }
 

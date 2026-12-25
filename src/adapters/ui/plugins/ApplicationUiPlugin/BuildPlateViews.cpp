@@ -41,8 +41,18 @@ void BuildPlateViews::refresh()
     auto* buildPlate = m_ctx.navigation().currentBuildPlate();
 
     m_editableScene->sceneLayout().setActiveBuildPlate(buildPlate, *m_ctx.modelCache);
-    m_multiPlateScene->sceneLayout().createLayout(
+
+    auto& allPlates = m_multiPlateScene->sceneLayout();
+    const auto before = allPlates.plateMapEntries();
+    allPlates.createLayout(
         project ? project->buildPlates : std::vector<domain::v1::BuildPlate*>{}, *m_ctx.modelCache);
+    const auto after = allPlates.plateMapEntries();
+
+    // Plates that came or went, by hiding one for example, move the others.
+    const bool samePlates = std::equal(before.begin(), before.end(), after.begin(), after.end(),
+        [](const auto& a, const auto& b) { return a.plateId == b.plateId; });
+    if (!samePlates && isMultiPlateActive() && !m_pendingSwitchToEditable)
+        animateToAllPlates();
 }
 
 void BuildPlateViews::followBedSize()

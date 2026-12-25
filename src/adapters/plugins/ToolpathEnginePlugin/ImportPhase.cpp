@@ -10,7 +10,7 @@ namespace kinetica {
     {
 
         std::vector<domain::v1::UnifiedGeometry> result;
-        if (!buildPlate) return result;
+        if (!buildPlate || !buildPlate->visible) return result;
 
         // No bed-corner offset needed here: instance->transform.position
         // is already written in bed space by arrangeBuildPlate() (front-
