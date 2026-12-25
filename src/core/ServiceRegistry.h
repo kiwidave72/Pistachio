@@ -31,6 +31,16 @@ namespace core {
             m_services[std::type_index(typeid(TInterface))] = static_cast<void*>(service);
         }
 
+        // For a plugin's onUnload. Does nothing if another service has taken
+        // over the interface since.
+        template<typename TInterface>
+        void unregisterService(TInterface* service)
+        {
+            auto it = m_services.find(std::type_index(typeid(TInterface)));
+            if (it != m_services.end() && it->second == static_cast<void*>(service))
+                m_services.erase(it);
+        }
+
         template<typename TInterface>
         TInterface* resolve() const
         {

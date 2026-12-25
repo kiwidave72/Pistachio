@@ -9,7 +9,7 @@
 #include "domain/RaycastHit.h"
 
 #include "BuildPlateRenderer.h"
-#include "FolderScanner.h" 
+#include "adapters/scanning/FolderScanner.h" 
 #include <glad/glad.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -28,7 +28,6 @@
 #include <limits>
 #include "Project.h"
 #include "stb_image.h"
-#include "ModelInstanceFactory.h"
 
  using namespace adapters::scanning;
 

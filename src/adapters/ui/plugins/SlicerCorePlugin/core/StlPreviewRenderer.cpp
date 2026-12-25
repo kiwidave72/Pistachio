@@ -5,7 +5,7 @@
 #endif
 #include "StlPreviewRenderer.h"
 
-#include "FolderScanner.h" // for path utilities — remove if not needed
+#include "adapters/scanning/FolderScanner.h" // for path utilities — remove if not needed
 
 #include <glad/glad.h>
 #include <glm/gtc/matrix_transform.hpp>

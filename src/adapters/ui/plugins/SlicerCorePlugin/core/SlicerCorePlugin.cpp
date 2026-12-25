@@ -5,6 +5,8 @@
 #include "adapters/rendering/ViewportController.h"
 #include "ports/IViewportRendererRegistry.h"
 #include "ports/EventSubscriptions.h"
+#include "ports/IWorkspaceHistory.h"
+#include "ports/IWorkspaceService.h"
 
 #include "EditableSceneGLRender.h"
 #include "EditableSceneLayout.h"
@@ -28,7 +30,6 @@
 #include <imgui.h>
 #include <cstdio>
 
-#include "FolderScanner.h"
 #include "Project.h"
 #include "StlPreviewRenderer.h"
 #include "BuildPLateRenderer.h"
@@ -39,679 +40,18 @@
 #include <unordered_set>
 
 #include <algorithm>
-#include "clipper2/clipper.h" 
-#include "core/commands/ICommand.h"
-#include "ModelInstanceFactory.h"
+#include <chrono>
+#include <sstream>
 #include "domain/ModelCache.h"
 
 #include "adapters/loaders/StlLoaderAdapter.h"
-#include "CachedFolderScanner.h"
-
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
-#endif
+#include "adapters/scanning/CachedFolderScanner.h"
 
 #define GLFW_EXPOSE_NATIVE_WIN32
 #include <GLFW/glfw3.h>
 #include <GLFW/glfw3native.h>
 
-using namespace Clipper2Lib;
 using namespace adapters::scanning;
-using namespace core::commands;
-
-
-
-class SceneController {
-
-public:
-    SceneController();
-    ~SceneController();
-
-
-    void changeToMultiBuildPlateView(slicer::BuildPlateRenderer* buildPlateRender);
-
-    void changeToSingleBuildPlateView(slicer::BuildPlateRenderer* buildPlateRender);
-
-    void selectBuildPlate(domain::v1::Project* project, domain::v1::BuildPlate* selectBuildPlate);
-
-    void UnselectedBuildPlates(domain::v1::Project* project);
-
-
-
-
-private:
-
-};
-
-
-void SceneController::changeToSingleBuildPlateView(slicer::BuildPlateRenderer* buildPlateRender) {
-
-    //buildPlateRender->getSceneLayout().createSingleLayout(true);
-
-    //update the scenbounds - zooming??
-    // 
-    //move the camera to be inline with the build plate??c
-
-
-}
-class SnapshotCommand final : public ICommand
-{
-public:
-    SnapshotCommand(domain::v1::WorkspaceStore& store,
-        std::string name,
-        std::function<void()> action)
-        : m_store(store)
-        , m_name(std::move(name))
-        , m_action(std::move(action))
-    {
-    }
-
-    const char* Name() const override { return m_name.c_str(); }
-
-    void Do() override
-    {
-        if (!m_hasRun)
-        {
-            m_store.read([&](const domain::v1::Workspace& ws) { m_before = nlohmann::json(ws); });
-            m_action();   // zero-arg — action already captured store/whatever it needs
-            m_store.read([&](const domain::v1::Workspace& ws) { m_after = nlohmann::json(ws); });
-            m_hasRun = true;
-        }
-        else
-        {
-            m_store.commit([this](domain::v1::Workspace& ws) { m_after.get_to(ws); });
-        }
-    }
-
-    void Undo() override
-    {
-        m_store.commit([this](domain::v1::Workspace& ws) { m_before.get_to(ws); });
-    }
-
-private:
-    domain::v1::WorkspaceStore& m_store;
-    std::string m_name;
-    std::function<void()> m_action;
-    nlohmann::json m_before;
-    nlohmann::json m_after;
-    bool m_hasRun = false;
-};
-
-class TestCommand final : public ICommand {
-public:
-    TestCommand(domain::v1::Workspace* workspace)
-    {
-    }
-
-    const char* Name() const override { return "Test"; }
-
-    void Do() override
-    {
-    }
-
-    void Undo() override
-    {
-    }
-
-};
-
-
-
-class IWorkspaceService
-{
-
-public:
-    virtual  ~IWorkspaceService() = default;
-
-    virtual  bool loadWorkspace(std::string path, std::string fileName) = 0;
-    virtual  void saveWorkspace(std::string path, std::string fileName) = 0;
-
-
-};
-
-class WorkspaceService final : public IWorkspaceService {
-private:
-    domain::DataContext& m_dataContext;
-    ModelCache& m_cache;
-    TaskRunner* m_taskRunner;
-    domain::v1::WorkspaceStore* m_workspaceStore;
-public:
-    WorkspaceService(domain::DataContext& dataContext, domain::v1::WorkspaceStore& workspaceStore, ModelCache& cache, TaskRunner* taskRunner);
-    ~WorkspaceService();
-    bool loadWorkspace(std::string path, std::string fileName) override;
-    void saveWorkspace(std::string path, std::string fileName) override;
-
-
-
-};
-
-WorkspaceService::WorkspaceService(domain::DataContext& dataContext, domain::v1::WorkspaceStore& workspaceStore, ModelCache& cache, TaskRunner* taskRunner)
-    : m_dataContext(dataContext), m_cache(cache)
-{
-    m_workspaceStore = &workspaceStore;
-}
-WorkspaceService::~WorkspaceService()
-{
-}
-
-// The plate mesh is never serialized, so every freshly deserialized workspace
-// (Load, but also Undo/Redo, which restore a JSON snapshot) needs it attached
-// again before a plate can be arranged or drawn.
-static void attachBuildPlateModels(const domain::v1::Workspace& ws, ModelCache& cache)
-{
-    // Relative to the working directory, like the icon fonts.
-    const std::string path = "Assets/STL/BuildPlate.stl";
-
-    std::shared_ptr<domain::v1::Model> plateModel;
-
-    for (auto* project : ws.projects)
-    {
-        if (!project) continue;
-
-        for (auto* buildPlate : project->buildPlates)
-        {
-            if (!buildPlate) continue;
-            if (buildPlate->buildPlateModel && buildPlate->buildPlateModel->mesh) continue;
-
-            if (!plateModel)
-            {
-                StlLoaderAdapter loader(cache);
-                if (!loader.load(path))
-                {
-                    printf("[SlicerCore] could not load build plate mesh: %s\n", path.c_str());
-                    return;
-                }
-
-                plateModel = domain::v1::createModel();
-                plateModel->mesh = loader.getMesh();
-                plateModel->Id = FolderScanner().scanFile(path).file.fileHash;
-            }
-
-            buildPlate->buildPlateModel = plateModel;
-        }
-    }
-}
-
-bool WorkspaceService::loadWorkspace(std::string path, std::string fileName) {
-    const std::string fullPath = path + "\\" + fileName;
-
-    std::ifstream file(fullPath);
-    if (!file)
-    {
-        printf("[WorkspaceService] loadWorkspace: could not open %s\n", fullPath.c_str());
-        return false;
-    }
-
-    // Parse into a temporary first, so a bad file leaves the current
-    // workspace untouched.
-    domain::v1::Workspace loaded;
-    try {
-        nlohmann::json j;
-        file >> j;
-        j.get_to(loaded);
-    }
-    catch (const nlohmann::json::exception& e) {
-        printf("[WorkspaceService] loadWorkspace: failed to parse %s: %s\n",
-            fullPath.c_str(), e.what());
-        return false;
-    }
-
-    const bool hasProject = std::any_of(loaded.projects.begin(), loaded.projects.end(),
-        [](const domain::v1::Project* p) { return p != nullptr; });
-    if (!hasProject)
-    {
-        printf("[WorkspaceService] loadWorkspace: no projects in %s, is it a workspace file?\n",
-            fullPath.c_str());
-        return false;
-    }
-
-    attachBuildPlateModels(loaded, m_cache);
-
-    int missing = 0;
-    for (auto* project : loaded.projects)
-    {
-        if (!project) continue;
-
-        for (auto* buildPlate : project->buildPlates)
-        {
-            if (!buildPlate) continue;
-
-            for (auto& instance : buildPlate->modelInstances)
-            {
-                if (!instance || m_cache.getModel(instance->modelHash)) continue;
-
-                // Parts that can't be resolved stay in the workspace (so
-                // saving doesn't lose them) but are skipped by arrange/render.
-                auto asset = m_cache.assets.find(instance->modelHash);
-                if (asset == m_cache.assets.end() || !asset->second)
-                {
-                    printf("[WorkspaceService] part \"%s\" (hash %s) is not in the STL library, skipping\n",
-                        instance->name.c_str(), instance->modelHash.c_str());
-                    ++missing;
-                    continue;
-                }
-
-                StlLoaderAdapter loader(m_cache);
-                if (!loader.load(asset->second->fileLocation))
-                {
-                    printf("[WorkspaceService] could not load %s, skipping\n",
-                        asset->second->fileLocation.c_str());
-                    ++missing;
-                    continue;
-                }
-
-                auto m = domain::v1::createModel();
-                m->mesh = loader.getMesh();
-                m->Id = instance->modelHash;
-                m->fileName = asset->second->fileName;
-                m->fileLocation = asset->second->fileLocation;
-                m->label = asset->second->label;
-                m->name = asset->second->name;
-                m_cache.models[instance->modelHash] = m;
-            }
-        }
-    }
-
-    // The previous projects end up in `loaded` and are freed with it.
-    m_workspaceStore->commit([&](domain::v1::Workspace& ws)
-        {
-            std::swap(ws.projects, loaded.projects);
-            std::swap(ws.repositories, loaded.repositories);
-        });
-
-    printf("[WorkspaceService] loaded %s (%d part(s) skipped)\n", fullPath.c_str(), missing);
-    return true;
-}
-void WorkspaceService::saveWorkspace(std::string path, std::string fileName) {
-
-}
-
-class ISlicerService
-{
-
-public:
-    virtual  ~ISlicerService() = default;
-
-
-
-};
-
-class SlicerService final : public ISlicerService {
-
-private:
-    domain::DataContext& m_dataContext;
-    ModelCache& m_cache;
-    TaskRunner* m_taskRunner;
-    domain::v1::WorkspaceStore* m_workspaceStore;
-
-public:
-    SlicerService(domain::DataContext& dataContext, domain::v1::WorkspaceStore& workspaceStore, ModelCache& cache, TaskRunner* taskRunner);
-    ~SlicerService();
-
-    void loadWorkspace();
-    void addModel(domain::v1::BuildPlate* selectedBuildPlate, const void* data, size_t size);
-    void arrangeBuildPlate(domain::v1::BuildPlate* selectedBuildPlate);
-
-    bool saveWorkspaceToFile(const std::string& filePath);
-
-};
-
-SlicerService::SlicerService(domain::DataContext& dataContext, domain::v1::WorkspaceStore& workspaceStore, ModelCache& cache, TaskRunner* taskRunner)
-    : m_dataContext(dataContext), m_cache(cache)
-{
-    m_workspaceStore = &workspaceStore;
-
-}
-SlicerService::~SlicerService() {
-
-}
-
-// Helper to convert millimeter floats to Clipper's integer scaling system (6 decimals precision)
-const float SCALE_FACTOR = 1000000.0f;
-inline Point64 ToPoint64(float x, float z) {
-    return Point64(static_cast<int64_t>(x * SCALE_FACTOR), static_cast<int64_t>(z * SCALE_FACTOR));
-}
-inline glm::vec2 FromPoint64(const Point64& pt) {
-    return glm::vec2(static_cast<float>(pt.x) / SCALE_FACTOR, static_cast<float>(pt.y) / SCALE_FACTOR);
-}
-
-Paths64 GetModel2DPath(domain::v1::Model* model, float rotationY) {
-    // 0,0,0 is the center. Width is X, Depth is Y.
-    float halfW = (model->mesh->bounds.max.x - model->mesh->bounds.min.x) * 0.5f;
-    float halfD = (model->mesh->bounds.max.y - model->mesh->bounds.min.y) * 0.5f; // Depth on Y
-
-    // Define 4 corners relative to the model's central origin (0,0)
-    glm::vec2 corners[4] = {
-        {-halfW, -halfD}, {halfW, -halfD}, {halfW, halfD}, {-halfW, halfD}
-    };
-
-    float rad = glm::radians(rotationY);
-    float cosR = std::cos(rad);
-    float sinR = std::sin(rad);
-
-    Path64 path;
-    for (int i = 0; i < 4; ++i) {
-        float rotX = corners[i].x * cosR - corners[i].y * sinR;
-        float rotY = corners[i].x * sinR + corners[i].y * cosR; // Rotating X and Y
-        path.push_back(ToPoint64(rotX, rotY));
-    }
-
-    Paths64 result;
-    result.push_back(path);
-    return result;
-}
-
-void SlicerService::arrangeBuildPlate(domain::v1::BuildPlate* selectedBuildPlate) {
-
-    auto startTime = std::chrono::high_resolution_clock::now();
-
-    if (!selectedBuildPlate || !selectedBuildPlate->buildPlateModel || !selectedBuildPlate->buildPlateModel->mesh) {
-        std::cout << "[ARRANGE] Error: Selected BuildPlate or its bounds are null.\n";
-        return;
-    }
-
-    auto bpBounds = selectedBuildPlate->buildPlateModel->mesh->bounds;
-
-    float halfPlateW = (bpBounds.max.x - bpBounds.min.x) * 0.5f;
-    float halfPlateD = (bpBounds.max.y - bpBounds.min.y) * 0.5f;
-
-    // bpCenter is the center of the *logical* placement space instances
-    // live in -- front-left corner = local (0,0), back-right corner =
-    // local (bedSize, bedSize) -- not the plate mesh's own local/CAD
-    // coordinates (bpBounds above, which is a separate, unrelated frame).
-    // For a 350mm bed that logical space's center is (175, 175), i.e.
-    // exactly (halfPlateW, halfPlateD): the bed's half-size, not (0,0).
-    glm::vec2 bpCenter(halfPlateW, halfPlateD);
-
-    // Sort instances by resolved mesh footprint area, largest first
-    std::sort(selectedBuildPlate->modelInstances.begin(), selectedBuildPlate->modelInstances.end(),
-        [this](const std::unique_ptr<ModelInstance>& a, const std::unique_ptr<ModelInstance>& b) {
-            auto modelA = m_cache.getModel(a->modelHash);
-            auto modelB = m_cache.getModel(b->modelHash);
-            if (!modelA || !modelB || !modelA->mesh || !modelB->mesh) return false;
-            float areaA = (modelA->mesh->bounds.max.x - modelA->mesh->bounds.min.x) * (modelA->mesh->bounds.max.y - modelA->mesh->bounds.min.y);
-            float areaB = (modelB->mesh->bounds.max.x - modelB->mesh->bounds.min.x) * (modelB->mesh->bounds.max.y - modelB->mesh->bounds.min.y);
-            return areaA > areaB;
-        });
-
-    struct PlacedRect { float cx, cy, halfW, halfD; };
-    std::vector<PlacedRect> placedRects;
-    placedRects.reserve(selectedBuildPlate->modelInstances.size());
-
-    float padding = 10.0f; // 2mm safety gap
-    int placedCount = 0;
-    int failedCount = 0;
-    long long totalPositionsTested = 0;
-
-    for (auto& instance : selectedBuildPlate->modelInstances) {
-
-        auto model = m_cache.getModel(instance->modelHash);
-        if (!model || !model->mesh) {
-            std::cout << "[ARRANGE] Skipped \"" << instance->name << "\": no local bounds.\n";
-            continue;
-        }
-
-        auto modelStart = std::chrono::high_resolution_clock::now();
-
-        float halfW = (model->mesh->bounds.max.x - model->mesh->bounds.min.x) * 0.5f;
-        float halfD = (model->mesh->bounds.max.y - model->mesh->bounds.min.y) * 0.5f;
-        float maxRadius = std::sqrt(halfPlateW * halfPlateW + halfPlateD * halfPlateD);
-
-        // The packing search below (testX +/- halfW etc.) works in terms of
-        // the part's FOOTPRINT CENTER -- but StandardModelRenderStrategy::
-        // computeModelMatrix() places transform.position at the mesh's own
-        // LOCAL ORIGIN point, not its footprint center. Those only coincide
-        // if a mesh happens to be modeled with its local origin exactly at
-        // its own center; our test cube's local origin is at a *corner*
-        // (bounds 0..30), so every part placed here has been landing
-        // offset from its intended footprint position by this amount --
-        // small enough on a 30-unit cube against a 350mm bed to go
-        // unnoticed, obvious on something larger like a skirt. This
-        // converts a footprint-center placement into the correct
-        // local-origin placement before it's written to transform.position
-        // below, so the two conventions stay consistent regardless of
-        // where a given mesh's own local origin happens to sit.
-        glm::vec2 localCenterOffset(
-            (model->mesh->bounds.min.x + model->mesh->bounds.max.x) * 0.5f,
-            (model->mesh->bounds.min.y + model->mesh->bounds.max.y) * 0.5f);
-
-        bool placed = false;
-        glm::vec2 bestPos(0.0f);
-        long long positionsTested = 0;
-
-        for (float r = 0; r < maxRadius; r += 2.0f) {
-            int steps = (r == 0.0f) ? 1 : static_cast<int>(2.0f * M_PI * r / 4.0f);
-            bool foundAtThisRadius = false;
-
-            for (int i = 0; i < steps; ++i) {
-                float angle = (r == 0.0f) ? 0.0f : (2.0f * M_PI * i / steps);
-                float testX = bpCenter.x + r * std::cos(angle);
-                float testY = bpCenter.y + r * std::sin(angle);
-                positionsTested++;
-
-                // Boundary check is relative to bpCenter, not a hardcoded
-                // (0,0)-centered plate -- otherwise this still bounds
-                // candidates against the *old* search origin even though
-                // bpCenter has moved, which is what pulled placement off
-                // to one side instead of landing exactly on bpCenter for
-                // a lone part.
-                if ((testX - halfW) < (bpCenter.x - halfPlateW) || (testX + halfW) > (bpCenter.x + halfPlateW) ||
-                    (testY - halfD) < (bpCenter.y - halfPlateD) || (testY + halfD) > (bpCenter.y + halfPlateD)) {
-                    continue;
-                }
-
-                bool overlaps = false;
-                for (const auto& rect : placedRects) {
-                    if (std::abs(testX - rect.cx) < (halfW + rect.halfW + padding) &&
-                        std::abs(testY - rect.cy) < (halfD + rect.halfD + padding)) {
-                        overlaps = true;
-                        break;
-                    }
-                }
-
-                if (!overlaps) {
-                    bestPos = glm::vec2(testX, testY);
-                    placed = true;
-                    foundAtThisRadius = true;
-                    break;
-                }
-            }
-            if (foundAtThisRadius) break;
-        }
-
-        auto modelEnd = std::chrono::high_resolution_clock::now();
-        double modelMs = std::chrono::duration<double, std::milli>(modelEnd - modelStart).count();
-        totalPositionsTested += positionsTested;
-
-        if (placed) {
-            // bestPos is the footprint CENTER (see localCenterOffset
-            // comment above); subtracting the mesh's own local-origin-to-
-            // center offset here converts it to the correct local-origin
-            // placement the renderer actually expects.
-            instance->transform.position.x = bestPos.x - localCenterOffset.x;
-            instance->transform.position.y = bestPos.y - localCenterOffset.y;
-            instance->transform.position.z = 0.0f;
-            placedRects.push_back({ bestPos.x, bestPos.y, halfW, halfD });
-            placedCount++;
-
-            std::cout << "[ARRANGE] Placed \"" << instance->name << "\" at (" << bestPos.x << ", " << bestPos.y << ")"
-                << " | positionsTested=" << positionsTested << " | time=" << modelMs << " ms\n";
-        }
-        else {
-            failedCount++;
-            // Past the back-right corner of the logical placement space
-            // (bpCenter + half-size), not bpBounds.max -- that's the
-            // plate mesh's own local/CAD coordinates, a different frame.
-            // Same local-origin-vs-footprint-center conversion as the
-            // placed branch above.
-            instance->transform.position.x = ((bpCenter.x + halfPlateW) + 20) - localCenterOffset.x;
-            instance->transform.position.y = ((bpCenter.y + halfPlateD) + 20) - localCenterOffset.y;
-            instance->transform.position.z = 0.0f;
-
-            std::cout << "[ARRANGE] FAILED to place \"" << instance->name << "\""
-                << " | positionsTested=" << positionsTested << " | time=" << modelMs << " ms\n";
-        }
-    }
-
-    auto endTime = std::chrono::high_resolution_clock::now();
-    double totalMs = std::chrono::duration<double, std::milli>(endTime - startTime).count();
-
-    std::cout << "[ARRANGE] Done in " << totalMs << " ms | placed=" << placedCount << " failed=" << failedCount
-        << " | totalPositionsTested=" << totalPositionsTested << "\n";
-}
-bool SlicerService::saveWorkspaceToFile(const std::string& filePath) {
-    try {
-        const std::filesystem::path parent = std::filesystem::path(filePath).parent_path();
-        if (!parent.empty())
-            std::filesystem::create_directories(parent);
-
-        std::ofstream file(filePath);
-        if (!file.is_open()) {
-            std::cerr << "Error: Could not open file for writing: " << filePath << std::endl;
-            return false;
-        }
-
-        // Implicitly converts context to json, then pretty-prints with 4-space indentation
-        m_workspaceStore->read([&](const domain::v1::Workspace& ws)
-            {
-                nlohmann::json j = ws;
-                file << j.dump(4);
-            });
-
-        file.close();
-        if (!file) {
-            std::cerr << "Error: Could not write file: " << filePath << std::endl;
-            return false;
-        }
-
-        printf("[SlicerCore] saved workspace to %s\n", filePath.c_str());
-        return true;
-    }
-    catch (const std::exception& e) {
-        std::cerr << "Exception during save: " << e.what() << std::endl;
-        return false;
-    }
-}
-
-
-void SlicerService::addModel(domain::v1::BuildPlate* selectedBuildPlate, const void* data, size_t size) {
-
-
-    /*m_taskRunner->group("Import Folders")
-        .sequential()
-        .stopOnFailure(true)
-        .showSubSteps(true)
-        .step("Scanning files..", [this, selectedBuildPlate, data, size](auto prog )
-        {*/
-    std::string raw((const char*)data, size);
-    std::istringstream pathString(raw);
-    std::string path;
-    FolderScanner folderScanner;
-    while (std::getline(pathString, path))
-    {
-        if (!path.empty())
-        {
-            printf("[SlicerCore] dropped: %s\n", path.c_str());
-
-            // load mesh and add to build plate
-            StlLoaderAdapter loader = StlLoaderAdapter(m_cache);
-            if (!loader.load(path)) {
-                printf("[SlicerCore] could not load %s, skipping\n", path.c_str());
-                continue;
-            }
-
-            ScanFileResult result = folderScanner.scanFile(path);
-            if (!result.success) {
-                printf("[SlicerCore] %s, skipping\n", result.errorMessage.c_str());
-                continue;
-            }
-
-            std::shared_ptr<domain::v1::Model> m = domain::v1::createModel();
-            m->mesh = loader.getMesh();
-            m->Id = result.file.fileHash;
-            m->fileName = result.file.filename;
-            m->fileLocation = result.file.fullPath;
-            m->name = result.file.name;
-
-            m->label = path.c_str();
-
-
-
-            m_cache.models[result.file.fileHash] = m;
-
-            auto it = this->m_cache.assets.find(result.file.fileHash);
-            if (it == m_cache.assets.end() || !it->second)
-            {
-                printf("[SlicerCore] %s is not in the STL library, skipping\n", path.c_str());
-                continue;
-            }
-
-            domain::v1::ImportedAsset& asset = *it->second;
-            ModelInstanceFactory factory;
-
-            Mesh* mesh = loader.getMesh().get();
-
-            std::vector<std::unique_ptr<ModelInstance>>  modelInstances = factory.createFromFileMeta(asset, mesh);
-
-            for (auto& instance : modelInstances)
-            {
-
-                selectedBuildPlate->modelInstances.push_back(std::move(instance));
-            }
-
-
-
-        }
-    }
-    //})
-    //.completed([this](bool ok) {
-    //    //m_buildPlateRenderer.updateViewModel(m_selectedProject->buildPlates);
-
-    //    })
-    //.submit();
-}
-
-
-
-void SlicerService::loadWorkspace() {
-
-
-
-    domain::v1::Project* project = new domain::v1::Project();
-
-    project->Id = utils::generateGuid();
-
-    project->name = "Test Project";
-    project->label = "Test Project";
-
-    std::string path = "Assets/STL/BuildPlate.stl";
-
-
-    StlLoaderAdapter loader = StlLoaderAdapter(m_cache);
-    loader.load(path);
-
-    FolderScanner scanner = FolderScanner();
-
-    domain::v1::BuildPlate* buildPlate = new domain::v1::BuildPlate();
-    buildPlate->Id = utils::generateGuid();
-    buildPlate->name = "Test build plate";
-    buildPlate->label = "created from loadWorkspaces";
-
-
-    std::shared_ptr<domain::v1::Model> buildPlateModel = buildPlate->buildPlateModel;
-    buildPlateModel->mesh = loader.getMesh();
-    buildPlateModel->Id = scanner.scanFile(path).file.fileHash.c_str();
-
-    buildPlate->buildPlateModel = buildPlateModel;
-    project->buildPlates.push_back(buildPlate);
-
-
-    //m_dataContext.m_workspace->projects.push_back(project);
-    m_workspaceStore->commit([&](domain::v1::Workspace& ws) {
-        ws.projects.push_back(project);
-        });
-
-}
 
 // -----------------------------------------------------------------------
 // SlicerCorePlugin
@@ -751,13 +91,18 @@ public:
         //taskRunner = reinterpret_cast<TaskRunner*>(svc.taskRunner);
         taskRunner = svc.application->services().resolve<TaskRunner>();
 
-        m_workspaceService = new WorkspaceService(dataContext, *m_workspaceStore, *m_modelCache, taskRunner);
-        m_slicerService = new SlicerService(dataContext, *m_workspaceStore, *m_modelCache, taskRunner);
+        if (!workspaces() || !history())
+        {
+            printf("[SlicerCore] pistachio_application is not loaded, nothing to show\n");
+            return;
+        }
+        m_ready = true;
 
+        // Keeps what is open if this plugin is reloaded.
+        bool isEmpty = false;
+        m_workspaceStore->read([&](const domain::v1::Workspace& ws) { isEmpty = ws.projects.empty(); });
+        if (isEmpty) workspaces()->createNew(*m_workspaceStore);
 
-
-
-        m_slicerService->loadWorkspace();
         m_eventBus = svc.application->services().resolve<ports::IEventBus>();
 
         // SlicerCorePlugin::onLoad(), alongside the existing initialize() call
@@ -807,12 +152,9 @@ public:
 
         m_preview = slicer::StlPreviewRenderer();
 
-        m_cmdHistory.OnHistoryChanged = [this]()
-            {
-                // Fires after every Execute/Undo/Redo. Each of those can replace
-                // the plates the scenes hold raw pointers to.
-                refreshScenes();
-            };
+        // Undo, redo and load replace the plates the scenes hold raw pointers to.
+        m_subscriptions.add(*m_eventBus, ports::k_workspaceHistoryChanged,
+            [this](const std::string&) { refreshScenes(); });
 
         //if (buildPlate)
         //    m_slicerService->arrangeBuildPlate(buildPlate);
@@ -943,14 +285,14 @@ public:
                 });
 
             m_ribbonContrib->addButton("saveWorkspace", "Save", ICON_FA_FILE, 30, [this]() {
-                m_slicerService->saveWorkspaceToFile("c:\\temp\\workspace.json");
+                workspaces()->save(*m_workspaceStore, "c:\\temp\\workspace.json");
                 });
             m_ribbonContrib->addSeparator(40);
 
             // undo / redo
             auto undoRedoContrib = m_registry->contributeRibbon(k_pluginId, "UndoRedo", 400);
-            undoRedoContrib->addButton("undo", "Undo", ICON_FA_UNDO, 40, [this]() { m_cmdHistory.Undo(); });
-            undoRedoContrib->addButton("redo", "Redo", ICON_FA_REDO, 40, [this]() { m_cmdHistory.Redo(); });
+            undoRedoContrib->addButton("undo", "Undo", ICON_FA_UNDO, 40, [this]() { history()->undo(*m_workspaceStore); });
+            undoRedoContrib->addButton("redo", "Redo", ICON_FA_REDO, 40, [this]() { history()->redo(*m_workspaceStore); });
 
             // Single / Multi
            /* auto sceneLayoutContrib = m_registry->contributeRibbon(k_pluginId, "UndoRedo", 400);
@@ -1034,22 +376,24 @@ public:
                 {
                     if (!data || size == 0 || !scenesReady()) return;
 
-                    auto cmd = std::make_unique<SnapshotCommand>(
-                        *m_workspaceStore, "Drop Models",
-                        [this, data, size]() {
+                    // One path per line.
+                    std::vector<std::string> paths;
+                    std::istringstream lines(std::string(static_cast<const char*>(data), size));
+                    for (std::string path; std::getline(lines, path);)
+                        if (!path.empty()) paths.push_back(path);
 
+                    history()->execute(*m_workspaceStore, "Drop Models", [this, &paths]()
+                        {
                             auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
                             auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project);
-
                             if (!buildPlate) return;
 
-                            // Scenes are refreshed by OnHistoryChanged.
-                            m_slicerService->addModel(buildPlate, data, size);
-                            m_slicerService->arrangeBuildPlate(buildPlate);
-                            m_slicerService->saveWorkspaceToFile("c:\\temp\\workspace.json");
-
+                            // Scenes are refreshed by k_workspaceHistoryChanged.
+                            const std::string plateId = buildPlate->Id;
+                            workspaces()->addParts(*m_workspaceStore, plateId, paths);
+                            workspaces()->arrange(*m_workspaceStore, plateId);
+                            workspaces()->save(*m_workspaceStore, "c:\\temp\\workspace.json");
                         });
-                    m_cmdHistory.Execute(std::move(cmd));
                 };
 
             m_dragDropContrib->onHoverRender = [this]()
@@ -1093,6 +437,8 @@ public:
     // -----------------------------------------------------------------------
     void render(UiHostServices&, domain::DataContext& dataContext) override
     {
+        if (!m_ready) return;
+
         auto renderStart = std::chrono::high_resolution_clock::now();
 
         if (m_sliceRequested)
@@ -1184,10 +530,14 @@ private:
 
     StartupSplash m_splash;
 
-    core::commands::CommandHistory m_cmdHistory;
+    // False if onLoad() stopped early because a service was missing.
+    bool m_ready = false;
 
-    SlicerService* m_slicerService = nullptr;
-    WorkspaceService* m_workspaceService = nullptr;
+    // From the pistachio_application plugin. Looked up on every use, so that
+    // a pointer into that plugin is never kept.
+    ports::IWorkspaceService* workspaces() const { return m_app->services().resolve<ports::IWorkspaceService>(); }
+    ports::IWorkspaceHistory* history() const { return m_app->services().resolve<ports::IWorkspaceHistory>(); }
+
     std::unique_ptr<ViewportController> m_viewportController;
     ports::IViewportRendererRegistry* m_viewportRenderRegistry;
 
@@ -2543,19 +1893,8 @@ private:
     // Back to the single empty plate the app starts with. Can be undone.
     void newWorkspace()
     {
-        auto cmd = std::make_unique<SnapshotCommand>(
-            *m_workspaceStore, "New Workspace",
-            [this]() {
-                // The previous projects end up in `empty` and are freed with it.
-                domain::v1::Workspace empty;
-                m_workspaceStore->commit([&](domain::v1::Workspace& ws)
-                    {
-                        std::swap(ws.projects, empty.projects);
-                        std::swap(ws.repositories, empty.repositories);
-                    });
-                m_slicerService->loadWorkspace();
-            });
-        m_cmdHistory.Execute(std::move(cmd));
+        history()->execute(*m_workspaceStore, "New Workspace",
+            [this]() { workspaces()->createNew(*m_workspaceStore); });
     }
 
     // The three below return whether a workspace was loaded.
@@ -2601,21 +1940,14 @@ private:
     {
         if (!scenesReady()) return false;
 
-        // Set by the action, which SnapshotCommand runs once, inside Execute()
-        // (redo restores the snapshot instead).
         bool loaded = false;
-
-        auto cmd = std::make_unique<SnapshotCommand>(
-            *m_workspaceStore, "Load Workspace",
-            [this, filePath, &loaded]() {
-                // Scenes are refreshed by OnHistoryChanged.
-                loaded = m_workspaceService->loadWorkspace(
-                    filePath.parent_path().string(),
-                    filePath.filename().string());
+        history()->execute(*m_workspaceStore, "Load Workspace", [this, &filePath, &loaded]()
+            {
+                // Scenes are refreshed by k_workspaceHistoryChanged.
+                loaded = workspaces()->load(*m_workspaceStore, filePath);
                 if (loaded)
                     arrangeActivePlate();
             });
-        m_cmdHistory.Execute(std::move(cmd));
 
         if (loaded)
         {
@@ -2657,7 +1989,8 @@ private:
     void arrangeActivePlate()
     {
         auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
-        m_slicerService->arrangeBuildPlate(m_navigation->resolveOrDefaultBuildPlate(project));
+        if (auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project))
+            workspaces()->arrange(*m_workspaceStore, buildPlate->Id);
     }
 
     // Point both 3D scenes at the current workspace. Call after anything that
@@ -2665,11 +1998,6 @@ private:
     void refreshScenes()
     {
         if (!m_editableScene || !m_multiPlateScene) return;
-
-        m_workspaceStore->read([this](const domain::v1::Workspace& ws)
-            {
-                attachBuildPlateModels(ws, *m_modelCache);
-            });
 
         auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
         auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project);
