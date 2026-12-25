@@ -15,7 +15,7 @@ The second half of this document is the [service architecture refactor](#pistach
 | 3. Two-phase plugin loading | Done. Service plugins load first, then UI plugins |
 | 4. `IContributionRegistry` split | The interface exists, but `ContributionRegistry` does not implement it yet |
 | Event bus | Done |
-| 5 and 6. Split `SlicerCorePlugin` into a service and a UI plugin | Not started |
+| 5 and 6. Split `SlicerCorePlugin` into a service and a UI plugin | Not started. See [Splitting SlicerCorePlugin](#splitting-slicercoreplugin) |
 | 7. Headless test target | Not started |
 
 ## Why plugins are built this way
@@ -41,7 +41,7 @@ There are two plugin interfaces, `IUiModule` and `IServiceModule`, for two reaso
 
 This split is not finished:
 
-- `pistachio_core` links ImGui publicly in `CMakeLists.txt`, so every service plugin still depends on it. `Application.cpp` also includes ImGui headers.
+- `pistachio_core` links ImGui publicly in `CMakeLists.txt`, so every service plugin still depends on it. It uses OpenGL too. See [What stops the core being headless](#what-stops-the-core-being-headless).
 - Service plugins cannot add menu items, because `IContributionRegistry` is not connected.
 - Only UI plugins hot reload. Service plugins, including the slicer, load once at startup.
 
@@ -54,6 +54,85 @@ Menus are cleaned up on unload, but other registrations are not always:
 
 **Proposed:** use the menu pattern for everything a plugin registers: menus, events, services and 3D views. The host stores each registration under the plugin's ID and removes it on unload, so a plugin cannot forget.
 
+## The bigger goal: a separate plugin framework
+
+The plugin framework should end up in its own repository, with Pistachio as an application built on top of it. The framework knows how to load plugins, share services and pass events. It knows nothing about STL files, build plates or slicing.
+
+This follows the hexagonal pattern: plugins sit on the outside and talk to the application, and the application decides what to do.
+
+The project names below are **provisional**.
+
+| Repository | Project | What it holds |
+| --- | --- | --- |
+| Framework | `<framework>_core` | Plugin loading, services, events, settings and background tasks |
+| Framework | `<framework>_ui` | The window, menus, ribbon and hot reload of UI plugins |
+| Pistachio | `pistachio_core` | Pistachio's data types and interfaces, such as workspace, plate, mesh and toolpath |
+| Pistachio | `pistachio_application` | Service plugin: workspaces, plates, parts and the STL library. No ImGui or OpenGL |
+| Pistachio | `pistachio_application_ui` | UI plugin: 3D views and panels for those |
+| Pistachio | `pistachio_kinetica` | Service plugin: slicing |
+| Pistachio | `pistachio_cli` | Command line program that loads only service plugins |
+
+**Proposed** rules:
+
+- Only projects ending in `_ui`, and the desktop program itself, may use ImGui or OpenGL.
+- Framework code never includes Pistachio code. Today `pistachio_core` mixes the two, with workspace, mesh and toolpath classes next to the service registry and task runner.
+- Separate them inside this repository first. Once the rule above holds, moving the framework out is mostly moving files. Two repositories now would mean changing both for many fixes.
+- Plugins share types and interfaces through `pistachio_core`, and find each other's services through the registry. A plugin must not link to another plugin. The loader runs a copy of each plugin DLL, so a direct link would load the DLL a second time, with its own separate data.
+- `pistachio_application` holds only workspace, plate, part and library services. Slicing and CAD get their own plugins, so it does not become the next `SlicerCorePlugin`.
+- Rename the class `core::Application` to `Runtime`. It is framework code that starts up, loads plugins and hands out services, and "application" now means something else. "Host" is already used for the window, menus and ribbon.
+
+### Calls and events (Proposed)
+
+Plugins bring everything to the application, by one of two routes:
+
+| Situation | Route | Example |
+| --- | --- | --- |
+| A plugin wants something done | Call an application service, which returns a result or an error | "Slice this plate" |
+| Something has already happened | Raise an event | "Slice finished" |
+
+The Slice button shows why. It raises the event `run.pipeline` today, and if nothing is listening, nobody finds out.
+
+## Splitting SlicerCorePlugin
+
+`SlicerCorePlugin` does too much. The goals are:
+
+- Split it into a plugin for business logic (3D models, build plates and so on) and a plugin for the UI.
+- Move the controllers inside `SlicerCorePlugin.cpp` into their own files, or into services.
+- Get a headless command line working, to prove that the core works without ImGui or OpenGL.
+
+### Where the code goes (Proposed)
+
+| Code today | Goes to |
+| --- | --- |
+| Lines 96 to 712 of `SlicerCorePlugin.cpp`: load, save, arrange, add parts, undo snapshots | `pistachio_application` |
+| `FolderScanner`, `CachedFolderScanner`, `ModelInstanceFactory`, `RecentWorkspaces` | `pistachio_application` |
+| `NavigationManager` and `SelectionManager` (current project, plate and selected parts) | `pistachio_application`. The part under the mouse stays in the UI |
+| Starting the library scan, and opening and creating workspaces, now inside the UI class | `pistachio_application`, with the dialogs left in the UI |
+| The rest of the `SlicerCorePlugin` class, about 2,400 lines | `pistachio_application_ui`, in separate files for the viewport and camera, plate switching, panels, menus and splash |
+| `BuildPlateRenderer`, the scene renderers and layouts, `StlPreviewRenderer`, `StartupSplash` | `pistachio_application_ui` |
+| `SceneController` | Delete. It is declared but never used |
+
+### What stops the core being headless
+
+- **ImGui:** `Application.cpp` includes it, but only commented-out menu code uses it. Removing that code and the link in `CMakeLists.txt` is a small job. `core/ColourUtils.h` also uses ImGui, but only UI plugins include it, so it can move to the UI.
+- **OpenGL:** this is the bigger part. `domain/RenderModel` and several files in `ports` include OpenGL headers, and `pistachio_core` compiles `RenderModel.cpp` and `CameraGizmoGLRender.cpp`. They need to move to the UI side.
+- **Folder scanner:** `domain/Project.h` includes `FolderScanner.h` from inside the UI plugin.
+
+### Order of work (Proposed)
+
+The app should build and work after every step.
+
+1. **Move the services** into `pistachio_application`, behind interfaces in `pistachio_core`. The interfaces take a workspace from the start, as described in [Several workspaces at once](#several-workspaces-at-once).
+2. **Clean the core** so that `pistachio_core` and the service plugins build without ImGui or OpenGL.
+3. **Build `pistachio_cli`**, starting with opening `example-workspace.json` and arranging a plate. It has to scan the STL library first, because that workspace uses the Voron cube from the Voron-2 repository. A small test part in this repository would remove that need. Slicing a plate comes next.
+4. **Split the UI class** into separate files and rename the plugin to `pistachio_application_ui`.
+5. **Separate the framework** from Pistachio code inside this repository, including the rename to `Runtime`.
+6. **Move the framework** to its own repository, under its own name.
+
+This replaces steps 5 to 7 of the July plan below, and its names `pistachio_slicer_service` and `slicer_editor`.
+
+**Open questions:** are `pistachio_application` and `pistachio_application_ui` the final names, and what is the framework called?
+
 ## Command line (goal, not started)
 
 Pistachio should also run from a command line, using the core and service plugins without the UI. This goes further than the July plan, which describes headless mode as a test harness only.
@@ -63,9 +142,9 @@ What blocks it today:
 - Loading, saving and arranging a workspace are inside the UI plugin `SlicerCorePlugin`.
 - `Application::initialize()` fails if there is no UI adapter.
 - The core services are registered, and the service plugins loaded, by the UI startup code in `main.cpp`.
-- The ImGui dependency described above.
+- The core depends on ImGui and OpenGL. See [What stops the core being headless](#what-stops-the-core-being-headless).
 
-**Proposed first version:** open a workspace, slice one plate and save the toolpath. It cannot write G-code until that slicer phase exists. It would prove that the core works without a UI, allow automatic slicing tests, and give a base for running slicers in a separate process.
+**Proposed first version:** open a workspace, arrange and slice one plate, and save the toolpath. It cannot write G-code until that slicer phase exists. It would prove that the core works without a UI, allow automatic slicing tests, and give a base for running slicers in a separate process.
 
 ## Several workspaces at once
 
