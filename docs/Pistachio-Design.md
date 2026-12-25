@@ -35,6 +35,8 @@ Not written yet:
 | Pistachio-Toolpath | The toolpath format shared by every slicer and the viewer, and the G-code parser |
 | Pistachio-Prusa | The external PrusaSlicer plugin |
 
+The original documents are kept unchanged in [archived-docs](../archived-docs), under their old names and folders. Edit the copies in `docs/`, not the archive.
+
 New documents go in `docs/` and are named `Pistachio-<Area>.md`. If two documents disagree, this one wins until the other is updated.
 
 ## Structure
