@@ -211,12 +211,28 @@ public:
         {
             if (p.plateModel)
             {
-                showPlateGrid(shader, p.plateMeshBounds);
-                p.plateModel->render(shader, cameraContext, p.plateRenderCenter);
-                hidePlateGrid(shader);
+                if (!isPlateSeenFromBelow(cameraContext))
+                {
+                    showPlateGrid(shader, p.plateMeshBounds);
+                    p.plateModel->render(shader, cameraContext, p.plateRenderCenter);
+                    hidePlateGrid(shader);
+                }
                 m_axisArrows.render(shader, cameraContext, p.instanceRenderCenter, p.ghostFactor);
             }
             for (auto& m : p.instanceModels) m->render(shader, cameraContext, p.instanceRenderCenter);
+        }
+    }
+
+    // Draws the plates that render() leaves out when the camera is below them.
+    // Has to come last, because the plates are then see-through.
+    void renderPlatesFromBelow(GLuint shader, const domain::v1::RenderCameraContext& cameraContext)
+    {
+        if (!isPlateSeenFromBelow(cameraContext)) return;
+        for (auto& p : m_plates)
+        {
+            if (!p.plateModel || p.ghostFactor <= 0.0f) continue;
+            drawSeeThroughPlate(shader, cameraContext,
+                [&] { p.plateModel->render(shader, cameraContext, p.plateRenderCenter); });
         }
     }
 

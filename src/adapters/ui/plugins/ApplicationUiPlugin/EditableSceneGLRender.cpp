@@ -110,6 +110,8 @@ void EditableSceneGLRender::render(uint32_t width, uint32_t height, const Camera
     m_sceneLayout.renderBuildVolume(m_buildVolume);
     m_buildVolume.end();
 
+    m_sceneLayout.renderPlateFromBelow(m_shader, cameraContext);
+
     glDisable(GL_DEPTH_TEST);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
