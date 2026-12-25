@@ -3,6 +3,7 @@
 #include <unordered_set>
 #include "adapters/rendering/AnimatedModel.h"
 #include "adapters/rendering/AxisArrows.h"
+#include "adapters/rendering/BuildVolume.h"
 #include "adapters/rendering/RenderModel.h"
 #include "domain/BuildPlate.h"
 #include "domain/ModelCache.h"
@@ -12,6 +13,7 @@
 #include "core/IEasedTransition.h"
 #include "core/CubicEasedTransition.h"
 #include "adapters/rendering/RaycastHit.h"
+#include "ports/BedSize.h"
 
 #include <cstdio>
 #include <limits>
@@ -29,6 +31,9 @@ public:
     // Half the width and depth of the active plate, which is centered at the
     // world origin. A 350 mm bed when there is no plate mesh to measure.
     glm::vec2 plateHalfSize() const { return m_plateHalfSize; }
+
+    // How high the printer can print, in mm.
+    void setBuildHeight(float height) { m_buildHeight = height; }
 
     void setActiveBuildPlate(domain::v1::BuildPlate* plate, domain::v1::ModelCache& cache)
     {
@@ -217,6 +222,11 @@ public:
         for (auto& m : m_instanceModels) m->renderEdges(edges, cameraContext, m_instanceOffset);
     }
 
+    void renderBuildVolume(BuildVolume& volume)
+    {
+        if (m_plateModel) volume.draw(glm::vec2(0.0f), m_plateHalfSize * 2.0f, m_buildHeight);
+    }
+
     // Parts always take priority over the bare plate underneath them --
     // same ordering as BuildPlateRenderer::raycast().
     RaycastHit raycast(const glm::vec3& rayOrigin, const glm::vec3& rayDirection) const
@@ -268,6 +278,7 @@ private:
     static inline const glm::vec2 kDefaultPlateHalfSize{ 175.0f };
     glm::vec2 m_plateHalfSize = kDefaultPlateHalfSize;
     domain::v1::BoundingBox m_plateMeshBounds{};
+    float m_buildHeight = ports::k_defaultBuildHeight;
 
     std::shared_ptr<IModelRenderStrategy> m_standardStrategy = std::make_shared<StandardModelRenderStrategy>();
     std::shared_ptr<PlateModelRenderStrategy> m_plateStrategy = std::make_shared<PlateModelRenderStrategy>();

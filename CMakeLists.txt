@@ -672,6 +672,7 @@ add_library(pistachio_application_ui SHARED
     src/adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.cpp
 
     src/adapters/rendering/AxisArrows.cpp
+    src/adapters/rendering/BuildVolume.cpp
     src/adapters/rendering/CameraGizmoGLRender.cpp
     src/adapters/rendering/MeshEdges.cpp
     src/adapters/rendering/PartEdgeRenderer.cpp

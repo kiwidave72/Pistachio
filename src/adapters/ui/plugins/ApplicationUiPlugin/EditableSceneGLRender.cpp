@@ -52,6 +52,7 @@ void EditableSceneGLRender::ensureGl()
         m_shader = linkProgram(vs, fs);
         glDeleteShader(vs); glDeleteShader(fs);
         m_partEdges.create();
+        m_buildVolume.create();
         m_glInitialized = true;
         printf("[EditableSceneGLRender] GL initialised OK\n");
     }
@@ -104,6 +105,10 @@ void EditableSceneGLRender::render(uint32_t width, uint32_t height, const Camera
     m_partEdges.begin(width, height);
     m_sceneLayout.renderPartEdges(m_partEdges, cameraContext);
     m_partEdges.end();
+
+    m_buildVolume.begin(width, height, cameraContext);
+    m_sceneLayout.renderBuildVolume(m_buildVolume);
+    m_buildVolume.end();
 
     glDisable(GL_DEPTH_TEST);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
