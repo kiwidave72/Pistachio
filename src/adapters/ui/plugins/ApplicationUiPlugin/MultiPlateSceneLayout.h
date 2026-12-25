@@ -194,6 +194,13 @@ public:
         }
     }
 
+    // Parts only, the build plates have no edge lines.
+    void renderPartEdges(PartEdgeRenderer& edges, const domain::v1::RenderCameraContext& cameraContext)
+    {
+        for (auto& p : m_plates)
+            for (auto& m : p.instanceModels) m->renderEdges(edges, cameraContext, p.instanceRenderCenter);
+    }
+
     // Parts always take priority over the bare plate underneath them --
     // same ordering as EditableSceneLayout::raycast(). On a hit,
     // RaycastHit::buildPlateId identifies which plate was hit -- the

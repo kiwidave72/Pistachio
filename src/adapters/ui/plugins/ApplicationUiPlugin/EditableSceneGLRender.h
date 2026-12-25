@@ -1,6 +1,7 @@
 // EditableSceneGLRender.h
 #pragma once
 #include "adapters/rendering/I3DViewportGLRender.h"
+#include "adapters/rendering/PartEdgeRenderer.h"
 #include "EditableSceneLayout.h"
 
 class EditableSceneGLRender final : public I3DViewportGLRender
@@ -21,6 +22,7 @@ private:
     uint32_t m_fboWidth = 0, m_fboHeight = 0;
     GLuint m_fbo = 0, m_colorTexture = 0, m_depthRenderbuffer = 0;
     GLuint m_shader = 0;
+    PartEdgeRenderer m_partEdges;
 
     EditableSceneLayout m_sceneLayout;
 };

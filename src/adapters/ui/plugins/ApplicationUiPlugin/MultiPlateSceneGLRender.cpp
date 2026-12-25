@@ -76,6 +76,7 @@ void MultiPlateSceneGLRender::ensureGl()
         unsigned int fs = compileShader(GL_FRAGMENT_SHADER, k_fs);
         m_shader = linkProgram(vs, fs);
         glDeleteShader(vs); glDeleteShader(fs);
+        m_partEdges.create();
         m_glInitialized = true;
         printf("[MultiPlateSceneGLRender] GL initialised OK\n");
     }
@@ -125,7 +126,15 @@ void MultiPlateSceneGLRender::render(uint32_t width, uint32_t height, const Came
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
+    m_partEdges.beginSurfaces();
     m_sceneLayout.render(m_shader, cameraContext);
+    m_partEdges.endSurfaces();
+
+    // After all parts, so that a part further away cannot cover the outline
+    // of one in front of it.
+    m_partEdges.begin(width, height);
+    m_sceneLayout.renderPartEdges(m_partEdges, cameraContext);
+    m_partEdges.end();
 
     if (ghosting) glDisable(GL_BLEND);
 

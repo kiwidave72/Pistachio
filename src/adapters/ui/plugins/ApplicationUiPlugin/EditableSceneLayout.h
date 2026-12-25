@@ -191,6 +191,12 @@ public:
         for (auto& m : m_instanceModels) m->render(shader, cameraContext, m_instanceOffset);
     }
 
+    // Parts only, the build plate has no edge lines.
+    void renderPartEdges(PartEdgeRenderer& edges, const domain::v1::RenderCameraContext& cameraContext)
+    {
+        for (auto& m : m_instanceModels) m->renderEdges(edges, cameraContext, m_instanceOffset);
+    }
+
     // Parts always take priority over the bare plate underneath them --
     // same ordering as BuildPlateRenderer::raycast().
     RaycastHit raycast(const glm::vec3& rayOrigin, const glm::vec3& rayDirection) const

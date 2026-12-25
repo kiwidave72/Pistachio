@@ -155,7 +155,7 @@ The Slice button shows why. It raises the event `run.pipeline` today, and if not
 
 `pistachio_core` and the service plugins build without ImGui or OpenGL (**done**). `CMakeLists.txt` no longer links either to the core, so using one there is a build error.
 
-- **OpenGL drawing code** is in `src/adapters/rendering`: `RenderModel`, `AnimatedModel`, the camera, and interfaces such as `I3DViewportGLRender`. It is built into the UI plugins that use it.
+- **OpenGL drawing code** is in `src/adapters/rendering`: `RenderModel`, `AnimatedModel`, `PartEdgeRenderer` (the black edge lines on parts), the camera, and interfaces such as `I3DViewportGLRender`. It is built into the UI plugins that use it.
 - **ImGui helpers** such as `ColourUtils.h` are in `src/adapters/ui`.
 - `IViewportRendererRegistry` is still in the core. It only stores pointers and needs neither library.
 
