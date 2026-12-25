@@ -155,7 +155,7 @@ The Slice button shows why. It raises the event `run.pipeline` today, and if not
 
 `pistachio_core` and the service plugins build without ImGui or OpenGL (**done**). `CMakeLists.txt` no longer links either to the core, so using one there is a build error.
 
-- **OpenGL drawing code** is in `src/adapters/rendering`: `RenderModel`, `AnimatedModel`, `PartEdgeRenderer` (the black edge lines on parts), `AxisArrows` (the X, Y and Z arrows on the plates), `SceneShader` (the shader for parts and plates), the camera, and interfaces such as `I3DViewportGLRender`. It is built into the UI plugins that use it.
+- **OpenGL drawing code** is in `src/adapters/rendering`: `RenderModel`, `AnimatedModel`, `PartEdgeRenderer` (the black edge lines on parts), `AxisArrows` (the X, Y and Z arrows on the plates), `SceneShader` (the shader for parts and plates), `PlateReflection` (the parts mirrored in the plate), the camera, and interfaces such as `I3DViewportGLRender`. It is built into the UI plugins that use it.
 - **ImGui helpers** such as `ColourUtils.h` are in `src/adapters/ui`.
 - `IViewportRendererRegistry` is still in the core. It only stores pointers and needs neither library.
 
@@ -238,6 +238,8 @@ All build plates have the size set by **Bed Size X** and **Bed Size Y** in Setti
 - **Parts keep their distance to the front left corner.** On a smaller plate some can hang over the edge until Arrange is pressed.
 
 The plate shows grid lines every 20 mm, starting at the front left corner, where parts have position 0, 0. If the size is not a multiple of 20, the last cells are smaller: at 350 mm the last one is 10 mm. The lines are calculated in the shader (`src/adapters/rendering/SceneShader.h`, used by both 3D views) and not read from an image, so they stay sharp at any zoom and fit any size.
+
+The top of the plate is a little shiny. It reflects a soft light, which moves over the plate as the camera turns, and faintly mirrors the parts that stand on it. `PlateReflection` (`src/adapters/rendering`) first draws the parts upside down into a picture of half the size, and `SceneShader.h` mixes that picture into the plate. So parts are drawn twice per frame, unless the camera is below the plate. The strength, blur and fade are constants in `SceneShader.h`.
 
 Three arrows start at position 0, 0, 0 and show where the axes point: X is red, Y is green and Z is blue. They are 50 mm long on every plate size. They are only drawn (`src/adapters/rendering/AxisArrows.h`), so they cannot be selected, arranged or sliced.
 
