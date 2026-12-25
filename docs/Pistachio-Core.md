@@ -165,7 +165,7 @@ The app should build and work after every step.
 
 `pistachio_application` is in `src/adapters/plugins/ApplicationPlugin`. It provides these services, which `pistachio_application_ui` calls:
 
-- `ports::IWorkspaceService`: create, load, save, add parts and arrange. Arranging a plate moves the parts that do not fit to the other plates of the project, and adds a plate when none has room.
+- `ports::IWorkspaceService`: create, load, save, add parts and arrange. Arranging a plate moves the parts that do not fit to the other plates of the project, and adds a plate when none has room. Parts can also be added with a plate for each folder, see [Dropping several models](#dropping-several-models).
 - `ports::IWorkspaceHistory`: undo and redo, with a separate history for each workspace. It publishes `workspace.history.changed` after every change.
 - `ports::INavigationService`: the current project, build plate and selected parts of each workspace.
 - `ports::IStlLibrary`: the STL folder setting, the background scan and the files found. It publishes `library.scan.finished` when a scan ends.
@@ -186,6 +186,8 @@ The first three take the workspace to work on, and build plates are passed by id
 | `CameraGizmoOverlay`, `MultiPlateMinimap` | Drawn on top of the viewport |
 | `PlateCycler` | Switching plates with Ctrl+Q |
 | `StartupSplash` | The startup splash screen |
+| `DistributePartsDialog` | Asks how to spread several dropped models over the plates |
+| `ModalPanel` | The panel that blocks the rest of the app, used by the splash screen and the dialog |
 
 1. **Move the services** (done) into `pistachio_application`, behind interfaces in `pistachio_core`. The interfaces take a workspace from the start, as described in [Several workspaces at once](#several-workspaces-at-once).
 2. **Clean the core** (done) so that `pistachio_core` and the service plugins build without ImGui or OpenGL.
@@ -197,6 +199,23 @@ The first three take the workspace to work on, and build plates are passed by id
 This replaces steps 5 to 7 of the July plan below, and its names `pistachio_slicer_service` and `slicer_editor`.
 
 **Open question:** are `pistachio_application` and `pistachio_application_ui` the final names?
+
+## Dropping several models
+
+Dropping one STL file from the parts panel adds it to the current plate. Dropping more than one opens a dialog first (`DistributePartsDialog`), which asks how to spread them over the build plates:
+
+- **Fit to any plate** (the default) adds them to the current plate and arranges it. What does not fit goes to the other plates, and a new plate is added when none has room.
+- **One plate for each folder** makes a plate for every folder that directly holds some of the dropped files, nested folders included. A plate only gets parts from its own folder.
+  - The plate is named after the folder. If a plate for another folder has that name, the parent folder is put in front, as in `Skirts/Deep`.
+  - Parts that do not fit go to further plates for the same folder, named `Skirts 2`, `Skirts 3` and so on.
+  - Plates already in the project are not changed, except that an empty plate is used for the first folder if it is the project's only one.
+- **Create a new workspace** can be ticked with either choice. The models then go into a new workspace.
+
+**OK** adds the models and then shows all plates. **Cancel** adds nothing. Enter and Esc do the same. The whole drop is one undo step.
+
+The dialog only asks. `WorkspaceActions::distributeParts()` acts on the answer, and the logic is in `ports::IWorkspaceService` (`addParts()` with `arrange()`, or `addPartsByFolder()`).
+
+**Current limit:** the app has one workspace open at a time, so a new workspace replaces the open one. Undo brings it back until the app closes. Every drop also saves to `c:\temp\workspace.json`, so the new workspace overwrites what was saved there. This changes with [Several workspaces at once](#several-workspaces-at-once).
 
 ## Command line
 

@@ -9,6 +9,7 @@
 
 #include "StartupSplash.h"
 
+#include "ModalPanel.h"
 #include "adapters/ui/IconsFontAwesome5.h"
 
 #include <imgui.h>
@@ -35,17 +36,9 @@ namespace
     constexpr float k_minBannerHeight = 110.0f;
     constexpr float k_margin = 12.0f;      // to the edges of the workspace area
     constexpr float k_padding = 24.0f;
-    constexpr float k_rounding = 8.0f;
     constexpr float k_rowHeight = 24.0f;
     constexpr float k_closeSize = 26.0f;
 
-    // Top right corner of the app, holding ImGuiHost's minimize, maximize and
-    // close buttons.
-    const ImVec2 k_windowButtons(96.0f, 44.0f);
-
-    constexpr ImU32 k_panelColor = IM_COL32(38, 41, 39, 255);
-    constexpr ImU32 k_dimColor = IM_COL32(0, 0, 0, 120);
-    constexpr ImU32 k_borderColor = IM_COL32(12, 14, 13, 255);
     constexpr ImU32 k_errorColor = IM_COL32(240, 130, 110, 255);
     constexpr ImU32 k_rowHoverColor = IM_COL32(120, 170, 90, 70);
 
@@ -161,11 +154,11 @@ void StartupSplash::drawBanner(float width, float height)
         const float top = (1.0f - visible) * 0.5f;
         dl->AddImageRounded((ImTextureID)(intptr_t)m_bannerTexture, min, max,
             ImVec2(0.0f, top), ImVec2(1.0f, 1.0f - top), IM_COL32_WHITE,
-            k_rounding, ImDrawFlags_RoundCornersTop);
+            ModalPanel::k_rounding, ImDrawFlags_RoundCornersTop);
     }
     else
     {
-        dl->AddRectFilled(min, max, IM_COL32(30, 70, 48, 255), k_rounding, ImDrawFlags_RoundCornersTop);
+        dl->AddRectFilled(min, max, IM_COL32(30, 70, 48, 255), ModalPanel::k_rounding, ImDrawFlags_RoundCornersTop);
         dl->AddText(ImGui::GetFont(), 40.0f,
             ImVec2(min.x + k_padding, min.y + height * 0.5f - 20.0f), IM_COL32(240, 244, 226, 255), "Pistachio");
     }
@@ -180,15 +173,7 @@ void StartupSplash::render(const State& state, const Actions& actions)
 {
     if (!m_open) return;
 
-    // Centred between the title bar and the status bar.
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImVec2 areaPos = vp->Pos;
-    ImVec2 areaSize = vp->Size;
-    if (const ImGuiWindow* dock = ImGui::FindWindowByName("DockSpaceWindow"))
-    {
-        areaPos = dock->Pos;
-        areaSize = dock->Size;
-    }
+    const ImVec2 areaSize = ModalPanel::area().size;
 
     static const std::vector<std::string> k_none;
     const std::vector<std::string>& recent = state.recentPaths ? *state.recentPaths : k_none;
@@ -205,61 +190,13 @@ void StartupSplash::render(const State& state, const Actions& actions)
         areaSize.y - k_margin * 2.0f - bodyHeight, k_minBannerHeight, width / k_bannerAspect);
 
     const ImVec2 panelSize(width, bannerHeight + bodyHeight);
-    const ImVec2 panelMin(
-        std::floor(areaPos.x + (areaSize.x - panelSize.x) * 0.5f),
-        std::floor(areaPos.y + std::max(0.0f, (areaSize.y - panelSize.y) * 0.5f)));
-    const ImVec2 panelMax(panelMin.x + panelSize.x, panelMin.y + panelSize.y);
-
-    // A dimmed window over the whole app keeps the mouse away from everything
-    // behind. Not an ImGui popup: those close whenever another window, such as
-    // the task progress one, appears.
-    ImGui::SetNextWindowPos(vp->Pos);
-    ImGui::SetNextWindowSize(vp->Size);
-    ImGui::SetNextWindowViewport(vp->ID);
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, k_rounding);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, k_dimColor);
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, k_panelColor);
-    ImGui::PushStyleColor(ImGuiCol_Border, k_borderColor);
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(24, 26, 25, 255));
-    ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(72, 78, 74, 255));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(96, 130, 76, 255));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(82, 114, 64, 255));
-
-    constexpr ImGuiWindowFlags k_flags =
-        ImGuiWindowFlags_NoDecoration |
-        ImGuiWindowFlags_NoMove |
-        ImGuiWindowFlags_NoDocking |
-        ImGuiWindowFlags_NoSavedSettings;
 
     // Filled in while drawing, run at the end.
     std::function<void()> action;
 
-    ImGui::Begin("##StartupSplash", nullptr, k_flags);
-    ImGui::PopStyleVar(2);   // window padding and border, tooltips need their own
-    ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
-    // The app itself can still be minimized and closed.
-    ImGui::SetWindowHitTestHole(ImGui::GetCurrentWindow(),
-        ImVec2(vp->Pos.x + vp->Size.x - k_windowButtons.x, vp->Pos.y), k_windowButtons);
-    // Keeps the keyboard here too, windows that appear take the focus. Not
-    // during a click on the minimize or close button, it would cancel it.
-    if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive())
-        ImGui::SetWindowFocus();
-
-    // Shadow
-    for (int i = 6; i > 0; --i)
-        ImGui::GetWindowDrawList()->AddRectFilled(
-            ImVec2(panelMin.x - i * 2.0f, panelMin.y - i * 2.0f + 4.0f),
-            ImVec2(panelMax.x + i * 2.0f, panelMax.y + i * 2.0f + 4.0f),
-            IM_COL32(0, 0, 0, 22), k_rounding + i * 2.0f);
-
-    ImGui::SetCursorScreenPos(panelMin);
-    ImGui::BeginChild("##panel", panelSize, false,
-        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 6.0f));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 4.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 0.0f));
+    const ModalPanel panel("##StartupSplash", panelSize);
+    const ImVec2 panelMin = panel.min();
+    const ImVec2 panelMax = panel.max();
 
     drawBanner(width, bannerHeight);
 
@@ -354,12 +291,7 @@ void StartupSplash::render(const State& state, const Actions& actions)
         ImGui::PopStyleColor();
     }
 
-    ImGui::PopStyleVar(3);
-    ImGui::EndChild();
-    ImGui::GetWindowDrawList()->AddRect(panelMin, panelMax, k_borderColor, k_rounding);
-    ImGui::End();
-    ImGui::PopStyleColor(7);
-    ImGui::PopStyleVar();
+    panel.end();
 
     if (action)
     {

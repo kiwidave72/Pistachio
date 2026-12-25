@@ -36,6 +36,8 @@ public:
     // Between one plate and all plates, animated.
     void toggle();
     void switchToMultiPlate();
+    // The same, or if all plates are already shown, zooms to fit them.
+    void showAllPlates();
     void switchToEditable(domain::v1::BuildPlate* targetPlate);
 
     // No animation. For the plate cycler.
@@ -54,6 +56,7 @@ public:
 
 private:
     CameraState editableSceneDefaultCamera() const;
+    void animateToAllPlates();
 
     ApplicationContext& m_ctx;
     ViewportController m_controller;

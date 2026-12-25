@@ -3,6 +3,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViewport.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/DistributePartsDialog.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/PlateCycler.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/StartupSplash.h"
@@ -48,6 +49,7 @@ namespace {
 
         ApplicationContext ctx;
         StartupSplash splash;
+        DistributePartsDialog distributeDialog;
         BuildPlateViews views;
         WorkspaceActions actions;
         PartsPanel parts;
@@ -116,9 +118,13 @@ public:
         m_ui->parts.render();
         const auto afterParts = Clock::now();
 
-        m_ui->viewport.render(!m_ui->splash.isOpen());
-        if (!m_ui->splash.isOpen()) m_ui->cycler.update();
+        const bool isModalOpen = m_ui->splash.isOpen() || m_ui->distributeDialog.isOpen();
+        m_ui->viewport.render(!isModalOpen);
+        if (!isModalOpen) m_ui->cycler.update();
         renderSplash();
+        m_ui->distributeDialog.render(
+            [this](const std::vector<std::string>& paths, const DistributePartsDialog::Choice& choice)
+            { m_ui->actions.distributeParts(paths, choice); });
 
         const auto renderEnd = Clock::now();
         if (++m_frameCount % 30 == 0)
@@ -202,7 +208,10 @@ private:
                 for (std::string path; std::getline(lines, path);)
                     if (!path.empty()) paths.push_back(path);
 
-                m_ui->actions.addParts(paths);
+                if (paths.size() > 1)
+                    m_ui->distributeDialog.open(paths);
+                else
+                    m_ui->actions.addParts(paths);
             };
     }
 

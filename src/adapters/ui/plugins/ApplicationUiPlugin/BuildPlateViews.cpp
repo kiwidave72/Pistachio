@@ -149,6 +149,25 @@ void BuildPlateViews::switchToMultiPlate()
     if (!keepPlateId.empty() && m_multiPlateScene->sceneLayout().tryGetPlateWorldCenter(keepPlateId, plateCenter))
         m_controller.setTarget(glm::vec3(plateCenter.x, 0.0f, plateCenter.y));
 
+    animateToAllPlates();
+}
+
+void BuildPlateViews::showAllPlates()
+{
+    if (!ready()) return;
+
+    if (!isMultiPlateActive())
+    {
+        switchToMultiPlate();
+        return;
+    }
+    m_pendingSwitchToEditable = false;
+    animateToAllPlates();
+}
+
+// Zooms out to frame every plate and fades in those that are not visible.
+void BuildPlateViews::animateToAllPlates()
+{
     CameraState fromCam = m_controller.camera();
     CameraState toCam = m_multiPlateScene->sceneLayout().computeOverviewCamera(fromCam.fovYRadians, m_aspect);
 
