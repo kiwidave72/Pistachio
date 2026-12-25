@@ -273,6 +273,11 @@ public:
     bool anyRunning() const;
     void waitAll();
 
+    // Waits for running tasks, then drops every group and any callbacks that
+    // haven't run yet. Call before unloading plugins: tasks and callbacks are
+    // code inside the plugin that submitted them.
+    void shutdown();
+
     // Dispatches queued per-group onCompleted callbacks, then fires
     // onAllCompleted if the runner just transitioned from running to
     // idle. Call this once per frame (any ITaskProgressReporter::

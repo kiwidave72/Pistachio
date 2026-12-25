@@ -4,6 +4,7 @@
 #include "core/FileDialog.h"
 #include "adapters/rendering/ViewportController.h"
 #include "ports/IViewportRendererRegistry.h"
+#include "ports/EventSubscriptions.h"
 
 #include "EditableSceneGLRender.h"
 #include "EditableSceneLayout.h"
@@ -221,7 +222,7 @@ static void attachBuildPlateModels(const domain::v1::Workspace& ws, ModelCache& 
                     return;
                 }
 
-                plateModel = std::make_shared<domain::v1::Model>();
+                plateModel = domain::v1::createModel();
                 plateModel->mesh = loader.getMesh();
                 plateModel->Id = FolderScanner().scanFile(path).file.fileHash;
             }
@@ -299,7 +300,7 @@ bool WorkspaceService::loadWorkspace(std::string path, std::string fileName) {
                     continue;
                 }
 
-                auto m = std::make_shared<domain::v1::Model>();
+                auto m = domain::v1::createModel();
                 m->mesh = loader.getMesh();
                 m->Id = instance->modelHash;
                 m->fileName = asset->second->fileName;
@@ -625,7 +626,7 @@ void SlicerService::addModel(domain::v1::BuildPlate* selectedBuildPlate, const v
                 continue;
             }
 
-            std::shared_ptr<domain::v1::Model> m = std::make_shared<domain::v1::Model>();
+            std::shared_ptr<domain::v1::Model> m = domain::v1::createModel();
             m->mesh = loader.getMesh();
             m->Id = result.file.fileHash;
             m->fileName = result.file.filename;
@@ -765,7 +766,7 @@ public:
         {
             m_viewportController = std::make_unique<ViewportController>(*m_viewportRenderRegistry);
 
-            m_eventBus->subscribe("viewcontroler.setactive.toolpath_ribbon", [this](const std::string& payload) {
+            m_subscriptions.add(*m_eventBus, "viewcontroler.setactive.toolpath_ribbon", [this](const std::string& payload) {
 
                 m_viewportController->setActiveRenderer("toolpath_ribbon");
 
@@ -1070,6 +1071,8 @@ public:
     void onUnload(UiHostServices& svc, domain::DataContext& dataContext) override
     {
         printf("[SlicerCore] onUnload\n");
+        m_subscriptions.clear();
+
         auto* registry = reinterpret_cast<adapters::ContributionRegistry*>(svc.registry);
         if (registry)
             registry->removeAllContributions(k_pluginId);
@@ -1190,6 +1193,7 @@ private:
 
 
     ports::IEventBus* m_eventBus = nullptr;
+    ports::EventSubscriptions m_subscriptions;
 
 
     core::Application* m_app = nullptr;

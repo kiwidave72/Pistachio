@@ -113,6 +113,11 @@ namespace domain::v1 {
 
     };
 
+    // Use this instead of std::make_shared<Model>() in plugins. Models live on
+    // in the cache and the workspace after a plugin is unloaded, and
+    // make_shared would leave their cleanup code inside the plugin's DLL.
+    std::shared_ptr<Model> createModel();
+
     // 1. Convert Model instance to JSON
     inline void to_json(nlohmann::json& j, const Model& m) {
         j["Id"] = m.Id;
