@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <utility>
 
 namespace {
 
@@ -184,8 +185,11 @@ void PartsPanel::renderTree()
         }
 
         // The scanned STL library is separate from the workspace's own project.
+        m_shownAssets.clear();
+        m_clickedAsset = nullptr;
         for (auto& folder : m_ctx.library()->folders())
             renderFolder(folder);
+        if (m_clickedAsset) handleAssetClick(*m_clickedAsset);
 
         ImGui::TreePop();
     }
@@ -263,9 +267,10 @@ void PartsPanel::renderFolder(const ProjectFolder& folder)
 
 void PartsPanel::renderAsset(const ImportedAsset& asset)
 {
-    bool selected = m_selectedAssets.count(asset.Id) > 0;
+    bool selected = m_selectedAssets.count(asset.fileLocation) > 0;
+    m_shownAssets.push_back(&asset);
 
-    ImGui::PushID(asset.Id.c_str());
+    ImGui::PushID(asset.fileLocation.c_str());
 
     // Indent to align with tree node labels
     float indent = ImGui::GetTreeNodeToLabelSpacing();
@@ -289,33 +294,9 @@ void PartsPanel::renderAsset(const ImportedAsset& asset)
     if (ImGui::Selectable(label.c_str(), selected,
         ImGuiSelectableFlags_SpanAllColumns))
     {
-        ImGuiIO& io = ImGui::GetIO();
-        if (io.KeyCtrl)
-        {
-            // Ctrl+click — toggle this item
-            if (selected)
-                m_selectedAssets.erase(asset.Id);
-            else
-                m_selectedAssets.insert(asset.Id);
-        }
-        else if (io.KeyShift && !m_selectedAssets.empty())
-        {
-            // Shift+click — range select (requires knowing render order)
-            // Simple version: just add this item
-            m_selectedAssets.insert(asset.Id);
-        }
-        else
-        {
-            // Plain click — select only this item
-            m_selectedAssets.clear();
-            m_selectedAssets.insert(asset.Id);
-
-            StlLoaderAdapter loader = StlLoaderAdapter(*m_ctx.modelCache);
-            if (loader.load(asset.fileLocation))
-            {
-                m_preview.loadMesh(loader.getMesh());
-            }
-        }
+        // Handled once the whole tree is drawn, because a range can end
+        // further down than this row.
+        m_clickedAsset = &asset;
     }
 
     ImGui::Unindent(indent);
@@ -324,34 +305,94 @@ void PartsPanel::renderAsset(const ImportedAsset& asset)
     if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None))
     {
         // Dragging a part that isn't selected drags just that part.
-        if (m_selectedAssets.count(asset.Id) == 0)
-        {
-            m_selectedAssets.clear();
-            m_selectedAssets.insert(asset.Id);
-        }
+        if (m_selectedAssets.count(asset.fileLocation) == 0)
+            selectOnly(asset);
 
-        std::string flattenedPayload = "";
+        const std::vector<ImportedAsset*> dragged = selectedAssets();
 
-        for (std::string selectedId : m_selectedAssets) {
-            for (auto& assetItem : m_ctx.modelCache->assets) {
-                if (assetItem.first == selectedId) {
-                    flattenedPayload = flattenedPayload + assetItem.second->fileLocation.c_str() + "\n";
-                    break;
-                }
-            }
-        }
+        // One path per line.
+        std::string paths;
+        for (const ImportedAsset* item : dragged)
+            paths += item->fileLocation + "\n";
 
-        ImGui::SetDragDropPayload("ASSET_PATHS", flattenedPayload.data(), flattenedPayload.size());
+        ImGui::SetDragDropPayload("ASSET_PATHS", paths.data(), paths.size());
 
-        if (m_selectedAssets.size() == 1) {
-            ImGui::Text("Dragging: %s", flattenedPayload.c_str());
-        }
-        else {
-            ImGui::Text("Dragging %d assets to Build Plate", (int)m_selectedAssets.size());
-        }
+        if (dragged.size() == 1)
+            ImGui::Text("Dragging: %s", paths.c_str());
+        else
+            ImGui::Text("Dragging %d assets to Build Plate", (int)dragged.size());
 
         ImGui::EndDragDropSource();
     }
+}
+
+void PartsPanel::selectOnly(const ImportedAsset& asset)
+{
+    m_selectedAssets = { asset.fileLocation };
+    m_rangeStart = asset.fileLocation;
+}
+
+// Click selects one file, Ctrl+click toggles one, Shift+click selects every
+// file shown between the last one clicked and this one, in any folder.
+// Ctrl+Shift+click adds that range to the selection.
+void PartsPanel::handleAssetClick(const ImportedAsset& asset)
+{
+    const ImGuiIO& io = ImGui::GetIO();
+
+    if (io.KeyShift)
+    {
+        const auto begin = m_shownAssets.begin();
+        const auto end = m_shownAssets.end();
+        auto first = std::find_if(begin, end,
+            [this](const ImportedAsset* a) { return a->fileLocation == m_rangeStart; });
+        auto last = std::find(begin, end, &asset);
+
+        // No start, or its folder has been closed: start again from here.
+        if (first == end)
+        {
+            m_rangeStart = asset.fileLocation;
+            first = last;
+        }
+        if (last < first) std::swap(first, last);
+
+        if (!io.KeyCtrl) m_selectedAssets.clear();
+        for (auto it = first; it <= last; ++it)
+            m_selectedAssets.insert((*it)->fileLocation);
+        return;
+    }
+
+    if (io.KeyCtrl)
+    {
+        if (m_selectedAssets.erase(asset.fileLocation) == 0)
+            m_selectedAssets.insert(asset.fileLocation);
+        m_rangeStart = asset.fileLocation;
+        return;
+    }
+
+    selectOnly(asset);
+
+    StlLoaderAdapter loader = StlLoaderAdapter(*m_ctx.modelCache);
+    if (loader.load(asset.fileLocation))
+        m_preview.loadMesh(loader.getMesh());
+}
+
+// In tree order, including files in closed folders. Files that a new scan no
+// longer finds are left out.
+std::vector<ImportedAsset*> PartsPanel::selectedAssets() const
+{
+    std::vector<ImportedAsset*> found;
+    for (const ProjectFolder& folder : m_ctx.library()->folders())
+        collectSelected(folder, found);
+    return found;
+}
+
+void PartsPanel::collectSelected(const ProjectFolder& folder, std::vector<ImportedAsset*>& found) const
+{
+    for (const auto& asset : folder.importedAssets)
+        if (m_selectedAssets.count(asset->fileLocation) > 0) found.push_back(asset.get());
+
+    for (const ProjectFolder& sub : folder.folders)
+        collectSelected(sub, found);
 }
 
 void PartsPanel::renderProperties()
@@ -363,16 +404,14 @@ void PartsPanel::renderProperties()
     }
     if (m_selectedAssets.size() == 1)
     {
-        std::string item = *m_selectedAssets.begin();
-
-        auto it = m_ctx.modelCache->assets.find(item);
-        if (it == m_ctx.modelCache->assets.end() || !it->second)
+        const std::vector<ImportedAsset*> found = selectedAssets();
+        if (found.empty())
         {
             ImGui::TextDisabled("Selection no longer valid.");
             return;
         }
 
-        domain::v1::ImportedAsset& asset = *it->second;
+        domain::v1::ImportedAsset& asset = *found.front();
 
         sectionHeader("Asset Properties");
 

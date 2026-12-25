@@ -122,6 +122,7 @@ namespace domain::v1
                 asset->description = meta.buildDescription();
 
                 cache.assets[asset->Id] = asset.get() ;
+                cache.assetsByPath[asset->fileLocation] = asset.get();
 
                 pf.importedAssets.push_back(std::move(asset));
             }
