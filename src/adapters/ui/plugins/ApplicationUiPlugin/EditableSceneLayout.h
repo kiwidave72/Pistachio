@@ -2,6 +2,7 @@
 #include <string>
 #include <unordered_set>
 #include "adapters/rendering/AnimatedModel.h"
+#include "adapters/rendering/AxisArrows.h"
 #include "adapters/rendering/RenderModel.h"
 #include "domain/BuildPlate.h"
 #include "domain/ModelCache.h"
@@ -200,6 +201,7 @@ public:
             showPlateGrid(shader, m_plateMeshBounds);
             m_plateModel->render(shader, cameraContext, m_plateOffset);
             hidePlateGrid(shader);
+            m_axisArrows.render(shader, cameraContext, m_instanceOffset);
         }
         renderParts(shader, cameraContext);
     }
@@ -250,6 +252,7 @@ public:
 private:
     domain::v1::BuildPlate* m_activePlate = nullptr;
     std::shared_ptr<AnimatedModel> m_plateModel;
+    AxisArrows m_axisArrows;
     std::vector<std::shared_ptr<AnimatedModel>> m_instanceModels;
 
     struct InstanceInfo { std::string id; glm::vec3 color; };

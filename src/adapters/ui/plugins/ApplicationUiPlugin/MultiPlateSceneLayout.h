@@ -2,6 +2,7 @@
 #include <string>
 #include <unordered_set>
 #include "adapters/rendering/AnimatedModel.h"
+#include "adapters/rendering/AxisArrows.h"
 #include "adapters/rendering/RenderModel.h"
 #include "domain/BuildPlate.h"
 #include "domain/ModelCache.h"
@@ -208,6 +209,7 @@ public:
                 showPlateGrid(shader, p.plateMeshBounds);
                 p.plateModel->render(shader, cameraContext, p.plateRenderCenter);
                 hidePlateGrid(shader);
+                m_axisArrows.render(shader, cameraContext, p.instanceRenderCenter, p.ghostFactor);
             }
             for (auto& m : p.instanceModels) m->render(shader, cameraContext, p.instanceRenderCenter);
         }
@@ -650,6 +652,7 @@ private:
     }
 
     std::vector<PlateEntry> m_plates;
+    AxisArrows m_axisArrows;   // the same arrows are drawn on every plate
 
     glm::vec3 m_sceneCenter{ 0.0f };
     float m_sceneRadius = 200.0f;
