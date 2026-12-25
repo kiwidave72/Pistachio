@@ -294,6 +294,8 @@ add_library(pistachio_core SHARED
     src/adapters/loaders/StlMeshLoader.cpp
     src/adapters/loaders/StlLoaderAdapter.cpp
 
+    src/adapters/scanning/FolderScanner.cpp
+
     ${OCC_SOURCES}
 
     src/adapters/exporters/ObjExporter.cpp
@@ -495,7 +497,6 @@ endforeach()
 # -------------------------
 add_library(pistachio_slicer_core SHARED
     src/adapters/ui/plugins/SlicerCorePlugin/core/SlicerCorePlugin.cpp
-    src/adapters/ui/plugins/SlicerCorePlugin/core/FolderScanner.cpp
     src/adapters/ui/plugins/SlicerCorePlugin/core/StlPreviewRenderer.cpp
     src/adapters/ui/plugins/SlicerCorePlugin/core/StartupSplash.cpp
     
@@ -505,7 +506,6 @@ add_library(pistachio_slicer_core SHARED
     src/adapters/ui/plugins/SlicerCorePlugin/domain/BoundaryBox.h
     src/adapters/ui/plugins/SlicerCorePlugin/domain/BoundaryBox.cpp
  
-    src/adapters/ui/plugins/SlicerCorePlugin/core/ModelInstanceFactory.cpp
     src/adapters/ui/plugins/SlicerCorePlugin/core/SelectionManager.cpp
     src/adapters/ui/plugins/SlicerCorePlugin/core/NavigationManager.cpp
     src/adapters/ui/plugins/SlicerCorePlugin/core/EditableSceneGLRender.cpp
@@ -524,8 +524,7 @@ target_include_directories(pistachio_slicer_core PRIVATE
     "${IMGUI_CUSTOM_DIR}"
     ${GLM_DIR}
     ${STB_DIR}
-    "${CLIPPER2_DIR}/CPP/Clipper2Lib/include"
- )
+)
 
 target_compile_definitions(pistachio_slicer_core PRIVATE
     PISTACHIO_VERSION="${PROJECT_VERSION}")
@@ -534,7 +533,6 @@ target_link_libraries(pistachio_slicer_core PRIVATE
     pistachio_core
     imgui
     nlohmann_json
-    Clipper2
 )
 
 foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
@@ -683,6 +681,10 @@ endforeach()
 # -------------------------
 add_library(pistachio_application SHARED
     src/adapters/plugins/ApplicationPlugin/ApplicationPlugin.cpp
+    src/adapters/plugins/ApplicationPlugin/BuildPlateModels.cpp
+    src/adapters/plugins/ApplicationPlugin/ModelInstanceFactory.cpp
+    src/adapters/plugins/ApplicationPlugin/WorkspaceHistory.cpp
+    src/adapters/plugins/ApplicationPlugin/WorkspaceService.cpp
 )
 
 target_include_directories(pistachio_application PRIVATE

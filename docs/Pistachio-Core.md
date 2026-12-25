@@ -106,25 +106,32 @@ The Slice button shows why. It raises the event `run.pipeline` today, and if not
 
 | Code today | Goes to |
 | --- | --- |
-| Lines 96 to 712 of `SlicerCorePlugin.cpp`: load, save, arrange, add parts, undo snapshots | `pistachio_application` |
-| `FolderScanner`, `CachedFolderScanner`, `ModelInstanceFactory`, `RecentWorkspaces` | `pistachio_application` |
+| Load, save, arrange, add parts, undo snapshots, `ModelInstanceFactory` | `pistachio_application` (**done**) |
+| `FolderScanner`, `CachedFolderScanner` | `src/adapters/scanning`, with `FolderScanner` built into `pistachio_core` (**done**), because `domain/Project` uses it |
+| `RecentWorkspaces` | `pistachio_application` |
 | `NavigationManager` and `SelectionManager` (current project, plate and selected parts) | `pistachio_application`. The part under the mouse stays in the UI |
 | Starting the library scan, and opening and creating workspaces, now inside the UI class | `pistachio_application`, with the dialogs left in the UI |
 | The rest of the `SlicerCorePlugin` class, about 2,400 lines | `pistachio_application_ui`, in separate files for the viewport and camera, plate switching, panels, menus and splash |
 | `BuildPlateRenderer`, the scene renderers and layouts, `StlPreviewRenderer`, `StartupSplash` | `pistachio_application_ui` |
-| `SceneController` | Delete. It is declared but never used |
+| `SceneController` | Deleted. It was declared but never used |
 
 ### What stops the core being headless
 
 - **ImGui:** `Application.cpp` includes it, but only commented-out menu code uses it. Removing that code and the link in `CMakeLists.txt` is a small job. `core/ColourUtils.h` also uses ImGui, but only UI plugins include it, so it can move to the UI.
 - **OpenGL:** this is the bigger part. `domain/RenderModel` and several files in `ports` include OpenGL headers, and `pistachio_core` compiles `RenderModel.cpp` and `CameraGizmoGLRender.cpp`. They need to move to the UI side.
-- **Folder scanner:** `domain/Project.h` includes `FolderScanner.h` from inside the UI plugin.
 
 ### Order of work (Proposed)
 
 The app should build and work after every step.
 
-The two new plugins exist and load, but are empty so far. `pistachio_application` is in `src/adapters/plugins/ApplicationPlugin` and `pistachio_application_ui` is in `src/adapters/ui/plugins/ApplicationUiPlugin`.
+`pistachio_application` is in `src/adapters/plugins/ApplicationPlugin`. It provides two services, which `SlicerCorePlugin` now calls:
+
+- `ports::IWorkspaceService`: create, load, save, add parts and arrange.
+- `ports::IWorkspaceHistory`: undo and redo, with a separate history for each workspace. It publishes `workspace.history.changed` after every change.
+
+Both take the workspace to work on, and build plates are passed by id. The rest of step 1 (library scan, recent files, current project, plate and selected parts) is still in `SlicerCorePlugin`.
+
+`pistachio_application_ui` is in `src/adapters/ui/plugins/ApplicationUiPlugin`. It loads, but is still empty.
 
 1. **Move the services** into `pistachio_application`, behind interfaces in `pistachio_core`. The interfaces take a workspace from the start, as described in [Several workspaces at once](#several-workspaces-at-once).
 2. **Clean the core** so that `pistachio_core` and the service plugins build without ImGui or OpenGL.
