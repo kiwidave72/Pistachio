@@ -21,7 +21,7 @@ The first goal is small on purpose: a simple planar 3D slicer inside a solid cor
 | Document | Covers |
 | --- | --- |
 | Pistachio-Design (this one) | Purpose, structure, order of work, open questions |
-| [Pistachio-Core](Pistachio-Core.md) | Services, events and plugins, the command line goal, several open workspaces, the mesh cache, crash handling, and the July 2026 refactoring plan |
+| [Pistachio-Core](Pistachio-Core.md) | Services, events and plugins, the separate framework goal, the `SlicerCorePlugin` split, the command line goal, several open workspaces, the mesh cache, crash handling, and the July 2026 refactoring plan |
 | [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica, phases 0 to 9, from importing a mesh to machine output |
 | [Pistachio-CAD](Pistachio-CAD.md) | Sketching, constraints, features and the original CAD roadmap |
 | [AI rules](../ai_rules.md) | Rules for AI tools working on this code |
@@ -62,6 +62,7 @@ Pistachio uses a hexagonal structure with hot-swappable plugins.
 - UI plugins call the core. The core calls slicing engines and other plugins through interfaces.
 - Plugins do not depend on each other.
 - Plugins can be replaced while the app runs. Today this works for UI plugins only.
+- Long term, the plugin framework moves to its own repository and Pistachio is an application built on it. See [Pistachio-Core](Pistachio-Core.md#the-bigger-goal-a-separate-plugin-framework).
 
 The code does not fully follow this yet. Much of the core logic still sits in the `SlicerCorePlugin` UI plugin.
 
@@ -94,7 +95,7 @@ We build the planar slicer first, without designing these out:
 
 ## Order of work (Proposed)
 
-1. **Core:** make the interfaces work with more than one workspace, then define the slicing engine interface and move the current engine behind it. Add a small command line that slices a plate without the UI.
+1. **Core:** split `SlicerCorePlugin` into a service plugin and a UI plugin, with interfaces that work with more than one workspace. Prove it with a small command line that runs without the UI. Then define the slicing engine interface and move the current engine behind it. The steps are in [Pistachio-Core](Pistachio-Core.md#splitting-slicercoreplugin).
 2. **Toolpath and G-code parser:** load a G-code file into the existing viewer.
 3. **PrusaSlicer plugin:** slice the same plate with both and compare them.
 4. **Kinetica:** finish the planar slicer, including G-code output, using the comparison to check it.
@@ -103,6 +104,7 @@ We build the planar slicer first, without designing these out:
 
 ## Open questions
 
+- What are the final names for the two new plugins and the framework? See [Pistachio-Core](Pistachio-Core.md#splitting-slicercoreplugin).
 - Should the mesh cache belong to each workspace or to the whole application? See [Pistachio-Core](Pistachio-Core.md#mesh-cache-and-folder-scanner).
 - Are external slicers the main path or a comparison tool? The AI rules and Pistachio-CAD say all slicing goes through command-line tools. Pistachio-Slicer describes our own engine. This document assumes our own engine, with external slicers for comparison.
 - Which settings must match for a fair A/B test? A starting set could be layer height, first layer height, nozzle size, extrusion width, wall count and infill.
