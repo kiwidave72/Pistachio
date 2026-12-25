@@ -16,6 +16,7 @@
 #include "ports/Contributions.h"
 #include "NavigationManager.h"
 #include "RecentWorkspaces.h"
+#include "StartupSplash.h"
 
 #include "adapters/ui/ImGuiHost.h"
 #include "core/TaskRunner.h"
@@ -775,99 +776,22 @@ public:
 
 
 
-        // Folder scanned for the asset library. Editable in the config window
-        // or pistachio.config.json; read once, at startup. The default expects
-        // the Voron-2 repo cloned next to this one.
-        std::string libraryFolder = "../Voron-2/STLs";
+        // Folder scanned for the asset library. Editable in the splash screen,
+        // the config window or pistachio.config.json. The default expects the
+        // Voron-2 repo cloned next to this one.
         if (m_config)
         {
-            m_config->registerNamespace(ports::NamespaceInfo("slicer.library", "slicer", "STL Library"));
+            m_config->registerNamespace(ports::NamespaceInfo(k_libraryNs, "slicer", "STL Library"));
             m_config->registerSetting(ports::SettingInfo(
-                "slicer.library", "folder", "STL Folder",
-                "Folder scanned for STL files at startup (restart to apply)",
-                "Library", ports::SettingType::String, libraryFolder, "", false));
-
-            const nlohmann::json configured = m_config->get("slicer.library", "folder");
-            if (configured.is_string() && !configured.get<std::string>().empty())
-                libraryFolder = configured.get<std::string>();
+                k_libraryNs, k_libraryKey, "STL Folder",
+                "Folder scanned for STL files at startup (restart to apply, or scan it from the splash screen)",
+                "Library", ports::SettingType::String, k_defaultLibraryFolder, "", false));
 
             m_recentWorkspaces.fromJson(m_config->get(k_recentNs, k_recentKey));
         }
 
-        taskRunner->group("Startup Load")
-            .sequential()
-            .stopOnFailure(true)
-            .step("Scanning asset library", [this, libraryFolder](std::shared_ptr<TaskProgress> progress)
-                {
-                    progress->setMessage("Scanning " + libraryFolder);
-
-                    auto tempproject = std::make_shared<domain::v1::Project>();
-
-                    CachedFolderScanner scanner;   // instead of FolderScanner
-                    ScanOptions opts;
-                    opts.recursive = true;
-                    opts.includeHidden = false;
-                    opts.maxDepth = 10;
-
-                    ScanResult result = scanner.scan(libraryFolder, opts);
-                    // optional 3rd/4th args: scanner.scan(path, opts, ".cache", /*fresh=*/false)
-
-                    if (!result.success)
-                    {
-                        printf("[SlicerCore] scan failed: %s\n", result.errorMessage.c_str());
-                        progress->failed = true;
-                        return;
-                    }
-                    printf("Scanned: %s — %d files, %d folders\n", result.rootPath.c_str(), result.totalFiles, result.totalFolders);
-                    tempproject->fromScanResult(result, *m_modelCache);
-                    m_scannedProject = tempproject;
-                    m_projectLoaded = true;
-
-
-                })
-            /* .step("Loading workspace", [this](std::shared_ptr<TaskProgress> progress)
-                 {
-
-                     progress->setMessage("Loading workspace.json");
-                     m_workspaceService->loadWorkspace("c:\\temp\\", "workspace.json");
-                 })*/
-            .completed([this](bool success)
-                {
-                    printf("[SlicerCore] startup load %s\n", success ? "complete" : "FAILED");
-
-
-
-                    if (!success)
-                        printf("[SlicerCore] no STL library: check slicer.library / folder in pistachio.config.json\n");
-
-                    // The scenes are needed whether or not the scan found
-                    // anything -- without them Load, Arrange and the viewport
-                    // have nothing to draw into.
-                    {
-
-                        m_editableScene = std::make_unique<EditableSceneGLRender>();
-                        m_viewportRenderRegistry->registerRenderer("editable_scene", m_editableScene.get());
-                        m_viewportController->setActiveRenderer("editable_scene");
-
-                        m_multiPlateScene = std::make_unique<MultiPlateSceneGLRender>();
-                        m_viewportRenderRegistry->registerRenderer("multi_plate_scene", m_multiPlateScene.get());
-
-                        //m_debugComparison = std::make_unique<DebugComparisonGLRender>();
-                        //m_viewportRenderRegistry->registerRenderer("debug_comparison", m_debugComparison.get());
-
-
-                        //if (modelCache) m_debugComparison->loadModel(*modelCache, "f10d5414c209e764");
-                        //if (modelCache) m_debugComparison->loadModel(*modelCache, "fd0d5d3656e5b8a7");
-
-                        // m_viewportController->setTarget(glm::vec3(177.0f, 177.0f, 0.4f));
-
-                        // now update the UI.
-                        arrangeActivePlate();
-                        refreshScenes();
-
-                    }
-                })
-            .submit();
+        startLibraryScan(libraryFolder());
+        m_splash.open(libraryFolder());
 
         // need a better way to set these.
         m_navigation = new NavigationManager();
@@ -914,6 +838,11 @@ public:
                     // Not scenesReady(): that logs, and this runs every frame.
                     return m_editableScene && m_multiPlateScene && !m_recentWorkspaces.paths().empty();
                 });
+
+            // Help > Splash Screen
+            m_registry->contributeMenu(k_pluginId, "Help", 900)->addItem(
+                "splash_screen", "Splash Screen", 10,
+                [this]() { m_splash.open(libraryFolder()); });
 
             // add menu items
             m_menuContrib = m_registry->contributeMenu(k_pluginId, "Slicer", 300);
@@ -1009,21 +938,7 @@ public:
                 });*/
 
             m_ribbonContrib->addButton("load_workspace", "Load", ICON_FA_FOLDER_OPEN, 30, [this]() {
-
-                if (!scenesReady()) return;
-
-                HWND ownerHwnd = m_guiHost ? glfwGetWin32Window(m_guiHost->window()) : nullptr;
-
-                auto selectedPath = core::showOpenFileDialog(
-                    L"Load Workspace",
-                    { { L"Workspace Files (*.json)", L"*.json" } },
-                    ownerHwnd
-                );
-                if (!selectedPath.has_value()) {
-                    return; // user cancelled the dialog
-                }
-
-                openWorkspace(std::filesystem::path(*selectedPath));
+                openWorkspaceDialog();
                 });
 
             m_ribbonContrib->addButton("saveWorkspace", "Save", ICON_FA_FILE, 30, [this]() {
@@ -1233,6 +1148,8 @@ public:
         // bounds.
         updatePlateCycler();
 
+        renderSplash();
+
         auto renderEnd = std::chrono::high_resolution_clock::now();
         static int fc = 0;
         if (++fc % 30 == 0)
@@ -1252,6 +1169,17 @@ private:
     static constexpr const char* k_recentNs = "slicer.workspace";
     static constexpr const char* k_recentKey = "recentFiles";
     RecentWorkspaces m_recentWorkspaces;
+
+    static constexpr const char* k_libraryNs = "slicer.library";
+    static constexpr const char* k_libraryKey = "folder";
+    static constexpr const char* k_defaultLibraryFolder = "../Voron-2/STLs";
+
+    // Library scan state, only touched on the UI thread.
+    bool        m_libraryScanning = false;
+    bool        m_libraryFailed = false;
+    std::string m_libraryStatus;
+
+    StartupSplash m_splash;
 
     core::commands::CommandHistory m_cmdHistory;
 
@@ -1293,7 +1221,6 @@ private:
     bool  m_sliceRequested = false;
 
     bool m_filesLoaded = false;
-    bool m_projectLoaded = false;
     std::shared_ptr<domain::v1::Project> m_scannedProject;
 
     float m_treeHeight = 800.0f;
@@ -1961,7 +1888,7 @@ private:
         if (ImGui::IsItemActivated())
             m_gizmoDragDistance = 0.0f;
 
-        bool orbitAllowed = m_viewportController->activeId() != "multi_plate_scene";
+        bool orbitAllowed = m_viewportController->activeId() != "multi_plate_scene" && !m_splash.isOpen();
         if (ImGui::IsItemActive() && orbitAllowed)
         {
             ImVec2 delta = ImGui::GetIO().MouseDelta;
@@ -2455,6 +2382,208 @@ private:
         m_pendingSwitchToEditable = true;
     }
 
+    std::string libraryFolder() const
+    {
+        if (m_config)
+        {
+            const nlohmann::json configured = m_config->get(k_libraryNs, k_libraryKey);
+            if (configured.is_string() && !configured.get<std::string>().empty())
+                return configured.get<std::string>();
+        }
+        return k_defaultLibraryFolder;
+    }
+
+    // Scans on a worker thread, then swaps the result in on the UI thread. A
+    // failed scan leaves the current library in place.
+    void startLibraryScan(const std::string& folder)
+    {
+        if (m_libraryScanning) return;
+
+        m_libraryScanning = true;
+        m_libraryFailed = false;
+        m_libraryStatus = "Scanning for STL files...";
+
+        struct Scan
+        {
+            ScanResult result;
+            std::shared_ptr<domain::v1::Project> project = std::make_shared<domain::v1::Project>();
+            ModelCache cache;   // only its assets, which point into project
+        };
+        auto scan = std::make_shared<Scan>();
+
+        taskRunner->group("STL Library")
+            .sequential()
+            .stopOnFailure(true)
+            .step("Scanning asset library", [scan, folder](std::shared_ptr<TaskProgress> progress)
+                {
+                    progress->setMessage("Scanning " + folder);
+
+                    CachedFolderScanner scanner;   // instead of FolderScanner
+                    ScanOptions opts;
+                    opts.recursive = true;
+                    opts.includeHidden = false;
+                    opts.maxDepth = 10;
+
+                    // The setting is UTF-8, the scanner takes the system encoding.
+                    scan->result = scanner.scan(std::filesystem::u8path(folder).string(), opts);
+                    // optional 3rd/4th args: scanner.scan(path, opts, ".cache", /*fresh=*/false)
+
+                    if (!scan->result.success)
+                    {
+                        printf("[SlicerCore] scan failed: %s\n", scan->result.errorMessage.c_str());
+                        progress->failed = true;
+                        return;
+                    }
+                    printf("Scanned: %s — %d files, %d folders\n", scan->result.rootPath.c_str(),
+                        scan->result.totalFiles, scan->result.totalFolders);
+                    scan->project->fromScanResult(scan->result, scan->cache);
+                })
+            .completed([this, scan](bool success)
+                {
+                    m_libraryScanning = false;
+                    m_libraryFailed = !success;
+
+                    if (success)
+                    {
+                        m_modelCache->assets.swap(scan->cache.assets);
+                        m_scannedProject = scan->project;
+
+                        const int count = scan->result.totalFiles;
+                        m_libraryStatus = count == 0 ? "No STL files in this folder"
+                            : std::to_string(count) + (count == 1 ? " STL file found" : " STL files found");
+                    }
+                    else
+                    {
+                        m_libraryStatus = "Could not scan this folder, check that it exists";
+                        printf("[SlicerCore] no STL library: check slicer.library / folder in pistachio.config.json\n");
+                    }
+
+                    // The scenes are needed whether or not the scan found
+                    // anything -- without them Load, Arrange and the viewport
+                    // have nothing to draw into.
+                    if (!m_editableScene) createScenes();
+                })
+            .submit();
+    }
+
+    // Once, after the first library scan.
+    void createScenes()
+    {
+        m_editableScene = std::make_unique<EditableSceneGLRender>();
+        m_viewportRenderRegistry->registerRenderer("editable_scene", m_editableScene.get());
+        m_viewportController->setActiveRenderer("editable_scene");
+
+        m_multiPlateScene = std::make_unique<MultiPlateSceneGLRender>();
+        m_viewportRenderRegistry->registerRenderer("multi_plate_scene", m_multiPlateScene.get());
+
+        //m_debugComparison = std::make_unique<DebugComparisonGLRender>();
+        //m_viewportRenderRegistry->registerRenderer("debug_comparison", m_debugComparison.get());
+
+
+        //if (modelCache) m_debugComparison->loadModel(*modelCache, "f10d5414c209e764");
+        //if (modelCache) m_debugComparison->loadModel(*modelCache, "fd0d5d3656e5b8a7");
+
+        // m_viewportController->setTarget(glm::vec3(177.0f, 177.0f, 0.4f));
+
+        // now update the UI.
+        arrangeActivePlate();
+        refreshScenes();
+    }
+
+    void renderSplash()
+    {
+        if (!m_splash.isOpen()) return;
+
+        StartupSplash::State state;
+        state.scanning = m_libraryScanning;
+        state.libraryFailed = m_libraryFailed;
+        state.libraryStatus = m_libraryStatus;
+        // A copy, since opening a file reorders the list.
+        const std::vector<std::string> recentPaths = m_recentWorkspaces.paths();
+        state.recentPaths = &recentPaths;
+
+        StartupSplash::Actions actions;
+        actions.scanFolder = [this](const std::string& folder)
+            {
+                std::error_code ec;
+                if (!std::filesystem::is_directory(std::filesystem::u8path(folder), ec))
+                {
+                    m_splash.setMessage("That STL folder does not exist, the setting was not changed");
+                    return;
+                }
+                if (m_config)
+                {
+                    m_config->set(k_libraryNs, k_libraryKey, folder);
+                    if (m_app) m_app->saveConfigNow();
+                }
+                startLibraryScan(folder);
+            };
+        actions.browseFolder = [this]() -> std::optional<std::string>
+            {
+                const auto folder = core::showOpenFolderDialog(L"Choose STL Folder", ownerWindow());
+                if (!folder) return std::nullopt;
+                return std::filesystem::path(*folder).u8string();
+            };
+        actions.newWorkspace = [this]() { newWorkspace(); return true; };
+        actions.openWorkspace = [this]() { return openWorkspaceDialog(); };
+        actions.openRecent = [this](const std::string& path) { return openRecentWorkspace(path); };
+
+        m_splash.render(state, actions);
+    }
+
+    HWND ownerWindow() const
+    {
+        return m_guiHost ? glfwGetWin32Window(m_guiHost->window()) : nullptr;
+    }
+
+    // Back to the single empty plate the app starts with. Can be undone.
+    void newWorkspace()
+    {
+        auto cmd = std::make_unique<SnapshotCommand>(
+            *m_workspaceStore, "New Workspace",
+            [this]() {
+                // The previous projects end up in `empty` and are freed with it.
+                domain::v1::Workspace empty;
+                m_workspaceStore->commit([&](domain::v1::Workspace& ws)
+                    {
+                        std::swap(ws.projects, empty.projects);
+                        std::swap(ws.repositories, empty.repositories);
+                    });
+                m_slicerService->loadWorkspace();
+            });
+        m_cmdHistory.Execute(std::move(cmd));
+    }
+
+    // The three below return whether a workspace was loaded.
+    bool openWorkspaceDialog()
+    {
+        if (!scenesReady()) return false;
+
+        const auto selectedPath = core::showOpenFileDialog(
+            L"Load Workspace",
+            { { L"Workspace Files (*.json)", L"*.json" } },
+            ownerWindow());
+        if (!selectedPath) return false;   // user cancelled the dialog
+
+        return openWorkspace(std::filesystem::path(*selectedPath));
+    }
+
+    bool openRecentWorkspace(const std::string& path)
+    {
+        const std::filesystem::path filePath = std::filesystem::u8path(path);
+
+        std::error_code ec;
+        if (!std::filesystem::exists(filePath, ec) && !ec)
+        {
+            printf("[SlicerCore] %s no longer exists, removed from Recent Files\n", path.c_str());
+            m_splash.setMessage(filePath.filename().u8string() + " no longer exists, removed from Recent Files");
+            m_recentWorkspaces.remove(path);
+            saveRecentWorkspaces();
+            return false;
+        }
+        return openWorkspace(filePath);
+    }
+
     // False until the startup library scan has finished.
     bool scenesReady() const
     {
@@ -2463,10 +2592,10 @@ private:
         return false;
     }
 
-    // Shared by the Load button and File > Recent Files.
-    void openWorkspace(const std::filesystem::path& filePath)
+    // Shared by the Load button, File > Recent Files and the splash screen.
+    bool openWorkspace(const std::filesystem::path& filePath)
     {
-        if (!scenesReady()) return;
+        if (!scenesReady()) return false;
 
         // Set by the action, which SnapshotCommand runs once, inside Execute()
         // (redo restores the snapshot instead).
@@ -2489,6 +2618,11 @@ private:
             m_recentWorkspaces.add(filePath.u8string());
             saveRecentWorkspaces();
         }
+        else
+        {
+            m_splash.setMessage("Could not load " + filePath.filename().u8string());
+        }
+        return loaded;
     }
 
     // Written straight away, so the list survives a crash or a killed process.
@@ -2511,17 +2645,7 @@ private:
             // files with the same name.
             menu.addItem(
                 path, filePath.filename().u8string(), priority++,
-                [this, path, filePath]() {
-                    std::error_code ec;
-                    if (!std::filesystem::exists(filePath, ec) && !ec)
-                    {
-                        printf("[SlicerCore] %s no longer exists, removed from Recent Files\n", path.c_str());
-                        m_recentWorkspaces.remove(path);
-                        saveRecentWorkspaces();
-                        return;
-                    }
-                    openWorkspace(filePath);
-                },
+                [this, path]() { openRecentWorkspace(path); },
                 filePath.parent_path().u8string());
         }
     }
@@ -2657,7 +2781,7 @@ private:
         // geometric rect test avoids that trap; the actual "is a *real*
         // widget on top of the cursor" check happens further down, once
         // every overlay for this frame has actually been submitted.
-        bool imageAreaHovered = w > 0 && h > 0 &&
+        bool imageAreaHovered = !m_splash.isOpen() && w > 0 && h > 0 &&
             ImGui::IsMouseHoveringRect(viewportTopLeft, ImVec2(viewportTopLeft.x + (float)w, viewportTopLeft.y + (float)h));
 
         bool leftClicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);

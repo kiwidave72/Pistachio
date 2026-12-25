@@ -14,11 +14,10 @@ namespace core {
             OutputDebugStringW(buf);
         }
 
-    } // namespace
-
-    std::optional<std::wstring> showOpenFileDialog(
+    std::optional<std::wstring> showDialog(
         const std::wstring& title,
         const std::vector<std::pair<std::wstring, std::wstring>>& filters,
+        bool pickFolder,
         HWND ownerHwnd)
     {
         IFileOpenDialog* pDialog = nullptr;
@@ -38,6 +37,12 @@ namespace core {
         }
 
         pDialog->SetTitle(title.c_str());
+
+        if (pickFolder) {
+            FILEOPENDIALOGOPTIONS options = 0;
+            pDialog->GetOptions(&options);
+            pDialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+        }
 
         std::vector<COMDLG_FILTERSPEC> specs;
         specs.reserve(filters.size());
@@ -81,6 +86,23 @@ namespace core {
         pItem->Release();
         pDialog->Release();
         return result;
+    }
+
+    } // namespace
+
+    std::optional<std::wstring> showOpenFileDialog(
+        const std::wstring& title,
+        const std::vector<std::pair<std::wstring, std::wstring>>& filters,
+        HWND ownerHwnd)
+    {
+        return showDialog(title, filters, false, ownerHwnd);
+    }
+
+    std::optional<std::wstring> showOpenFolderDialog(
+        const std::wstring& title,
+        HWND ownerHwnd)
+    {
+        return showDialog(title, {}, true, ownerHwnd);
     }
 
 } // namespace core

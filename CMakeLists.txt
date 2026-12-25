@@ -496,6 +496,7 @@ add_library(pistachio_slicer_core SHARED
     src/adapters/ui/plugins/SlicerCorePlugin/core/SlicerCorePlugin.cpp
     src/adapters/ui/plugins/SlicerCorePlugin/core/FolderScanner.cpp
     src/adapters/ui/plugins/SlicerCorePlugin/core/StlPreviewRenderer.cpp
+    src/adapters/ui/plugins/SlicerCorePlugin/core/StartupSplash.cpp
     
     src/adapters/ui/plugins/SlicerCorePlugin/domain/Project.cpp
 
@@ -524,6 +525,9 @@ target_include_directories(pistachio_slicer_core PRIVATE
     ${STB_DIR}
     "${CLIPPER2_DIR}/CPP/Clipper2Lib/include"
  )
+
+target_compile_definitions(pistachio_slicer_core PRIVATE
+    PISTACHIO_VERSION="${PROJECT_VERSION}")
 
 target_link_libraries(pistachio_slicer_core PRIVATE
     pistachio_core

@@ -16,4 +16,9 @@ namespace core {
         const std::vector<std::pair<std::wstring, std::wstring>>& filters,
         HWND ownerHwnd = nullptr);
 
+    // Same, but picks a folder.
+    std::optional<std::wstring> showOpenFolderDialog(
+        const std::wstring& title,
+        HWND ownerHwnd = nullptr);
+
 } // namespace core
