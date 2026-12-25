@@ -8,6 +8,7 @@
 #include "domain/PlateOffsets.h"
 #include "adapters/rendering/ModelRenderStrategies.h"
 #include "adapters/rendering/I3DViewportGLRender.h"   // CameraState
+#include "adapters/rendering/CameraFit.h"
 #include "core/IEasedTransition.h"
 #include "core/CubicEasedTransition.h"
 #include "adapters/rendering/RaycastHit.h"
@@ -512,34 +513,7 @@ public:
         s.pitch = m_defaultPitch;
         s.target = m_sceneCenter;
 
-        glm::vec3 right(std::sin(m_defaultYaw), 0.0f, -std::cos(m_defaultYaw));
-        glm::vec3 forward(
-            -std::cos(m_defaultPitch) * std::cos(m_defaultYaw),
-            -std::sin(m_defaultPitch),
-            -std::cos(m_defaultPitch) * std::sin(m_defaultYaw));
-        glm::vec3 up = -glm::normalize(glm::cross(right, forward));
-
-        glm::vec3 corners[4] = {
-            glm::vec3(m_sceneMinXZ.x, 0.0f, m_sceneMinXZ.y),
-            glm::vec3(m_sceneMaxXZ.x, 0.0f, m_sceneMinXZ.y),
-            glm::vec3(m_sceneMinXZ.x, 0.0f, m_sceneMaxXZ.y),
-            glm::vec3(m_sceneMaxXZ.x, 0.0f, m_sceneMaxXZ.y),
-        };
-
-        // The distance at which every corner is inside the frustum. A corner
-        // nearer to the camera than the target looks bigger, so it needs
-        // extra distance (dot(offset, forward) is negative there).
-        const float tanHalfY = std::tan(fovYRadians * 0.5f);
-        const float tanHalfX = tanHalfY * aspect;
-        float fitDistance = 0.0f;
-        for (auto& c : corners)
-        {
-            const glm::vec3 offset = c - s.target;
-            const float forWidth = std::fabs(glm::dot(offset, right)) / tanHalfX;
-            const float forHeight = std::fabs(glm::dot(offset, up)) / tanHalfY;
-            fitDistance = (std::max)(fitDistance, (std::max)(forWidth, forHeight) - glm::dot(offset, forward));
-        }
-        fitDistance *= 1.1f;   // small margin off the frustum edge
+        const float fitDistance = distanceToFitGroundRect(m_sceneMinXZ, m_sceneMaxXZ, s, fovYRadians, aspect);
 
         // Only a floor here, no ceiling. A hard upper clamp (previously
         // 3000.0f) silently overrides the fit computation above once a
