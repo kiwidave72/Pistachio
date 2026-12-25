@@ -9,6 +9,7 @@
 #include "domain/ToolpathBinaryIO.h"
 #include "adapters/rendering/RenderCameraContext.h"
 #include "domain/AxisConvention.h"
+#include "ports/IConfigPort.h"
 
 
 #include <glad/glad.h>
@@ -23,6 +24,9 @@
 
 
 namespace {
+
+    // What the bed size was fixed at before it was read from the settings.
+    constexpr float k_fallbackBedSize = 350.0f;
 
     const char* k_ribbonVS = R"GLSL(
 #version 330 core
@@ -145,32 +149,7 @@ void ToolpathRibbonGLRender::ensureGl()
 
 
 
-        // Reference grid, Z=0 plane � same shader, drawn with the SAME mvp as
-        // the ribbon itself, so any Z misalignment (model floating above/below
-        // this plane) is immediately visible, not inferred from printed numbers.
-        std::vector<glm::vec3> gridLines;
-        const float bedX = 350.0f, bedY = 350.0f;   // TODO: read from config, hardcoded for this test
-        const float step = 20.0f;
-        for (float x = 0; x <= bedX; x += step)
-        {
-            gridLines.push_back(glm::vec3(x, 0, 0));
-            gridLines.push_back(glm::vec3(x, bedY, 0));
-        }
-        for (float y = 0; y <= bedY; y += step)
-        {
-            gridLines.push_back(glm::vec3(0, y, 0));
-            gridLines.push_back(glm::vec3(bedX, y, 0));
-        }
-        m_gridVertexCount = (int)gridLines.size();
-
-        glGenVertexArrays(1, &m_gridVao);
-        glGenBuffers(1, &m_gridVbo);
-        glBindVertexArray(m_gridVao);
-        glBindBuffer(GL_ARRAY_BUFFER, m_gridVbo);
-        glBufferData(GL_ARRAY_BUFFER, gridLines.size() * sizeof(glm::vec3), gridLines.data(), GL_STATIC_DRAW);
-        glEnableVertexAttribArray(0);
-        glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void*)0);
-        glBindVertexArray(0);
+        // The reference grid is built in render(), see rebuildGrid().
 
 
 
@@ -182,6 +161,47 @@ void ToolpathRibbonGLRender::ensureGl()
     {
         printf("[ToolpathRibbonGLRender] GL init failed: %s\n", e.what());
     }
+}
+
+glm::vec2 ToolpathRibbonGLRender::bedSize() const
+{
+    if (!m_config) return glm::vec2(k_fallbackBedSize);
+
+    auto read = [this](const char* key) {
+        const nlohmann::json value = m_config->get("slicer.Settings", key);
+        return value.is_number() && value.get<float>() > 0.0f ? value.get<float>() : k_fallbackBedSize;
+        };
+    return glm::vec2(read("bed.size.X"), read("bed.size.Y"));
+}
+
+void ToolpathRibbonGLRender::rebuildGrid(const glm::vec2& bed)
+{
+    // Reference grid, Z=0 plane - same shader, drawn with the SAME mvp as
+    // the ribbon itself, so any Z misalignment (model floating above/below
+    // this plane) is immediately visible, not inferred from printed numbers.
+    std::vector<glm::vec3> gridLines;
+    const float step = 20.0f;
+    for (float x = 0; x <= bed.x; x += step)
+    {
+        gridLines.push_back(glm::vec3(x, 0, 0));
+        gridLines.push_back(glm::vec3(x, bed.y, 0));
+    }
+    for (float y = 0; y <= bed.y; y += step)
+    {
+        gridLines.push_back(glm::vec3(0, y, 0));
+        gridLines.push_back(glm::vec3(bed.x, y, 0));
+    }
+    m_gridVertexCount = (int)gridLines.size();
+    m_gridBedSize = bed;
+
+    if (!m_gridVao) glGenVertexArrays(1, &m_gridVao);
+    if (!m_gridVbo) glGenBuffers(1, &m_gridVbo);
+    glBindVertexArray(m_gridVao);
+    glBindBuffer(GL_ARRAY_BUFFER, m_gridVbo);
+    glBufferData(GL_ARRAY_BUFFER, gridLines.size() * sizeof(glm::vec3), gridLines.data(), GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void*)0);
+    glBindVertexArray(0);
 }
 
 void ToolpathRibbonGLRender::ensureFramebuffer(uint32_t w, uint32_t h)
@@ -407,6 +427,10 @@ void ToolpathRibbonGLRender::render(uint32_t width, uint32_t height, const Camer
     ensureGl();
     if (!m_glInitialized) return;
 
+    // Read every frame, so that a change in the settings shows straight away.
+    const glm::vec2 bed = bedSize();
+    if (bed != m_gridBedSize) rebuildGrid(bed);
+
     ImVec2 avail = ImGui::GetContentRegionAvail();
     uint32_t w = (uint32_t)std::max(4.0f, avail.x);
     uint32_t h = (uint32_t)std::max(4.0f, avail.y);
@@ -487,10 +511,8 @@ void ToolpathRibbonGLRender::render(uint32_t width, uint32_t height, const Camer
         -glm::dot(right, camPos), -glm::dot(up, camPos), glm::dot(forward, camPos), 1.0f
     );
 
-    int bedSizeX = 350;
-    int bedSizeY = 350;
     glm::mat4 bedToSceneTransform = glm::translate(glm::mat4(1.0f),
-        glm::vec3(-bedSizeX * 0.5f, -bedSizeY * 0.5f, 0.0f));   // inverse of ImportPhase's corner-offset
+        glm::vec3(-bed.x * 0.5f, -bed.y * 0.5f, 0.0f));   // inverse of ImportPhase's corner-offset
 
     glm::mat4 modelMatrix = bedToSceneTransform;
     glm::mat4 mvp = engineContext.proj * view * modelMatrix;

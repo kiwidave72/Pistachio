@@ -28,8 +28,7 @@ StlLibrary::StlLibrary(domain::v1::ModelCache& cache, ports::IConfigPort& config
 
 StlLibrary::~StlLibrary()
 {
-    m_cache.assets.clear();
-    m_cache.assetsByPath.clear();
+    m_cache.clearAssets();
 }
 
 std::string StlLibrary::folder() const
@@ -101,8 +100,7 @@ void StlLibrary::scan()
 
                 if (success)
                 {
-                    m_cache.assets.swap(scan->cache.assets);
-                    m_cache.assetsByPath.swap(scan->cache.assetsByPath);
+                    m_cache.swapAssets(scan->cache);
                     m_scanned = scan->project;
                     m_status.fileCount = scan->result.totalFiles;
                 }

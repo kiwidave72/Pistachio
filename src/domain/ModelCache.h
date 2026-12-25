@@ -7,7 +7,9 @@
 #include <regex>
 #include <sstream>
 #include <fstream>
+#include <memory>
 #include <mutex>
+#include <unordered_map>
 
 #include <nlohmann/json.hpp>
 
@@ -156,17 +158,35 @@ namespace domain::v1 {
     };
 
 
+    // Every accessor takes the lock, because a slice reads the cache on
+    // worker threads while the UI thread can add to it.
     class ModelCache
     {
     public:
-        std::unordered_map<std::string, ImportedAsset*> assets;         // by file hash
-        std::unordered_map<std::string, ImportedAsset*> assetsByPath;   // identical files share a hash
-        std::unordered_map<std::string, std::shared_ptr<Model>> models;
-        std::unordered_map<std::string, std::shared_ptr<Mesh>> meshes;
-
-        // Models
+        // Models, by file hash
         std::shared_ptr<Model> getModel(const std::string& hash) const;
+        void setModel(const std::string& hash, std::shared_ptr<Model> model);
+
+        // Meshes, by file path
+        std::shared_ptr<Mesh> getMesh(const std::string& filePath) const;
+        void setMesh(const std::string& filePath, std::shared_ptr<Mesh> mesh);
+        void removeMesh(const std::string& filePath);
+
+        // Assets point into the project that owns them. Null if not found.
+        ImportedAsset* getAsset(const std::string& hash) const;
+        ImportedAsset* getAssetByPath(const std::string& filePath) const;
+        // By its Id (the file hash) and by its fileLocation.
+        void addAsset(ImportedAsset* asset);
+        void clearAssets();
+        // Swaps the assets of the two caches.
+        void swapAssets(ModelCache& other);
+
     private:
+        std::unordered_map<std::string, ImportedAsset*> m_assets;         // by file hash
+        std::unordered_map<std::string, ImportedAsset*> m_assetsByPath;   // identical files share a hash
+        std::unordered_map<std::string, std::shared_ptr<Model>> m_models;
+        std::unordered_map<std::string, std::shared_ptr<Mesh>> m_meshes;
+
         mutable std::mutex m_mutex;
 
     };

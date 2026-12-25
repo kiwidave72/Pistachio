@@ -97,11 +97,9 @@ std::shared_ptr<Mesh> StlLoaderAdapter::getMesh() { return m_mesh; }
 
 bool StlLoaderAdapter::load(const std::string& filePath)
 {
-    auto result = m_cache.meshes.find(filePath);
-
-    if (result != m_cache.meshes.end())
+    if (auto cached = m_cache.getMesh(filePath))
     {
-        m_mesh = result->second;
+        m_mesh = cached;
         return true;
     }
 
@@ -163,7 +161,7 @@ bool StlLoaderAdapter::load(const std::string& filePath)
     //printf("[StlLoader] Loaded %zu triangles, %zu vertices from %s\n",
     //    rawTris.size(), m_mesh->vertices->size(), filePath.c_str());
 
-    m_cache.meshes[filePath] = m_mesh;
+    m_cache.setMesh(filePath, m_mesh);
 
     return true;
 }

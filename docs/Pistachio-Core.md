@@ -169,7 +169,7 @@ The app should build and work after every step.
 - `ports::IWorkspaceHistory`: undo and redo, with a separate history for each workspace. It publishes `workspace.history.changed` after every change.
 - `ports::INavigationService`: the current project, build plate and selected parts of each workspace.
 - `ports::IStlLibrary`: the STL folder setting, the background scan and the files found. It publishes `library.scan.finished` when a scan ends.
-- `ports::IRecentWorkspaces`: the list of recently opened workspace files, saved in the config.
+- `ports::IRecentWorkspaces`: the list of recently opened or saved workspace files, kept in the config.
 
 The first three take the workspace to work on, and build plates are passed by id. The STL library and the recent files are shared by all workspaces. With this, step 1 is done.
 
@@ -215,7 +215,7 @@ Models can be dragged onto the build plate from the parts panel or from Windows 
 
 The dialog only asks. `WorkspaceActions::distributeParts()` acts on the answer, and the logic is in `ports::IWorkspaceService` (`addParts()` with `arrange()`, or `addPartsByFolder()`).
 
-**Current limit:** the app has one workspace open at a time, so a new workspace replaces the open one. Undo brings it back until the app closes. Every drop also saves to `c:\temp\workspace.json`, so the new workspace overwrites what was saved there. This changes with [Several workspaces at once](#several-workspaces-at-once).
+**Current limit:** the app has one workspace open at a time, so a new workspace replaces the open one. Undo brings it back until the app closes. This changes with [Several workspaces at once](#several-workspaces-at-once).
 
 ### Files from Windows Explorer
 
@@ -637,6 +637,5 @@ buffer time specifically for this step, not the mechanical moves.
 
 Carried over from other sessions, not part of this doc's scope:
 - Shutdown crash (`0xc0000005`) on plugin unload. Fixed in December 2026
-- Workspace JSON load not repopulating `ModelCache` (blank render on load)
 - `.gitignore`: `!_deps/` currently un-ignores `_deps/` — likely should be
   `_deps/` (no `!`) if the intent is to actually ignore it

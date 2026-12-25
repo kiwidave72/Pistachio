@@ -5,6 +5,7 @@
 
 #include "core/IApplication.h"
 #include "ports/IViewportRendererRegistry.h"
+#include "ports/IConfigPort.h"
 #include "core/ServiceRegistry.h"
 #include "ports/IEventBus.h"
 #include "ports/EventSubscriptions.h"
@@ -55,6 +56,7 @@ public:
 
 
         m_ribbon = std::make_unique<ToolpathRibbonGLRender>();
+        m_ribbon->setConfig(svc.application->services().resolve<ports::IConfigPort>());
         registry->registerRenderer("toolpath_ribbon", m_ribbon.get());
         printf("[ToolpathVisualization] registered 'toolpath_ribbon' renderer\n");
 
@@ -91,9 +93,11 @@ public:
             m_debugComparison->loadToolpath(*toolpathStore->get());*/
         //m_debugComparison->loadToolpath()->loadToolpath("C:\\temp\\layer_debug\\toolpath.bin");
 
-        domain::v1::Toolpath toolpath;
-        if (domain::v1::loadToolpathBinary(toolpath, "C:\\temp\\layer_debug\\toolpath.bin"))
-            m_debugComparison->loadToolpath(toolpath);
+        // Debug only: loads a toolpath saved by an earlier run. Commented out
+        // so that startup does not read a fixed path in C:\temp.
+        //domain::v1::Toolpath toolpath;
+        //if (domain::v1::loadToolpathBinary(toolpath, "C:\\temp\\layer_debug\\toolpath.bin"))
+        //    m_debugComparison->loadToolpath(toolpath);
      
 
        m_subscriptions.add(*m_eventBus, "debug.toggle.model", [this](const std::string& payload) {

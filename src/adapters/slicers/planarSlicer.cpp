@@ -1,5 +1,5 @@
 #pragma once
-#include "adapters/slicers/PlanarSlicer.h"
+#include "adapters/slicers/planarSlicer.h"
  
 
 namespace adapters

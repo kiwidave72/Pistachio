@@ -660,15 +660,14 @@ GLuint LoadTexture(const std::string& filename)
        
              for (auto& instance : buildPlate->modelInstances)
              {
-                 auto it = cache.models.find(instance->modelHash);
-                 if (it == cache.models.end())
+                 std::shared_ptr<domain::v1::Model> model = cache.getModel(instance->modelHash);
+                 if (!model)
                  {
                      printf("[BuildPlateRender] CreateLayout: cant find model for instance=%s hash=%s\n",
                          instance->id.c_str(), instance->modelHash.c_str());
                      continue;
                  }
 
-                 std::shared_ptr<domain::v1::Model> model = it->second;
                  auto rm = std::make_shared<RenderModel>();
                  if (rm->create(model, center))
                  {

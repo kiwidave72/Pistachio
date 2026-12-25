@@ -14,6 +14,9 @@
 #include "ports/EventSubscriptions.h"
 #include "ports/ITaskProgressReporter.h"
 
+#include <GLFW/glfw3.h>
+#include <imgui.h>
+
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -125,6 +128,7 @@ public:
         const bool isModalOpen = m_ui->splash.isOpen() || m_ui->distributeDialog.isOpen();
         m_ui->viewport.render(!isModalOpen);
         if (!isModalOpen) m_ui->cycler.update();
+        if (!isModalOpen) handleShortcuts();
         renderSplash();
         m_ui->distributeDialog.render(
             [this](const std::vector<std::string>& paths, const DistributePartsDialog::Choice& choice)
@@ -177,8 +181,25 @@ private:
             [this]() { m_ui->splash.open(m_ui->ctx.library()->folder()); });
 
         auto* slicer = m_registry->contributeMenu(k_pluginId, "Slicer", 300);
-        slicer->addItem("slice_now", "Slice Now", 10, []() { /* TODO: trigger slice */ }, "Ctrl+Shift+S");
+        // The shortcut text is only a label, see handleShortcuts().
+        slicer->addItem("slice_now", "Slice Now", 10, [this]() { m_ui->actions.slice(); }, "Ctrl+Shift+S");
         slicer->addSeparator(90);
+    }
+
+    // Menus show a shortcut but do not run it, so the keys are checked here.
+    // ImGuiHost's key callback fills io.KeysDown[] by GLFW key code, and keeps
+    // io.KeyCtrl and io.KeyShift up to date. S is read from KeysDown[] because
+    // it is not in io.KeyMap[]: mapping it would also wake the old Ctrl+S
+    // handler in ImGuiAdapter.
+    void handleShortcuts()
+    {
+        const ImGuiIO& io = ImGui::GetIO();
+        const bool sliceKeysDown = io.KeyCtrl && io.KeyShift && io.KeysDown[GLFW_KEY_S];
+        const bool slicePressed = sliceKeysDown && !m_sliceKeysWereDown;
+        m_sliceKeysWereDown = sliceKeysDown;
+
+        if (slicePressed && !io.WantTextInput)
+            m_ui->actions.slice();
     }
 
     void addRibbon()
@@ -303,6 +324,7 @@ private:
     ports::ITaskProgressReporter* m_taskReporter = nullptr;
     ports::EventSubscriptions m_subscriptions;
     int m_frameCount = 0;
+    bool m_sliceKeysWereDown = false;   // so that holding the keys slices once
 };
 
 // -----------------------------------------------------------------------

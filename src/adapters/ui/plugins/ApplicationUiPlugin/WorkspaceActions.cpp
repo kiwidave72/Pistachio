@@ -11,8 +11,6 @@
 
 namespace {
 
-    constexpr const char* k_savePath = "c:\\temp\\workspace.json";
-
     std::string partCount(size_t count)
     {
         return std::to_string(count) + (count == 1 ? " part" : " parts");
@@ -121,7 +119,18 @@ bool WorkspaceActions::openWorkspace(const std::filesystem::path& filePath)
 
 void WorkspaceActions::save()
 {
-    m_ctx.workspaces()->save(*m_ctx.workspace, k_savePath);
+    const auto selectedPath = core::showSaveFileDialog(
+        L"Save Workspace",
+        { { L"Workspace Files (*.json)", L"*.json" } },
+        L"json",
+        glfwGetWin32Window(m_window));
+    if (!selectedPath) return;   // user cancelled the dialog
+
+    const std::filesystem::path filePath(*selectedPath);
+    if (m_ctx.workspaces()->save(*m_ctx.workspace, filePath))
+        m_ctx.recentWorkspaces()->add(filePath.u8string());
+    else
+        showNotice("Could not save " + filePath.filename().u8string());
 }
 
 void WorkspaceActions::undo() { dismissNotice(); m_ctx.history()->undo(*m_ctx.workspace); }
@@ -153,7 +162,6 @@ void WorkspaceActions::addParts(const std::vector<std::string>& stlPaths)
             const auto unreadable = m_ctx.workspaces()->addParts(*m_ctx.workspace, buildPlate->Id, stlPaths);
             arrangeWithoutUndo();
             addUnreadableToNotice(unreadable);
-            save();
         });
 }
 
@@ -184,7 +192,6 @@ void WorkspaceActions::distributeParts(const std::vector<std::string>& stlPaths,
                 arrangeWithoutUndo();
                 addUnreadableToNotice(unreadable);
             }
-            save();
         });
 
     m_views.showAllPlates();

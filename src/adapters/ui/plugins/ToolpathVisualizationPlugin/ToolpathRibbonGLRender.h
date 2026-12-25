@@ -24,6 +24,10 @@
 
 #include <chrono> 
 
+#include <glm/glm.hpp>
+
+namespace ports { class IConfigPort; }
+
 class ToolpathRibbonGLRender final : public I3DViewportGLRender
 {
 public:
@@ -53,10 +57,16 @@ public:
 
     void setToolpath(const domain::v1::Toolpath& toolpath);
 
+    // Where the bed size comes from (slicer.Settings, bed.size.X and
+    // bed.size.Y). Without it the bed is 350 x 350 mm.
+    void setConfig(const ports::IConfigPort* config) { m_config = config; }
+
 
 private:
     void ensureGl();
     void ensureFramebuffer(uint32_t width, uint32_t height);
+    glm::vec2 bedSize() const;
+    void rebuildGrid(const glm::vec2& bedSize);
 
     // Chunk occlusion culling: reads back last frame's query results
     // (never stalls waiting on this frame's), updates m_chunkVisible,
@@ -67,6 +77,9 @@ private:
 
     GLuint m_gridVao = 0, m_gridVbo = 0;
     int m_gridVertexCount = 0;
+    glm::vec2 m_gridBedSize{ 0.0f };   // the size the grid was built for
+
+    const ports::IConfigPort* m_config = nullptr;
 
     float m_fpsAccumTime = 0.0f;
     int   m_fpsFrameCount = 0;

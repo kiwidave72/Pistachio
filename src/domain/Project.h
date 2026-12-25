@@ -127,8 +127,7 @@ namespace domain::v1
             {
                 auto asset = std::make_unique<ImportedAsset>(importedAssetFrom(file));
 
-                cache.assets[asset->Id] = asset.get() ;
-                cache.assetsByPath[asset->fileLocation] = asset.get();
+                cache.addAsset(asset.get());
 
                 pf.importedAssets.push_back(std::move(asset));
             }

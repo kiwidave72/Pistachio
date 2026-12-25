@@ -38,6 +38,6 @@ private:
     // Only touched on the main thread.
     Status m_status;
 
-    // Owns the assets that m_cache.assets points to. Never null.
+    // Owns the assets that m_cache points to. Never null.
     std::shared_ptr<domain::v1::Project> m_scanned;
 };
