@@ -79,7 +79,8 @@ namespace core {
         std::cout << "\n=== APPLICATION INITIALIZATION ===" << std::endl;
 
         initializeConfig();
-       
+        registerCoreServices();
+
         // ------------------------------------------------------------
         // 1) Slicer  MAY NEED TO MOVE
         // ------------------------------------------------------------
@@ -111,18 +112,16 @@ namespace core {
         // 3) UI adapter AFTER window/context exists
         // ------------------------------------------------------------
         if (!m_uiAdapter) {
-            m_statusMessage = "Error: No UI adapter set";
-            std::cout << "[X] No UI adapter" << std::endl;
-            return false;
+            std::cout << "[OK] No UI adapter, running without a window" << std::endl;
         }
-        std::cout << "[OK] UI adapter set" << std::endl;
-
-        if (!m_uiAdapter->initialize()) {
+        else if (!m_uiAdapter->initialize()) {
             m_statusMessage = "Error: Failed to initialize UI";
             std::cout << "[X] UI initialization failed" << std::endl;
             return false;
         }
-        std::cout << "[OK] UI initialized" << std::endl;
+        else {
+            std::cout << "[OK] UI initialized" << std::endl;
+        }
 
         // Ensure there's always a sketch document so the 2D sketch UI has something to show.
         if (!m_sketchDoc) {
@@ -238,10 +237,11 @@ namespace core {
 
         if (m_uiAdapter) {
             m_uiAdapter->shutdown();
-        }
 
-        // Best-effort persist user config values.
-        (void)m_config.saveToFile(m_configPath);
+            // Best-effort persist user config values. Not without a UI: values
+            // set by the command line are only for that run.
+            (void)m_config.saveToFile(m_configPath);
+        }
 
         m_statusMessage = "Application shut down";
     }

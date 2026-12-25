@@ -96,9 +96,6 @@ namespace
 
 
             if (m_app)
-                m_app->registerCoreServices();
-
-            if (m_app)
                 m_app->attachTaskProgressReporter(
                     std::make_unique<adapters::ui::TaskProgressReporterImGui>(*m_app->taskRunner));
 

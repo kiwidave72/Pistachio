@@ -1,0 +1,325 @@
+// -----------------------------------------------------------------------
+// pistachio_cli
+//
+// Runs Pistachio without a window: opens a workspace, and can arrange and
+// slice one of its build plates. Uses pistachio_core and the service plugins
+// only, so it must not use ImGui or OpenGL. This also proves that the
+// business logic does not depend on the UI.
+//
+// Results go to stdout and errors to stderr. The log of the core and the
+// plugins is hidden, or goes to stderr with --verbose.
+// -----------------------------------------------------------------------
+
+#include "adapters/console/TaskProgressReporterConsole.h"
+#include "adapters/plugins/ServiceModuleRegistry.h"
+#include "core/Application.h"
+#include "domain/ToolpathBinaryIO.h"
+#include "domain/ToolpathSerialization.h"
+#include "domain/WorkspaceStore.h"
+#include "ports/EventSubscriptions.h"
+#include "ports/IStlLibrary.h"
+#include "ports/IWorkspaceService.h"
+
+#include <chrono>
+#include <cstdio>
+#include <exception>
+#include <filesystem>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+
+namespace {
+
+    constexpr const char* k_usage =
+        "Usage: pistachio_cli <workspace.json> [options]\n"
+        "\n"
+        "Opens a workspace and lists its build plates. Run it from the Pistachio\n"
+        "folder, because the settings and the build plate model are found there.\n"
+        "\n"
+        "  --plate <name>       Plate to work on, by name, label or id (default: the first)\n"
+        "  --arrange            Arrange the plate\n"
+        "  --save <file>        Save the workspace, for example after arranging\n"
+        "  --slice              Slice the plate\n"
+        "  --toolpath <file>    Save the toolpath, as JSON if the name ends in .json,\n"
+        "                       otherwise in Pistachio's binary format. Implies --slice\n"
+        "  --library <folder>   STL folder to use instead of the one in the settings\n"
+        "  --verbose            Show the log\n"
+        "  --help               Show this text\n";
+
+    struct Options
+    {
+        std::string workspace;
+        std::string plate;
+        std::string saveAs;
+        std::string toolpath;
+        std::string library;
+        bool arrange = false;
+        bool slice = false;
+        bool verbose = false;
+        bool help = false;
+    };
+
+    struct UsageError : std::runtime_error
+    {
+        using std::runtime_error::runtime_error;
+    };
+
+    Options parseOptions(int argc, char** argv)
+    {
+        Options options;
+        for (int i = 1; i < argc; ++i)
+        {
+            const std::string arg = argv[i];
+            auto value = [&]() -> std::string
+                {
+                    if (i + 1 >= argc || !*argv[i + 1]) throw UsageError(arg + " needs a value");
+                    return argv[++i];
+                };
+
+            if (arg == "--plate") options.plate = value();
+            else if (arg == "--arrange") options.arrange = true;
+            else if (arg == "--save") options.saveAs = value();
+            else if (arg == "--slice") options.slice = true;
+            else if (arg == "--toolpath") { options.toolpath = value(); options.slice = true; }
+            else if (arg == "--library") options.library = value();
+            else if (arg == "--verbose") options.verbose = true;
+            else if (arg == "--help") options.help = true;
+            else if (arg.rfind("--", 0) == 0) throw UsageError("unknown option " + arg);
+            else if (options.workspace.empty()) options.workspace = arg;
+            else throw UsageError("more than one workspace given");
+        }
+        if (options.workspace.empty() && !options.help) throw UsageError("no workspace given");
+        return options;
+    }
+
+    // Everything in the process logs to stdout. Keeps the real stdout for our
+    // results, and sends the log to stderr or nowhere.
+    FILE* takeOverStdout(bool verbose)
+    {
+        fflush(stdout);
+#ifdef _WIN32
+        FILE* results = _fdopen(_dup(_fileno(stdout)), "w");
+        if (verbose) _dup2(_fileno(stderr), _fileno(stdout));
+        else (void)freopen("NUL", "w", stdout);
+#else
+        FILE* results = fdopen(dup(fileno(stdout)), "w");
+        if (verbose) dup2(fileno(stderr), fileno(stdout));
+        else (void)!freopen("/dev/null", "w", stdout);
+#endif
+        if (!results) throw std::runtime_error("could not open stdout");
+        return results;
+    }
+
+    template<typename T>
+    T& require(core::ServiceRegistry& services, const char* name)
+    {
+        T* service = services.resolve<T>();
+        if (!service) throw std::runtime_error(std::string("no ") + name + ", is its plugin in the services folder?");
+        return *service;
+    }
+
+    // Waits for all background tasks, and runs their completion callbacks on
+    // this thread, as the UI does every frame.
+    void finishTasks(TaskRunner& tasks, ports::ITaskProgressReporter& reporter)
+    {
+        while (tasks.anyRunning())
+        {
+            reporter.display();
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        tasks.waitAll();
+        reporter.display();
+    }
+
+    // Lists the plates, and returns the one to work on.
+    domain::v1::BuildPlate& selectPlate(const domain::v1::WorkspaceStore& store, const std::string& wanted, FILE* out)
+    {
+        domain::v1::BuildPlate* selected = nullptr;
+        store.read([&](const domain::v1::Workspace& ws)
+            {
+                for (const auto* project : ws.projects)
+                {
+                    if (!project) continue;
+                    fprintf(out, "%s\n", project->name.c_str());
+                    for (auto* plate : project->buildPlates)
+                    {
+                        if (!plate) continue;
+                        fprintf(out, "  %s (%s): %zu part(s)\n", plate->name.c_str(), plate->label.c_str(),
+                            plate->modelInstances.size());
+                        if (!selected && (wanted.empty() || plate->Id == wanted
+                            || plate->name == wanted || plate->label == wanted))
+                            selected = plate;
+                    }
+                }
+            });
+        if (!selected)
+            throw std::runtime_error(wanted.empty() ? "the workspace has no build plates" : "no build plate " + wanted);
+        return *selected;
+    }
+
+    void checkParts(const domain::v1::BuildPlate& plate, domain::v1::ModelCache& cache)
+    {
+        if (plate.modelInstances.empty()) throw std::runtime_error("there are no parts on " + plate.name);
+
+        std::string missing;
+        for (const auto& part : plate.modelInstances)
+        {
+            const auto model = cache.getModel(part->modelHash);
+            if (!model || !model->mesh) missing += "\n  " + part->name;
+        }
+        if (!missing.empty())
+            throw std::runtime_error("these parts are not in the STL library:" + missing);
+    }
+
+    domain::v1::Toolpath slice(core::Application& app, ports::ITaskProgressReporter& reporter,
+        const std::string& buildPlateId)
+    {
+        auto& services = app.services();
+        auto& eventBus = require<ports::IEventBus>(services, "event bus");
+
+        // Only sent when slicing worked.
+        bool sliced = false;
+        ports::EventSubscriptions subscriptions;
+        subscriptions.add(eventBus, "toolpathStore.updated", [&](const std::string&) { sliced = true; });
+
+        eventBus.publish("run.pipeline", buildPlateId);
+        finishTasks(*app.taskRunner, reporter);
+
+        auto toolpath = require<domain::v1::ToolpathStore>(services, "toolpath store").get();
+        if (!sliced || !toolpath) throw std::runtime_error("slicing failed, use --verbose to see why");
+        return std::move(*toolpath);
+    }
+
+    void run(core::Application& app, const Options& options, FILE* out)
+    {
+        auto& services = app.services();
+        auto& reporter = require<ports::ITaskProgressReporter>(services, "progress reporter");
+        auto& cache = require<domain::v1::ModelCache>(services, "model cache");
+        auto& store = require<domain::v1::WorkspaceStore>(services, "workspace store");
+        auto& library = require<ports::IStlLibrary>(services, "STL library");
+        auto& workspaces = require<ports::IWorkspaceService>(services, "workspace service");
+
+        // Workspaces find their parts in the library. The folder is only set
+        // for this run: IStlLibrary::setFolder() would save it.
+        if (!options.library.empty())
+            app.getConfig()->set("slicer.library", "folder", std::filesystem::path(options.library).u8string());
+        library.scan();
+        finishTasks(*app.taskRunner, reporter);
+        if (library.status().failed)
+            throw std::runtime_error("could not scan the STL folder " + library.folder());
+        fprintf(out, "STL library: %d file(s) in %s\n", library.status().fileCount, library.folder().c_str());
+
+        if (!workspaces.load(store, options.workspace))
+            throw std::runtime_error("could not open the workspace " + options.workspace);
+
+        const domain::v1::BuildPlate& plate = selectPlate(store, options.plate, out);
+
+        if (options.arrange || options.slice) checkParts(plate, cache);
+
+        if (options.arrange)
+        {
+            if (!plate.buildPlateModel)
+                throw std::runtime_error("could not load the build plate model, run this from the Pistachio folder");
+
+            const int failed = workspaces.arrange(store, plate.Id);
+            if (failed > 0)
+                throw std::runtime_error(std::to_string(failed) + " part(s) do not fit on " + plate.name);
+
+            fprintf(out, "Arranged %s\n", plate.name.c_str());
+            for (const auto& part : plate.modelInstances)
+                fprintf(out, "  %s at %.1f, %.1f\n", part->name.c_str(),
+                    part->transform.position.x, part->transform.position.y);
+        }
+
+        if (!options.saveAs.empty())
+        {
+            if (!workspaces.save(store, options.saveAs))
+                throw std::runtime_error("could not save " + options.saveAs);
+            fprintf(out, "Saved %s\n", options.saveAs.c_str());
+        }
+
+        if (options.slice)
+        {
+            const auto start = std::chrono::steady_clock::now();
+            const domain::v1::Toolpath toolpath = slice(app, reporter, plate.Id);
+            const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
+
+            size_t segments = 0;
+            for (const auto& layer : toolpath.layers) segments += layer.segments.size();
+            if (segments == 0) throw std::runtime_error("slicing gave an empty toolpath");
+            fprintf(out, "Sliced %s in %.1f s: %d layers, %zu segments\n", plate.name.c_str(), seconds.count(),
+                toolpath.layerCount(), segments);
+
+            if (!options.toolpath.empty())
+            {
+                const bool json = std::filesystem::path(options.toolpath).extension() == ".json";
+                const bool saved = json ? domain::v1::saveToolpathToFile(toolpath, options.toolpath)
+                    : domain::v1::saveToolpathBinary(toolpath, options.toolpath);
+                if (!saved) throw std::runtime_error("could not save " + options.toolpath);
+                fprintf(out, "Saved %s\n", options.toolpath.c_str());
+            }
+        }
+    }
+
+}
+
+int main(int argc, char** argv)
+{
+    Options options;
+    try
+    {
+        options = parseOptions(argc, argv);
+    }
+    catch (const UsageError& e)
+    {
+        fprintf(stderr, "Error: %s\n\n%s", e.what(), k_usage);
+        return 2;
+    }
+    if (options.help)
+    {
+        printf("%s", k_usage);
+        return 0;
+    }
+
+    int exitCode = 0;
+    try
+    {
+        FILE* out = takeOverStdout(options.verbose);
+
+        core::Application app;
+        ServiceModuleRegistry plugins;
+        try
+        {
+            if (!app.initialize()) throw std::runtime_error(app.getStatus());
+            app.attachTaskProgressReporter(
+                std::make_unique<adapters::console::TaskProgressReporterConsole>(*app.taskRunner));
+            plugins.loadAll(app);
+            run(app, options, out);
+        }
+        catch (const std::exception& e)
+        {
+            fflush(out);
+            fprintf(stderr, "Error: %s\n", e.what());
+            exitCode = 1;
+        }
+
+        // Tasks are code inside the plugins, so they have to end first.
+        app.shutdown();
+        plugins.unloadAll(app);
+        fclose(out);
+    }
+    catch (const std::exception& e)
+    {
+        fprintf(stderr, "Error: %s\n", e.what());
+        exitCode = 1;
+    }
+    return exitCode;
+}

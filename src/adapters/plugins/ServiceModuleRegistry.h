@@ -17,7 +17,7 @@
 // machinery yet (see ServiceModuleLoader.h for why).
 //
 // Intended call order in main.cpp:
-//   1. app->registerCoreServices()
+//   1. Application::initialize() registers the core services
 //   2. serviceRegistry.loadAll(*app)      <-- Phase 1: services register themselves
 //   3. uiPluginRegistry.loadAll(svc, dc)  <-- Phase 2: UI plugins resolve what they need
 // -----------------------------------------------------------------------

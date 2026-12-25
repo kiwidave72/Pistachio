@@ -140,7 +140,7 @@ The first three take the workspace to work on, and build plates are passed by id
 
 1. **Move the services** (done) into `pistachio_application`, behind interfaces in `pistachio_core`. The interfaces take a workspace from the start, as described in [Several workspaces at once](#several-workspaces-at-once).
 2. **Clean the core** (done) so that `pistachio_core` and the service plugins build without ImGui or OpenGL.
-3. **Build `pistachio_cli`**, starting with opening `example-workspace.json` and arranging a plate. It has to scan the STL library first, because that workspace uses the Voron cube from the Voron-2 repository. A small test part in this repository would remove that need. Slicing a plate comes next.
+3. **Build `pistachio_cli`** (done), which opens a workspace, arranges a plate and slices it. See [Command line](#command-line).
 4. **Split the UI class** into separate files and rename the plugin to `pistachio_application_ui`.
 5. **Separate the framework** from Pistachio code inside this repository, including the rename to `Runtime`.
 6. **Move the framework** to its own repository, under its own name.
@@ -149,17 +149,27 @@ This replaces steps 5 to 7 of the July plan below, and its names `pistachio_slic
 
 **Open questions:** are `pistachio_application` and `pistachio_application_ui` the final names, and what is the framework called?
 
-## Command line (goal, not started)
+## Command line
 
-Pistachio should also run from a command line, using the core and service plugins without the UI. This goes further than the July plan, which describes headless mode as a test harness only.
+`pistachio_cli` runs Pistachio without a window. It uses `pistachio_core` and the service plugins, and loads no UI plugins, ImGui or OpenGL. It opens a workspace, arranges and slices one plate, and saves the workspace or the toolpath. The code is in `src/cli/main.cpp`.
 
-What blocks it today:
+```
+build\bin\Release\pistachio_cli.exe example-workspace.json --plate "Plate 1" --arrange --toolpath plate1.bin
+```
 
-- Loading, saving and arranging a workspace are inside the UI plugin `SlicerCorePlugin`.
-- `Application::initialize()` fails if there is no UI adapter.
-- The core services are registered, and the service plugins loaded, by the UI startup code in `main.cpp`.
+- Run it from the repository folder, like the app. The settings and the build plate model are found there. `--help` lists the options.
+- It scans the STL library first, because a workspace finds its parts there by file hash. `--library` uses another folder for that run.
+- It never changes `pistachio.config.json`. It does update the scan results in `.cache`.
+- Results go to stdout and errors to stderr. The exit code is 0 if everything worked, 1 if something failed, and 2 for a wrong command line. It stops with an error if a part is missing or does not fit on the plate.
+- The toolpath is saved in Pistachio's own binary format, or as JSON if the file name ends in `.json`. JSON is only practical for small parts: plate 1 of the example workspace gives a 572 MB file.
+- It cannot write G-code until that slicer phase exists.
 
-**Proposed first version:** open a workspace, arrange and slice one plate, and save the toolpath. It cannot write G-code until that slicer phase exists. It would prove that the core works without a UI, allow automatic slicing tests, and give a base for running slicers in a separate process.
+To make this possible, `Application::initialize()` registers the core services itself and no longer needs a UI adapter.
+
+**Limits:**
+
+- The slicer is started with the `run.pipeline` event, and reports back only when it works, with `toolpathStore.updated`. A slicing interface would let the caller get the toolpath or an error directly.
+- There are no automatic tests yet that use it. A small test part in this repository would let them run without the Voron-2 repository.
 
 ## Several workspaces at once
 

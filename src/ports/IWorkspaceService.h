@@ -44,8 +44,9 @@ namespace ports {
         virtual void addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
             const std::vector<std::string>& stlPaths) = 0;
 
-        // Lays the plate's parts out from the centre, largest first.
-        virtual void arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId) = 0;
+        // Lays the plate's parts out from the centre, largest first. Returns
+        // how many did not fit, those are placed next to the plate.
+        virtual int arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId) = 0;
     };
 
 } // namespace ports

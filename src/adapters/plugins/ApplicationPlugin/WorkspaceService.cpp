@@ -251,25 +251,27 @@ void WorkspaceService::addParts(domain::v1::WorkspaceStore& store, const std::st
         });
 }
 
-void WorkspaceService::arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId)
+int WorkspaceService::arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId)
 {
+    int failed = 0;
     store.commit([&](domain::v1::Workspace& ws)
         {
             if (auto* plate = findBuildPlate(ws, buildPlateId))
-                arrangePlate(*plate);
+                failed = arrangePlate(*plate);
             else
                 printf("[WorkspaceService] arrange: no build plate %s\n", buildPlateId.c_str());
         });
+    return failed;
 }
 
-void WorkspaceService::arrangePlate(domain::v1::BuildPlate& plate)
+int WorkspaceService::arrangePlate(domain::v1::BuildPlate& plate)
 {
 
     auto startTime = std::chrono::high_resolution_clock::now();
 
     if (!plate.buildPlateModel || !plate.buildPlateModel->mesh) {
         std::cout << "[ARRANGE] Error: the build plate has no mesh.\n";
-        return;
+        return 0;
     }
 
     auto bpBounds = plate.buildPlateModel->mesh->bounds;
@@ -420,4 +422,5 @@ void WorkspaceService::arrangePlate(domain::v1::BuildPlate& plate)
 
     std::cout << "[ARRANGE] Done in " << totalMs << " ms | placed=" << placedCount << " failed=" << failedCount
         << " | totalPositionsTested=" << totalPositionsTested << "\n";
+    return failedCount;
 }
