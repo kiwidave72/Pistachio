@@ -1,6 +1,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
 
 #include "adapters/rendering/CameraFit.h"
+#include "adapters/rendering/PlateLabels.h"
 #include "ports/BedSize.h"
 
 #include <imgui.h>
@@ -289,7 +290,8 @@ CameraState BuildPlateViews::editableSceneDefaultCamera() const
     c.pitch = m_editableScene->defaultPitch();
 
     const glm::vec2 half = m_editableScene->sceneLayout().plateHalfSize();
-    c.distance = distanceToFitGroundRect(-half, half, c, m_controller.camera().fovYRadians, m_aspect);
+    const glm::vec2 front = half + glm::vec2(PlateLabels::kReach, 0.0f);   // with the plate's name
+    c.distance = distanceToFitGroundRect(-half, front, c, m_controller.camera().fovYRadians, m_aspect);
     c.farPlane = (c.distance + 2.0f * glm::length(half)) * 1.25f;
     return c;
 }

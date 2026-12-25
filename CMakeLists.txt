@@ -175,6 +175,23 @@ else()
 endif()
  
  
+# ---- FreeType (reads fonts) from submodule ----
+# Static, only pistachio_application_ui uses it. The optional libraries are off,
+# so that it never picks up one that happens to be on this computer.
+if(NOT EXISTS "${EXTERNAL_DIR}/freetype/CMakeLists.txt")
+    message(FATAL_ERROR
+        "FreeType not found under: ${EXTERNAL_DIR}/freetype
+"
+        "Run build.ps1, or fetch it with:
+"
+        "  git submodule update --init --depth 1 --checkout external/freetype
+")
+endif()
+foreach(lib ZLIB BZIP2 PNG HARFBUZZ BROTLI)
+    set(FT_DISABLE_${lib} ON CACHE BOOL "" FORCE)
+endforeach()
+add_subdirectory("${EXTERNAL_DIR}/freetype" "${CMAKE_BINARY_DIR}/freetype" EXCLUDE_FROM_ALL)
+
 # ---- nlohmann-json (header-only) ----
 add_library(nlohmann_json INTERFACE)
 target_include_directories(nlohmann_json INTERFACE
@@ -674,8 +691,10 @@ add_library(pistachio_application_ui SHARED
     src/adapters/rendering/AxisArrows.cpp
     src/adapters/rendering/BuildVolume.cpp
     src/adapters/rendering/CameraGizmoGLRender.cpp
+    src/adapters/rendering/FontFace.cpp
     src/adapters/rendering/MeshEdges.cpp
     src/adapters/rendering/PartEdgeRenderer.cpp
+    src/adapters/rendering/PlateLabels.cpp
     src/adapters/rendering/PlateReflection.cpp
     src/adapters/rendering/RenderModel.cpp
 )
@@ -691,6 +710,7 @@ target_compile_definitions(pistachio_application_ui PRIVATE
 target_link_libraries(pistachio_application_ui PRIVATE
     pistachio_core
     imgui
+    freetype
 )
 
 # The app loads every DLL in "plugins", so the plugin this one replaces has to

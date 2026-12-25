@@ -4,6 +4,7 @@
 #include "adapters/rendering/AnimatedModel.h"
 #include "adapters/rendering/AxisArrows.h"
 #include "adapters/rendering/BuildVolume.h"
+#include "adapters/rendering/PlateLabels.h"
 #include "adapters/rendering/RenderModel.h"
 #include "domain/BuildPlate.h"
 #include "domain/ModelCache.h"
@@ -53,6 +54,7 @@ public:
     struct PlateEntry
     {
         std::string plateId;
+        std::string name;
         glm::vec2 worldCenter{ 0.0f };            // this plate's grid-cell center in world space
         glm::vec2 plateRenderCenter{ 0.0f };       // worldCenter + this plate's plateOffset -- passed into render()/raycast()
         glm::vec2 instanceRenderCenter{ 0.0f };    // worldCenter + this plate's instanceOffset
@@ -107,6 +109,7 @@ public:
 
             PlateEntry entry;
             entry.plateId = plate->Id;
+            entry.name = plate->name;
             // Columns run along world Z (negated), rows along world X --
             // swapped from the "columns=X, rows=Z" convention this had
             // when the overview camera's yaw was 45 degrees. At yaw=0,
@@ -251,6 +254,13 @@ public:
     {
         for (auto& p : m_plates)
             for (auto& m : p.instanceModels) m->renderEdges(edges, cameraContext, p.instanceRenderCenter);
+    }
+
+    void renderPlateLabels(PlateLabels& labels)
+    {
+        for (auto& p : m_plates)
+            if (p.plateModel)
+                labels.draw(p.name, p.worldCenter, glm::vec2(p.plateMeshBounds.size()), p.ghostFactor);
     }
 
     void renderBuildVolume(BuildVolume& volume)
@@ -571,7 +581,9 @@ public:
         s.pitch = m_defaultPitch;
         s.target = m_sceneCenter;
 
-        const float fitDistance = distanceToFitGroundRect(m_sceneMinXZ, m_sceneMaxXZ, s, fovYRadians, aspect);
+        // The front row has its names in front of it.
+        const glm::vec2 maxXZ = m_sceneMaxXZ + glm::vec2(PlateLabels::kReach, 0.0f);
+        const float fitDistance = distanceToFitGroundRect(m_sceneMinXZ, maxXZ, s, fovYRadians, aspect);
 
         // Only a floor here, no ceiling. A hard upper clamp (previously
         // 3000.0f) silently overrides the fit computation above once a

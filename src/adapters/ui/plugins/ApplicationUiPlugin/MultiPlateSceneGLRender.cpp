@@ -53,6 +53,7 @@ void MultiPlateSceneGLRender::ensureGl()
         glDeleteShader(vs); glDeleteShader(fs);
         m_partEdges.create();
         m_buildVolume.create();
+        m_plateLabels.create();
         m_glInitialized = true;
         printf("[MultiPlateSceneGLRender] GL initialised OK\n");
     }
@@ -117,6 +118,10 @@ void MultiPlateSceneGLRender::render(uint32_t width, uint32_t height, const Came
     m_partEdges.begin(width, height);
     m_sceneLayout.renderPartEdges(m_partEdges, cameraContext);
     m_partEdges.end();
+
+    m_plateLabels.begin(cameraContext);
+    m_sceneLayout.renderPlateLabels(m_plateLabels);
+    m_plateLabels.end();
 
     m_buildVolume.begin(width, height, cameraContext);
     m_sceneLayout.renderBuildVolume(m_buildVolume);

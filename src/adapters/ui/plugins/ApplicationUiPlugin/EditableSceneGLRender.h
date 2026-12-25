@@ -3,6 +3,7 @@
 #include "adapters/rendering/I3DViewportGLRender.h"
 #include "adapters/rendering/BuildVolume.h"
 #include "adapters/rendering/PartEdgeRenderer.h"
+#include "adapters/rendering/PlateLabels.h"
 #include "adapters/rendering/PlateReflection.h"
 #include "EditableSceneLayout.h"
 
@@ -27,6 +28,7 @@ private:
     PartEdgeRenderer m_partEdges;
     PlateReflection m_plateReflection;
     BuildVolume m_buildVolume;
+    PlateLabels m_plateLabels;
 
     EditableSceneLayout m_sceneLayout;
 };

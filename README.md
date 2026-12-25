@@ -68,6 +68,8 @@ For Visual Studio 2022, use `-G "Visual Studio 17 2022"`.
 Libraries are git submodules under `external`. Two exceptions:
 
 - `external/glad-generated` holds the generated OpenGL 3.3 core loader (GLAD 0.1.36) and is committed.
-- The `glad` and `freetype` submodules aren't used by the build and are skipped.
+- The `glad` submodule isn't used by the build and is skipped.
+
+In a clone from before FreeType was used, `external/freetype` is still skipped. `build.ps1` takes care of that. Without the script, run `git submodule update --init --depth 1 --checkout external/freetype` once.
 
 STEP import needs OpenCASCADE 7.9.3 and is off by default. To enable it, set the `OpenCASCADE_DIR` environment variable and add `-DUSE_OPENCASCADE=ON` when configuring.
