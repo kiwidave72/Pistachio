@@ -6,7 +6,8 @@
 #include <vector>
 
 // Panel shown over the workspace at startup: banner, STL library folder,
-// new/open and the recent workspaces. A click outside it or Esc closes it.
+// new/open and the recent workspaces. Modal: the rest of the app is blocked
+// until a workspace is picked or the X is clicked.
 //
 // Only draws and reports what was clicked; the plugin owns the settings, the
 // library scan and the workspaces. All strings are UTF-8.
@@ -36,8 +37,8 @@ public:
     void open(const std::string& libraryFolder);
     void close() { m_open = false; }
 
-    // While open, the 3D view must ignore the mouse: it reads it directly
-    // rather than through ImGui items.
+    // While open, code that reads the mouse or keyboard directly, rather than
+    // through ImGui items, must ignore it.
     bool isOpen() const { return m_open; }
 
     // One line in the panel, for errors. Cleared by the next click.

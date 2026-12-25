@@ -37,8 +37,14 @@ namespace
     constexpr float k_padding = 24.0f;
     constexpr float k_rounding = 8.0f;
     constexpr float k_rowHeight = 24.0f;
+    constexpr float k_closeSize = 26.0f;
+
+    // Top right corner of the app, holding ImGuiHost's minimize, maximize and
+    // close buttons.
+    const ImVec2 k_windowButtons(96.0f, 44.0f);
 
     constexpr ImU32 k_panelColor = IM_COL32(38, 41, 39, 255);
+    constexpr ImU32 k_dimColor = IM_COL32(0, 0, 0, 120);
     constexpr ImU32 k_borderColor = IM_COL32(12, 14, 13, 255);
     constexpr ImU32 k_errorColor = IM_COL32(240, 130, 110, 255);
     constexpr ImU32 k_rowHoverColor = IM_COL32(120, 170, 90, 70);
@@ -64,6 +70,21 @@ namespace
         ImGui::RenderTextEllipsis(dl, textMin, textMax, textMax.x, textMax.x, label.c_str(), nullptr, nullptr);
 
         if (!enabled) ImGui::EndDisabled();
+        return clicked;
+    }
+
+    bool closeButton()
+    {
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        const bool clicked = ImGui::InvisibleButton("##close", ImVec2(k_closeSize, k_closeSize));
+
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImVec2 c(pos.x + k_closeSize * 0.5f, pos.y + k_closeSize * 0.5f);
+        dl->AddRectFilled(pos, ImVec2(pos.x + k_closeSize, pos.y + k_closeSize),
+            ImGui::IsItemHovered() ? IM_COL32(190, 60, 50, 255) : IM_COL32(0, 0, 0, 90), 4.0f);
+        constexpr float r = 5.0f;
+        dl->AddLine(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), IM_COL32_WHITE, 1.8f);
+        dl->AddLine(ImVec2(c.x - r, c.y + r), ImVec2(c.x + r, c.y - r), IM_COL32_WHITE, 1.8f);
         return clicked;
     }
 }
@@ -150,7 +171,7 @@ void StartupSplash::drawBanner(float width, float height)
     }
 
     const ImVec2 versionSize = ImGui::CalcTextSize(PISTACHIO_VERSION);
-    dl->AddText(ImVec2(max.x - versionSize.x - 12.0f, min.y + 10.0f), IM_COL32(240, 244, 226, 220), PISTACHIO_VERSION);
+    dl->AddText(ImVec2(max.x - versionSize.x - k_closeSize - 16.0f, min.y + 8.0f + (k_closeSize - versionSize.y) * 0.5f), IM_COL32(240, 244, 226, 220), PISTACHIO_VERSION);
 
     ImGui::Dummy(ImVec2(width, height));
 }
@@ -159,8 +180,7 @@ void StartupSplash::render(const State& state, const Actions& actions)
 {
     if (!m_open) return;
 
-    // The area between the title bar and the status bar, so the window can
-    // still be moved and closed.
+    // Centred between the title bar and the status bar.
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     ImVec2 areaPos = vp->Pos;
     ImVec2 areaSize = vp->Size;
@@ -190,19 +210,16 @@ void StartupSplash::render(const State& state, const Actions& actions)
         std::floor(areaPos.y + std::max(0.0f, (areaSize.y - panelSize.y) * 0.5f)));
     const ImVec2 panelMax(panelMin.x + panelSize.x, panelMin.y + panelSize.y);
 
-    // Esc while typing only reverts the text field.
-    const bool escape = !ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
-
-    // An invisible window over the whole area keeps the mouse away from the
-    // panels behind. Not an ImGui popup: those close whenever another window,
-    // such as the task progress one, appears.
-    ImGui::SetNextWindowPos(areaPos);
-    ImGui::SetNextWindowSize(areaSize);
+    // A dimmed window over the whole app keeps the mouse away from everything
+    // behind. Not an ImGui popup: those close whenever another window, such as
+    // the task progress one, appears.
+    ImGui::SetNextWindowPos(vp->Pos);
+    ImGui::SetNextWindowSize(vp->Size);
     ImGui::SetNextWindowViewport(vp->ID);
-    ImGui::SetNextWindowBgAlpha(0.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, k_rounding);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, k_dimColor);
     ImGui::PushStyleColor(ImGuiCol_ChildBg, k_panelColor);
     ImGui::PushStyleColor(ImGuiCol_Border, k_borderColor);
     ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32(24, 26, 25, 255));
@@ -222,6 +239,12 @@ void StartupSplash::render(const State& state, const Actions& actions)
     ImGui::Begin("##StartupSplash", nullptr, k_flags);
     ImGui::PopStyleVar(2);   // window padding and border, tooltips need their own
     ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+    // The app itself can still be minimized and closed.
+    ImGui::SetWindowHitTestHole(ImGui::GetCurrentWindow(),
+        ImVec2(vp->Pos.x + vp->Size.x - k_windowButtons.x, vp->Pos.y), k_windowButtons);
+    // Keeps the keyboard here too, windows that appear take the focus.
+    if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
+        ImGui::SetWindowFocus();
 
     // Shadow
     for (int i = 6; i > 0; --i)
@@ -238,6 +261,10 @@ void StartupSplash::render(const State& state, const Actions& actions)
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 0.0f));
 
     drawBanner(width, bannerHeight);
+
+    ImGui::SetCursorScreenPos(ImVec2(panelMax.x - k_closeSize - 8.0f, panelMin.y + 8.0f));
+    if (closeButton())
+        action = [this]() { close(); };
 
     const float left = panelMin.x + k_padding;
     const float contentWidth = width - k_padding * 2.0f;
@@ -330,19 +357,12 @@ void StartupSplash::render(const State& state, const Actions& actions)
     ImGui::EndChild();
     ImGui::GetWindowDrawList()->AddRect(panelMin, panelMax, k_borderColor, k_rounding);
     ImGui::End();
-    ImGui::PopStyleColor(6);
+    ImGui::PopStyleColor(7);
     ImGui::PopStyleVar();
-
-    const bool clickedOutside = ImGui::IsMouseClicked(ImGuiMouseButton_Left)
-        && !ImGui::IsMouseHoveringRect(panelMin, panelMax, false);
 
     if (action)
     {
         m_message.clear();
         action();
-    }
-    else if (clickedOutside || escape)
-    {
-        close();
     }
 }

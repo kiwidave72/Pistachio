@@ -1146,7 +1146,7 @@ public:
         // window -- the cycler overlay needs to float centered over the
         // whole app viewport, not be clipped to the Build Plate panel's
         // bounds.
-        updatePlateCycler();
+        if (!m_splash.isOpen()) updatePlateCycler();
 
         renderSplash();
 
