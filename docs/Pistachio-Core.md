@@ -247,7 +247,12 @@ Three arrows start at position 0, 0, 0 and show where the axes point: X is red, 
 
 A glass box on every plate shows its build volume: Bed Size X by Y, and Bed Size Z high. `BuildVolume` (`src/adapters/rendering`) draws it last in both 3D views, with a thin haze that gets denser the further you look through the box, a shine on the sides and lines along the edges. Parts hide the haze behind them, so they keep their own color. The box is only drawn, so it does not get in the way of the mouse. A new height shows straight away. The toolpath view does not have the box.
 
-Every plate has a **plinth**: a white strip on the floor in front of it, with the name of the plate in purple Arial, in both 3D views. "In front" is the side that is nearest in the default view. The plinth is as wide as the plate, and grows on both sides if the name is longer. In the all-plates view it stops just before the plinth of the next plate, and the letters get smaller instead. `FontFace` (`src/adapters/rendering`) reads `arial.ttf` from the Windows fonts folder with FreeType and turns the name into a picture. `PlatePlinths` draws the strip and puts that picture on it, with its own shaders. The cameras include the plinth when they zoom to fit. From below it is see-through, like the plate. A computer without Arial shows no plinths. The toolpath view does not have them.
+Every plate has a **plinth** with its name in purple Arial, in both 3D views. It is a white trapezoid that slopes down from the front edge of the plate at 35 degrees, so it faces the viewer and never hides a part. "In front" is the side that is nearest in the default view.
+
+- **Size:** the top is as wide as the plate, and the bottom reaches 20 mm further on each side. For a longer name the plinth grows on both sides, up to 25 mm each. Then the name wraps onto more lines and the plinth gets deeper. After three lines the name is cut off with dots. With these limits plinths never touch in the all-plates view. The rows there are 200 mm apart, so that a plate does not hide the plinth behind it.
+- **Code** (`src/adapters/rendering`): `FontFace` reads `arial.ttf` from the Windows fonts folder with FreeType and turns the name into a picture. `PlatePlinths` draws the trapezoid and puts that picture on it, with its own shaders. All sizes are constants in `PlatePlinths.h`. The form is described by `PlatePlinths::Shape` only, so a 3D model can replace the trapezoid later.
+- **Cameras** include the plinth when they zoom to fit. The back of the plinth has no name, and is see-through from below, like the plate.
+- A computer without Arial shows no plinths. The toolpath view does not have them.
 
 In the default view, X runs from front to back on the screen and Y from left to right.
 

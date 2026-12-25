@@ -92,7 +92,7 @@ public:
         m_itemSize = (largest.x > 0.0f && largest.y > 0.0f) ? largest : kDefaultItemSize;
 
         float totalWidth = cols * m_itemSize.y + (cols - 1) * m_padding;
-        float totalHeight = rows * m_itemSize.x + (rows - 1) * m_padding;
+        float totalHeight = rows * m_itemSize.x + (rows - 1) * m_rowPadding;
         float leftEdge = -totalWidth * 0.5f;
         float topEdge = totalHeight * 0.5f;
 
@@ -105,7 +105,7 @@ public:
             int row = i / cols;
 
             float colOffset = leftEdge + col * (m_itemSize.y + m_padding) + m_itemSize.y * 0.5f;
-            float rowOffset = topEdge - row * (m_itemSize.x + m_padding) - m_itemSize.x * 0.5f;
+            float rowOffset = topEdge - row * (m_itemSize.x + m_rowPadding) - m_itemSize.x * 0.5f;
 
             PlateEntry entry;
             entry.plateId = plate->Id;
@@ -260,7 +260,7 @@ public:
     {
         for (auto& p : m_plates)
             if (p.plateModel)
-                plinths.draw(p.name, p.worldCenter, glm::vec2(p.plateMeshBounds.size()), maxPlinthWidth(), p.ghostFactor);
+                plinths.draw(p.name, p.worldCenter, glm::vec2(p.plateMeshBounds.size()), p.ghostFactor);
     }
 
     void renderBuildVolume(BuildVolume& volume)
@@ -585,8 +585,8 @@ public:
         for (auto& p : m_plates)
         {
             if (!p.plateModel) continue;
-            const auto plinth = plinths.rect(p.name, p.worldCenter, glm::vec2(p.plateMeshBounds.size()), maxPlinthWidth());
-            fitDistance = (std::max)(fitDistance, distanceToFitGroundRect(plinth.min, plinth.max, s, fovYRadians, aspect));
+            const auto plinth = plinths.corners(p.name, p.worldCenter, glm::vec2(p.plateMeshBounds.size()));
+            fitDistance = (std::max)(fitDistance, distanceToFit(plinth, s, fovYRadians, aspect));
         }
 
         // Only a floor here, no ceiling. A hard upper clamp (previously
@@ -617,9 +617,6 @@ public:
     }
 
 private:
-    // Leaves a gap between the plinths of two plates next to each other.
-    float maxPlinthWidth() const { return m_itemSize.y + m_padding - 10.0f; }
-
     void applyGhostFactors()
     {
         for (auto& p : m_plates)
@@ -708,7 +705,10 @@ private:
     // When there is no plate mesh to measure.
     static inline const glm::vec2 kDefaultItemSize{ 350.0f };
     glm::vec2 m_itemSize = kDefaultItemSize;
-    float m_padding = 100.0f;
+    static constexpr float m_padding = 100.0f;
+    static_assert(m_padding > PlatePlinths::kMinPlateGap, "the plinths of two plates would touch");
+    // More room between rows, so that a plate does not hide the plinth behind it.
+    static constexpr float m_rowPadding = 200.0f;
     float m_buildHeight = ports::k_defaultBuildHeight;
 
     // Matches I3DViewportGLRender's own default*() conventions (radians) --

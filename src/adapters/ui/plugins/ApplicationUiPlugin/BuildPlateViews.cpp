@@ -289,10 +289,9 @@ CameraState BuildPlateViews::editableSceneDefaultCamera() const
     c.pitch = m_editableScene->defaultPitch();
 
     const glm::vec2 half = m_editableScene->sceneLayout().plateHalfSize();
-    const PlatePlinths::Rect plinth = m_editableScene->plinthRect();
     const float fovY = m_controller.camera().fovYRadians;
     c.distance = (std::max)(distanceToFitGroundRect(-half, half, c, fovY, m_aspect),
-        distanceToFitGroundRect(plinth.min, plinth.max, c, fovY, m_aspect));
+        distanceToFit(m_editableScene->plinthCorners(), c, fovY, m_aspect));
     c.farPlane = (c.distance + 2.0f * glm::length(half)) * 1.25f;
     return c;
 }

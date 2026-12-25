@@ -89,7 +89,7 @@ bool FontFace::load(const std::string& path)
 
 // Pixels from the leftmost to the rightmost edge of the text, at the size that
 // is set in the face.
-int FontFace::measure(const std::vector<uint32_t>& characters)
+int FontFace::lineWidth(const std::vector<uint32_t>& characters)
 {
     FT_Pos left = 0, right = 0;
     const FT_Pos end = layOut(m_face, characters, FT_LOAD_DEFAULT, [&](FT_Pos x) {
@@ -100,57 +100,112 @@ int FontFace::measure(const std::vector<uint32_t>& characters)
     return (int)(((std::max)(right, end) - left + 63) / 64);
 }
 
-int FontFace::lineWidth(const std::string& text, int fontSize)
+int FontFace::ascender() const { return (int)((m_face->size->metrics.ascender + 63) / 64); }
+
+int FontFace::lineHeight() const
 {
-    if (!m_face || FT_Set_Pixel_Sizes(m_face, 0, (FT_UInt)fontSize) != 0) return 0;
-    return measure(decodeUtf8(text)) + k_extraWidth;
+    return ascender() + (int)((-m_face->size->metrics.descender + 63) / 64);
 }
 
-TextImage FontFace::renderLine(const std::string& text, int fontSize, int maxWidth)
+std::vector<FontFace::Line> FontFace::wrap(const std::string& text, int maxWidth, int maxLines)
+{
+    const std::vector<uint32_t> characters = decodeUtf8(text);
+    const int room = maxWidth - k_extraWidth;
+    auto fits = [&](const std::vector<uint32_t>& line) { return lineWidth(line) <= room; };
+
+    std::vector<Line> lines;
+    size_t start = 0;
+    while (start < characters.size())
+    {
+        while (start < characters.size() && characters[start] == ' ') ++start;
+        if (start == characters.size()) break;
+
+        // As many characters as fit, but at least one.
+        std::vector<uint32_t> line{ characters[start] };
+        size_t end = start + 1;
+        while (end < characters.size())
+        {
+            line.push_back(characters[end]);
+            if (!fits(line)) { line.pop_back(); break; }
+            ++end;
+        }
+
+        if (end < characters.size() && (int)lines.size() + 1 == maxLines)
+        {
+            const uint32_t dots = 0x2026;
+            while (!line.empty() && line.back() == ' ') line.pop_back();
+            line.push_back(dots);
+            while (line.size() > 1 && !fits(line)) line.erase(line.end() - 2);
+            end = characters.size();
+        }
+        else if (end < characters.size() && characters[end] != ' ')
+        {
+            // Go back to the end of a word. A word that is wider than a whole
+            // line is broken where the line is full.
+            size_t wordEnd = end;
+            while (wordEnd > start && characters[wordEnd - 1] != ' ' && characters[wordEnd - 1] != '-'
+                && characters[wordEnd - 1] != '_') --wordEnd;
+            if (wordEnd > start) end = wordEnd;
+            line.assign(characters.begin() + start, characters.begin() + end);
+        }
+        while (line.size() > 1 && line.back() == ' ') line.pop_back();
+
+        const int width = lineWidth(line);
+        lines.push_back({ std::move(line), width });
+        start = end;
+    }
+    return lines;
+}
+
+TextImage FontFace::emptyImage(const std::vector<Line>& lines) const
 {
     TextImage image;
-    const std::vector<uint32_t> characters = decodeUtf8(text);
-    if (!m_face || characters.empty() || FT_Set_Pixel_Sizes(m_face, 0, (FT_UInt)fontSize) != 0) return image;
+    for (const Line& line : lines) image.width = (std::max)(image.width, line.width + k_extraWidth);
+    if (!lines.empty()) image.height = (int)lines.size() * lineHeight() + 2 * k_border;
+    return image;
+}
 
-    int width = measure(characters);
-    const int room = maxWidth - k_extraWidth;
-    if (width > room)
-    {
-        fontSize = (std::max)(1, (int)((int64_t)fontSize * room / width));
-        if (FT_Set_Pixel_Sizes(m_face, 0, (FT_UInt)fontSize) != 0) return image;
-        width = (std::min)(measure(characters), room);
-    }
+TextImage FontFace::measure(const std::string& text, int fontSize, int maxWidth, int maxLines)
+{
+    if (!m_face || FT_Set_Pixel_Sizes(m_face, 0, (FT_UInt)fontSize) != 0) return {};
+    return emptyImage(wrap(text, maxWidth, maxLines));
+}
 
-    const FT_Size_Metrics& metrics = m_face->size->metrics;
-    const int ascender = (int)((metrics.ascender + 63) / 64);
-    const int descender = (int)((-metrics.descender + 63) / 64);
+TextImage FontFace::render(const std::string& text, int fontSize, int maxWidth, int maxLines)
+{
+    if (!m_face || FT_Set_Pixel_Sizes(m_face, 0, (FT_UInt)fontSize) != 0) return {};
 
-    image.fontSize = fontSize;
-    image.width = width + k_extraWidth;
-    image.height = ascender + descender + 2 * k_border;
+    const std::vector<Line> lines = wrap(text, maxWidth, maxLines);
+    TextImage image = emptyImage(lines);
     image.pixels.assign((size_t)image.width * image.height, 0);
 
-    // The first letter can start a little left of 0.
-    FT_Pos left = 0;
-    layOut(m_face, characters, FT_LOAD_DEFAULT, [&](FT_Pos x) {
-        left = (std::min)(left, x + m_face->glyph->metrics.horiBearingX);
-    });
+    int baseline = k_border + ascender();
+    for (const Line& line : lines)
+    {
+        // The first letter can start a little left of 0.
+        FT_Pos left = 0;
+        layOut(m_face, line.characters, FT_LOAD_DEFAULT, [&](FT_Pos x) {
+            left = (std::min)(left, x + m_face->glyph->metrics.horiBearingX);
+        });
 
-    layOut(m_face, characters, FT_LOAD_RENDER, [&](FT_Pos x) {
-        const FT_GlyphSlot glyph = m_face->glyph;
-        const FT_Bitmap& bitmap = glyph->bitmap;
-        if (bitmap.pixel_mode != FT_PIXEL_MODE_GRAY) return;
+        const int lineLeft = (image.width - line.width) / 2;
+        layOut(m_face, line.characters, FT_LOAD_RENDER, [&](FT_Pos x) {
+            const FT_GlyphSlot glyph = m_face->glyph;
+            const FT_Bitmap& bitmap = glyph->bitmap;
+            if (bitmap.pixel_mode != FT_PIXEL_MODE_GRAY) return;
 
-        const int toX = k_border + (int)((x - left + 32) / 64) + glyph->bitmap_left;
-        const int toY = k_border + ascender - glyph->bitmap_top;
-        for (int row = 0; row < (int)bitmap.rows; ++row)
-            for (int column = 0; column < (int)bitmap.width; ++column)
-            {
-                const int px = toX + column, py = toY + row;
-                if (px < 0 || px >= image.width || py < 0 || py >= image.height) continue;
-                uint8_t& pixel = image.pixels[(size_t)py * image.width + px];
-                pixel = (std::max)(pixel, bitmap.buffer[(ptrdiff_t)row * bitmap.pitch + column]);
-            }
-    });
+            const int toX = lineLeft + (int)((x - left + 32) / 64) + glyph->bitmap_left;
+            const int toY = baseline - glyph->bitmap_top;
+            for (int row = 0; row < (int)bitmap.rows; ++row)
+                for (int column = 0; column < (int)bitmap.width; ++column)
+                {
+                    const int px = toX + column, py = toY + row;
+                    if (px < 0 || px >= image.width || py < 0 || py >= image.height) continue;
+                    uint8_t& pixel = image.pixels[(size_t)py * image.width + px];
+                    pixel = (std::max)(pixel, bitmap.buffer[(ptrdiff_t)row * bitmap.pitch + column]);
+                }
+        });
+        baseline += lineHeight();
+    }
     return image;
 }

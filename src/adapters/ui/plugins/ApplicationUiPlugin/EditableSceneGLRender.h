@@ -16,7 +16,7 @@ public:
     RaycastHit raycast(const glm::vec3& rayOrigin, const glm::vec3& rayDirection, const CameraState&) override;
 
     EditableSceneLayout& sceneLayout() { return m_sceneLayout; }
-    PlatePlinths::Rect plinthRect() { return m_sceneLayout.plinthRect(m_platePlinths); }
+    std::array<glm::vec3, 4> plinthCorners() { return m_sceneLayout.plinthCorners(m_platePlinths); }
 
 private:
     void ensureGl();

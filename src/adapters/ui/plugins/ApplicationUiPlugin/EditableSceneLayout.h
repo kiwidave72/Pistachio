@@ -241,10 +241,10 @@ public:
         if (m_plateModel) plinths.draw(m_activePlate->name, glm::vec2(0.0f), m_plateHalfSize * 2.0f);
     }
 
-    // Where the plinth of the active plate is, for cameras.
-    PlatePlinths::Rect plinthRect(PlatePlinths& plinths) const
+    // The plinth of the active plate, for cameras.
+    std::array<glm::vec3, 4> plinthCorners(PlatePlinths& plinths) const
     {
-        return plinths.rect(m_activePlate ? m_activePlate->name : std::string(), glm::vec2(0.0f), m_plateHalfSize * 2.0f);
+        return plinths.corners(m_activePlate ? m_activePlate->name : std::string(), glm::vec2(0.0f), m_plateHalfSize * 2.0f);
     }
 
     void renderBuildVolume(BuildVolume& volume)
