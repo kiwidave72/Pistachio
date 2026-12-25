@@ -282,6 +282,7 @@ add_library(pistachio_core SHARED
     src/core/ConfigStore.cpp
     src/core/rendering/SketchRenderBuilder.cpp
     src/core/TaskRunner.cpp
+    src/core/ThreadPool.cpp
     src/core/FileDialog.cpp
 
     # Adapters
