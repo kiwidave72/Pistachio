@@ -287,6 +287,8 @@ The cache is shared by the whole app today. It has some limits:
 - A mesh is released when no open workspace uses it, perhaps after a delay.
 - The cache loads files itself, behind an interface, and handles its own locking.
 
+The slicer would keep a second cache, of parts that are already cut into layers. See [Pistachio-Slicer](Pistachio-Slicer.md#preparing-parts-early).
+
 ## When a plugin crashes
 
 Plugins run inside Pistachio's own process, so one bad plugin can close the whole app. Background tasks catch C++ exceptions. Loading and drawing a plugin do not, so an exception there ends the app. A bad memory access cannot be recovered from safely in the same process.
