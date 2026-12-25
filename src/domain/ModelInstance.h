@@ -23,6 +23,10 @@ namespace domain::v1 {
         std::string name;
         std::string modelHash;
 
+        // Where the STL file was, UTF-8. Only for a file that was not in the
+        // STL library, otherwise empty.
+        std::string fileLocation;
+
         // Placement
         Transform transform;
      
@@ -47,6 +51,8 @@ namespace domain::v1 {
             { "transform", instance.transform }
 
         };
+        if (!instance.fileLocation.empty())
+            j["fileLocation"] = instance.fileLocation;
     }
 
     inline void from_json(const nlohmann::json& j, ModelInstance& instance)
@@ -59,6 +65,9 @@ namespace domain::v1 {
 
         if (j.contains("modelHash"))
             j.at("modelHash").get_to(instance.modelHash);
+
+        if (j.contains("fileLocation"))
+            j.at("fileLocation").get_to(instance.fileLocation);
 
         if (j.contains("transform"))
             j.at("transform").get_to(instance.transform);

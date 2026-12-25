@@ -57,6 +57,28 @@ namespace adapters {
         }
 
         // Call this after ImGui::Image or any drop-receivable item
+        // Payload type of files dropped from Windows Explorer: UTF-8 paths, one
+        // per line.
+        static constexpr const char* k_filesPayload = "DROPPED_FILES";
+
+        // The host calls this every frame with the files dropped since the last
+        // one. Files that no target takes are gone in the next frame.
+        void setDroppedFiles(std::string paths) { m_droppedFiles = std::move(paths); }
+
+        // Makes the last item a target for files dropped from Windows Explorer.
+        void renderFileDropTarget()
+        {
+            if (m_droppedFiles.empty()
+                || !ImGui::IsMouseHoveringRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()))
+                return;
+
+            const std::string paths = std::move(m_droppedFiles);
+            m_droppedFiles.clear();
+            for (const auto& c : m_dragDrops)
+                if (c->payloadType() == k_filesPayload && c->onDrop)
+                    c->onDrop(paths.data(), paths.size());
+        }
+
         void renderDragDropTargets(const std::string& payloadType)
         {
             ImVec2 imageRectMin = ImGui::GetItemRectMin(); // Top-Left corner pixel
@@ -475,6 +497,7 @@ namespace adapters {
         std::vector<std::unique_ptr<ports::MenuContribution>>   m_menus;
         std::vector<std::unique_ptr<ports::RibbonContribution>> m_ribbons;
         std::vector<std::unique_ptr<ports::DragDropContribution>>  m_dragDrops;
+        std::string m_droppedFiles;
     };
 
 } // namespace adapters

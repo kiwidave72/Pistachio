@@ -30,6 +30,10 @@ namespace ports {
 
         // Names of the parts that are bigger than an empty plate.
         std::vector<std::string> tooBig;
+
+        // Names of the files that no model could be read from. Only filled by
+        // addPartsByFolder().
+        std::vector<std::string> unreadable;
     };
 
     class IWorkspaceService
@@ -41,16 +45,20 @@ namespace ports {
         virtual void createNew(domain::v1::WorkspaceStore& store) = 0;
 
         // Returns false, and leaves the workspace as it was, if the file
-        // can't be read. Parts missing from the STL library stay in the
-        // workspace but have no mesh.
+        // can't be read. Parts are found in the STL library, or else where
+        // their file was. Parts found in neither stay in the workspace but
+        // have no mesh.
         virtual bool load(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) = 0;
 
         // Creates the folder if needed. Returns false if writing fails.
         virtual bool save(const domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) = 0;
 
         // Adds the parts in these STL files, as many of each as the file name
-        // asks for (_x2). Files that aren't in the STL library are skipped.
-        virtual void addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
+        // asks for (_x2). The files do not have to be in the STL library: a
+        // part from elsewhere keeps the location of its file, so that load()
+        // finds it again. Returns the names of the files that no model could
+        // be read from.
+        virtual std::vector<std::string> addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
             const std::vector<std::string>& stlPaths) = 0;
 
         // Adds the parts as addParts() does, but on one plate for each folder

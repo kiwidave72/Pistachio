@@ -44,12 +44,13 @@ namespace domain::v1
 
             // Detect xN quantity marker e.g. _x2, _x3, x4 (with or without underscore)
             {
-                std::regex qtyRe(R"(_?[xX](\d+))");
+                // Not after a digit, so that sizes such as 20x40 don't count.
+                std::regex qtyRe(R"((?:_|(^|[^0-9_]))[xX](\d{1,3})(?!\d))");
                 std::smatch m;
                 if (std::regex_search(s, m, qtyRe))
                 {
-                    meta.quantity = std::stoi(m[1].str());
-                    s = std::regex_replace(s, qtyRe, "");
+                    meta.quantity = std::stoi(m[2].str());
+                    s = std::regex_replace(s, qtyRe, "$1");
                 }
             }
 
@@ -74,6 +75,22 @@ namespace domain::v1
             return oss.str();
         }
     };
+
+    inline ImportedAsset importedAssetFrom(const adapters::scanning::ScanFile& file)
+    {
+        const auto meta = ParsedFileMeta::parse(file.name);
+
+        ImportedAsset asset;
+        asset.Id = file.fileHash;
+        asset.name = meta.cleanName;
+        asset.label = file.name;          // original stem
+        asset.fileName = file.filename;
+        asset.fileLocation = file.fullPath;
+        asset.quantity = meta.quantity;
+        asset.isAccent = meta.isAccent;
+        asset.description = meta.buildDescription();
+        return asset;
+    }
 
     class Project
     {
@@ -108,18 +125,7 @@ namespace domain::v1
             // Convert files to ImportedAssets
             for (const auto& file : scanFolder.files)
             {
-                auto meta = ParsedFileMeta::parse(file.name);
-
-                 auto asset = std::make_unique<ImportedAsset>();
-
-                asset->Id = file.fileHash.c_str();// nextId++;
-                asset->name = meta.cleanName;
-                asset->label = file.name;          // original stem
-                asset->fileName = file.filename;
-                asset->fileLocation = file.fullPath;
-                asset->quantity = meta.quantity;
-                asset->isAccent = meta.isAccent;
-                asset->description = meta.buildDescription();
+                auto asset = std::make_unique<ImportedAsset>(importedAssetFrom(file));
 
                 cache.assets[asset->Id] = asset.get() ;
                 cache.assetsByPath[asset->fileLocation] = asset.get();

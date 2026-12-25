@@ -7,6 +7,7 @@
 #include "adapters/plugins/ApplicationPlugin/PlateArranger.h"
 #include "adapters/scanning/FolderScanner.h"
 #include "core/GuidUtils.h"
+#include "core/PathEncoding.h"
 
 #include <nlohmann/json.hpp>
 
@@ -145,6 +146,8 @@ bool WorkspaceService::load(domain::v1::WorkspaceStore& store, const std::filesy
                 auto asset = m_cache.assets.find(instance->modelHash);
                 if (asset == m_cache.assets.end() || !asset->second)
                 {
+                    if (loadFromOwnLocation(*instance)) continue;
+
                     printf("[WorkspaceService] part \"%s\" (hash %s) is not in the STL library, skipping\n",
                         instance->name.c_str(), instance->modelHash.c_str());
                     ++missing;
@@ -228,8 +231,52 @@ bool WorkspaceService::save(const domain::v1::WorkspaceStore& store, const std::
     }
 }
 
+std::shared_ptr<domain::v1::Model> WorkspaceService::loadModel(const adapters::scanning::ScanFile& file)
+{
+    auto model = domain::v1::createModel();
+
+    if (const auto known = m_cache.getModel(file.fileHash); known && known->mesh)
+    {
+        model->mesh = known->mesh;
+    }
+    else
+    {
+        // Meshes are cached by path. One from before the file was changed
+        // would not fit the hash.
+        m_cache.meshes.erase(file.fullPath);
+
+        StlLoaderAdapter loader(m_cache);
+        if (!loader.load(file.fullPath)) return nullptr;
+        model->mesh = loader.getMesh();
+    }
+
+    model->Id = file.fileHash;
+    model->fileName = file.filename;
+    model->fileLocation = file.fullPath;
+    model->name = file.name;
+    model->label = file.fullPath;
+    m_cache.models[file.fileHash] = model;
+    return model;
+}
+
+bool WorkspaceService::loadFromOwnLocation(const domain::v1::ModelInstance& instance)
+{
+    if (instance.fileLocation.empty()) return false;
+
+    const auto path = core::toSystemPath(instance.fileLocation);
+    if (!path) return false;
+
+    const auto found = adapters::scanning::FolderScanner().scanFile(*path);
+    if (!found.success || found.file.fileHash != instance.modelHash)
+    {
+        printf("[WorkspaceService] %s is gone or has changed\n", path->c_str());
+        return false;
+    }
+    return loadModel(found.file) != nullptr;
+}
+
 std::vector<std::unique_ptr<domain::v1::ModelInstance>> WorkspaceService::createParts(
-    const std::vector<std::string>& stlPaths)
+    const std::vector<std::string>& stlPaths, std::vector<std::string>& unreadable)
 {
     adapters::scanning::FolderScanner scanner;
     ModelInstanceFactory factory;
@@ -239,53 +286,49 @@ std::vector<std::unique_ptr<domain::v1::ModelInstance>> WorkspaceService::create
     {
         printf("[WorkspaceService] adding %s\n", path.c_str());
 
-        StlLoaderAdapter loader(m_cache);
-        if (!loader.load(path))
-        {
-            printf("[WorkspaceService] could not load %s, skipping\n", path.c_str());
-            continue;
-        }
-
         const adapters::scanning::ScanFileResult result = scanner.scanFile(path);
-        if (!result.success)
+        const std::string& hash = result.file.fileHash;   // empty if the file can't be opened
+        const auto model = result.success && !hash.empty() ? loadModel(result.file) : nullptr;
+        if (!model)
         {
-            printf("[WorkspaceService] %s, skipping\n", result.errorMessage.c_str());
+            printf("[WorkspaceService] could not load %s, skipping. %s\n", path.c_str(), result.errorMessage.c_str());
+            unreadable.push_back(std::filesystem::path(path).filename().u8string());
             continue;
         }
 
-        auto model = domain::v1::createModel();
-        model->mesh = loader.getMesh();
-        model->Id = result.file.fileHash;
-        model->fileName = result.file.filename;
-        model->fileLocation = result.file.fullPath;
-        model->name = result.file.name;
-        model->label = path;
-        m_cache.models[result.file.fileHash] = model;
-
-        // By path first: a copy in another folder has the same hash, but can
-        // have another name and quantity.
+        // From the STL library if the file is there and has not changed since
+        // the scan, because its name can be edited in the parts panel.
         const domain::v1::ImportedAsset* asset = nullptr;
         if (auto byPath = m_cache.assetsByPath.find(path); byPath != m_cache.assetsByPath.end())
             asset = byPath->second;
-        else if (auto byHash = m_cache.assets.find(result.file.fileHash); byHash != m_cache.assets.end())
-            asset = byHash->second;
 
-        if (!asset || asset->Id != result.file.fileHash)
+        domain::v1::ImportedAsset ownAsset;
+        if (!asset || asset->Id != hash)
         {
-            printf("[WorkspaceService] %s is not in the STL library, skipping\n", path.c_str());
-            continue;
+            ownAsset = domain::v1::importedAssetFrom(result.file);
+            // Names have to be UTF-8 to be saved as JSON.
+            ownAsset.name = std::filesystem::path(ownAsset.name).u8string();
+            asset = &ownAsset;
         }
 
+        // load() finds parts in the library by hash, so an identical file in
+        // another folder will do.
+        std::string ownLocation;
+        if (m_cache.assets.count(hash) == 0)
+            ownLocation = std::filesystem::path(result.file.fullPath).u8string();
+
         auto instances = factory.createFromFileMeta(*asset, model->mesh.get());
+        for (auto& instance : instances) instance->fileLocation = ownLocation;
         std::move(instances.begin(), instances.end(), std::back_inserter(added));
     }
     return added;
 }
 
-void WorkspaceService::addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
+std::vector<std::string> WorkspaceService::addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
     const std::vector<std::string>& stlPaths)
 {
-    auto added = createParts(stlPaths);
+    std::vector<std::string> unreadable;
+    auto added = createParts(stlPaths, unreadable);
 
     store.commit([&](domain::v1::Workspace& ws)
         {
@@ -297,6 +340,7 @@ void WorkspaceService::addParts(domain::v1::WorkspaceStore& store, const std::st
             }
             std::move(added.begin(), added.end(), std::back_inserter(plate->modelInstances));
         });
+    return unreadable;
 }
 
 ports::ArrangeResult WorkspaceService::addPartsByFolder(domain::v1::WorkspaceStore& store,
@@ -323,9 +367,10 @@ ports::ArrangeResult WorkspaceService::addPartsByFolder(domain::v1::WorkspaceSto
         }
         folder->files.push_back(file);
     }
-    for (Folder& folder : folders) folder.parts = createParts(folder.files);
 
     ports::ArrangeResult result;
+    for (Folder& folder : folders) folder.parts = createParts(folder.files, result.unreadable);
+
     store.commit([&](domain::v1::Workspace& ws)
         {
             const auto [project, original] = findBuildPlate(ws, buildPlateId);

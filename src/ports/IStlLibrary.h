@@ -3,8 +3,9 @@
 // -----------------------------------------------------------------------
 // IStlLibrary.h
 //
-// The folder of STL files that parts come from. Workspaces find their parts
-// here by file hash, so scan before loading one. Implemented by the
+// The folder of STL files that parts come from, unless they were dropped from
+// elsewhere. Workspaces find their parts here by file hash, so scan before
+// loading one. Implemented by the
 // pistachio_application plugin. Resolve it from core::ServiceRegistry at the
 // point of use, and use it on the main thread only.
 // -----------------------------------------------------------------------

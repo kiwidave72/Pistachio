@@ -42,8 +42,10 @@ void BuildPlateViewport::renderView(bool inputEnabled)
     {
         ImGui::Image((ImTextureID)(intptr_t)tex, avail);
 
-        // Uses the rect of the last item, so this must directly follow Image().
+        // These use the rect of the last item, so they must directly follow Image().
         if (m_registry) m_registry->renderDragDropTargets("ASSET_PATHS");
+        if (m_registry && inputEnabled && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
+            m_registry->renderFileDropTarget();
     }
 
     // ImGui::Image() registers with id=0, so IsItemHovered() on it

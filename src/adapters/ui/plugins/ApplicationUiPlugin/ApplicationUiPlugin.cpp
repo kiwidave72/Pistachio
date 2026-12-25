@@ -9,12 +9,16 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/StartupSplash.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
 #include "adapters/ui/plugins/UiModuleApi.h"
+#include "core/PathEncoding.h"
 #include "ports/Contributions.h"
 #include "ports/EventSubscriptions.h"
 #include "ports/ITaskProgressReporter.h"
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -87,7 +91,7 @@ public:
         {
             addMenus();
             addRibbon();
-            addDropTarget();
+            addDropTargets();
         }
 
         ctx.library()->scan();
@@ -195,24 +199,62 @@ private:
         undoRedo->addButton("redo", "Redo", ICON_FA_REDO, 40, [this]() { m_ui->actions.redo(); });
     }
 
-    // Parts dragged from the parts panel onto the viewport.
-    void addDropTarget()
+    void addDropTargets()
     {
-        m_registry->contributeDragDrop(k_pluginId, "ASSET_PATHS", 100)->onDrop = [this](const void* data, size_t size)
+        // Parts dragged from the parts panel onto the viewport.
+        m_registry->contributeDragDrop(k_pluginId, "ASSET_PATHS", 100)->onDrop =
+            [this](const void* data, size_t size) { dropParts(splitLines(data, size)); };
+
+        // Files dragged from Windows Explorer onto the viewport.
+        m_registry->contributeDragDrop(k_pluginId, adapters::ContributionRegistry::k_filesPayload, 100)->onDrop =
+            [this](const void* data, size_t size) { dropFiles(splitLines(data, size)); };
+    }
+
+    static std::vector<std::string> splitLines(const void* data, size_t size)
+    {
+        std::vector<std::string> result;
+        if (!data || size == 0) return result;
+
+        std::istringstream lines(std::string(static_cast<const char*>(data), size));
+        for (std::string line; std::getline(lines, line);)
+            if (!line.empty()) result.push_back(line);
+        return result;
+    }
+
+    void dropParts(const std::vector<std::string>& stlPaths)
+    {
+        if (stlPaths.size() > 1)
+            m_ui->distributeDialog.open(stlPaths);
+        else if (!stlPaths.empty())
+            m_ui->actions.addParts(stlPaths);
+    }
+
+    // Any files, as UTF-8 paths. Files that are not STL files are ignored.
+    void dropFiles(const std::vector<std::string>& paths)
+    {
+        std::vector<std::string> stlPaths;
+        for (const std::string& path : paths)
+        {
+            const std::filesystem::path filePath = std::filesystem::u8path(path);
+            std::string extension = filePath.extension().u8string();
+            std::transform(extension.begin(), extension.end(), extension.begin(),
+                [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            if (extension != ".stl") continue;
+
+            const auto stlPath = core::toSystemPath(path);
+            if (!stlPath)
             {
-                if (!data || size == 0) return;
+                m_ui->actions.showNotice("Nothing was added, because Pistachio can't read the characters in this path:\n  "
+                    + path + "\nRename it and drop the files again");
+                return;
+            }
+            stlPaths.push_back(*stlPath);
+        }
 
-                // One path per line.
-                std::vector<std::string> paths;
-                std::istringstream lines(std::string(static_cast<const char*>(data), size));
-                for (std::string path; std::getline(lines, path);)
-                    if (!path.empty()) paths.push_back(path);
-
-                if (paths.size() > 1)
-                    m_ui->distributeDialog.open(paths);
-                else
-                    m_ui->actions.addParts(paths);
-            };
+        if (stlPaths.empty())
+            m_ui->actions.showNotice("Only STL files can be dropped here");
+        else
+            dropParts(stlPaths);
     }
 
     std::string libraryStatusText() const
