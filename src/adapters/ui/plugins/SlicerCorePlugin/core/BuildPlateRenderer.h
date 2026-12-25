@@ -8,11 +8,11 @@
 #include <glad/glad.h>
 #include <chrono>    
 
-#include "domain/RenderModel.h"
-#include "domain/raycastHit.h"
+#include "adapters/rendering/RenderModel.h"
+#include "adapters/rendering/RaycastHit.h"
 #include "ports/INavigation.h"
 #include "adapters/rendering/ViewportController.h"
-#include "ports/I3DViewportGLRender.h"
+#include "adapters/rendering/I3DViewportGLRender.h"
 
 namespace slicer {
 

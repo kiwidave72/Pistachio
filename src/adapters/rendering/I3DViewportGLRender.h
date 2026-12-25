@@ -19,7 +19,7 @@
 #include <cstdint>
 #include <string>
 
-#include "domain/RaycastHit.h"
+#include "adapters/rendering/RaycastHit.h"
 
 using GLuint = unsigned int;   // avoid pulling a full GL header into this
 // port � matches the value GLAD/GL headers

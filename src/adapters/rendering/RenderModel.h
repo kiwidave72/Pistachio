@@ -1,10 +1,10 @@
 #pragma once
-#include "domain/RenderCameraContext.h"
+#include "adapters/rendering/RenderCameraContext.h"
 #include "domain/Transform.h"
-#include "domain/RaycastHit.h"
+#include "adapters/rendering/RaycastHit.h"
 #include "domain/Model.h"
-#include "ports/IModelRenderStrategy.h"
-#include "ports/IDrawable.h"
+#include "adapters/rendering/IModelRenderStrategy.h"
+#include "adapters/rendering/IDrawable.h"
 #include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <chrono>

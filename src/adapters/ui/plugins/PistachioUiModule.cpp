@@ -5,7 +5,7 @@
 #include "adapters/ui/IGuiHost.h"
 #include "adapters/ui/plugins/UiModuleApi.h"
 #include "ports/IConfigPort.h"
-#include "core/ColourUtils.h"
+#include "adapters/ui/ColourUtils.h"
 #include "core/Mesh.cpp"
 
 #include "domain/DataContext.h"

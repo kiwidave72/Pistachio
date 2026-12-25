@@ -10,10 +10,10 @@
 // � owned directly, not through IViewportRendererRegistry).
 // -----------------------------------------------------------------------
 
-#include "ports/I3DViewportGLRender.h"
+#include "adapters/rendering/I3DViewportGLRender.h"
 #include "ports/IViewportRendererRegistry.h"
 #include "adapters/rendering/CameraGizmoGLRender.h"
-#include "domain/RenderCameraContext.h"
+#include "adapters/rendering/RenderCameraContext.h"
 #include "core/IEasedTransition.h"
 #include "core/CubicEasedTransition.h"
 

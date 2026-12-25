@@ -15,7 +15,7 @@
 // -----------------------------------------------------------------------
 
 #include "domain/Toolpath.h"
-#include "ports/I3DViewportGLRender.h"
+#include "adapters/rendering/I3DViewportGLRender.h"
 #include "adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathRibbonGLMesh.h"
 
 #include <memory>

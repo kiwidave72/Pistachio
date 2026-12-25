@@ -3,7 +3,7 @@
 #include "UiModuleApi.h"
 #include "core/Application.h"
 #include "ports/IConfigPort.h"
-#include "core/ColourUtils.h"
+#include "adapters/ui/ColourUtils.h"
 #include "domain/DataContext.h"
 #include <imgui.h>
 #include <cstdio>

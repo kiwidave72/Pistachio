@@ -7,8 +7,6 @@
 #include "adapters/persistence/JsonSketchDocumentAdapter.h"
 #include <iostream>
 #include <sstream>
-#include <imgui.h>
-#include "imgui_internal.h"
 #include <cmath>
 #include <ctime>
 
@@ -417,114 +415,6 @@ namespace core {
         m_uiAdapter->setMenubarCallback([]() {});
 
     }
-    void Application::setupToolbarMenus() {
-        //m_uiAdapter->setMenubarCallback([this]()
-        //    {
-
-                //if (ImGui::BeginMenu("File"))
-                //{
-                //    if (ImGui::MenuItem("Open")) {}
-                //    ImGui::Separator();
-                //    if (ImGui::MenuItem("Save", "Ctrl+S")) {
-                //        // Save to the current file (test.pistachio.json for now)
-                //        if (saveSketchDocument("test.pistachio.json")) {
-                //            updateStatus("Sketch saved successfully");
-                //        }
-                //    }
-                //    if (ImGui::MenuItem("Save as ...")) {
-                //        // TODO: Show file dialog to choose save location
-                //        // For now, save to a timestamped file
-                //        auto now = std::time(nullptr);
-                //        char filename[256];
-                //        std::strftime(filename, sizeof(filename), "sketch_%Y%m%d_%H%M%S.pistachio.json", std::localtime(&now));
-                //        if (saveSketchDocument(filename)) {
-                //            updateStatus(std::string("Sketch saved as: ") + filename);
-                //        }
-                //    }
-                //    ImGui::Separator();
-                //    if (ImGui::MenuItem("Import Sketch")) {}
-                //    ImGui::Separator();
-                //    if (ImGui::MenuItem("Exit"))
-                //    {
-                //        this->shutdown();
-                //    }
-                //    ImGui::EndMenu();
-                //}
-                //if (ImGui::BeginMenu("Sketch"))
-                //{
-                //    ImGui::EndMenu();
-                //}
-                //if (ImGui::BeginMenu("Options"))
-                //{
-                //    ImGui::EndMenu();
-                //}
-                //if (ImGui::BeginMenu("Tools"))
-                //{
-                //    // NOTE: you probably want tools here
-                //    ImGui::EndMenu();
-                //}
-                //if (ImGui::BeginMenu("Views"))
-                //{
-                //    auto getBool = [&](const char* ns, const char* key, bool defVal) {
-                //        nlohmann::json v = m_config.get(ns, key);
-                //        return v.is_boolean() ? v.get<bool>() : defVal;
-                //        };
-
-                //    auto toggle = [&](const char* key, const char* label) {
-                //        bool open = getBool("pistachio.UI", key, true);
-                //        if (ImGui::MenuItem(label, nullptr, open))
-                //            m_config.set("pistachio.UI", key, !open);
-                //        };
-
-                //    toggle("views.fileOperations", "File Operations");
-                //    toggle("views.slicerOperations", "Slicer Operations");
-                //    toggle("views.status", "Status");
-                //    toggle("views.modelInfo", "Model Info");
-                //    toggle("views.viewport3d", "3D Viewport");
-                //    toggle("views.sketchEditor", "Sketch Editor");
-
-                //    ImGui::Separator();
-                //    if (ImGui::MenuItem("Settings"))
-                //        m_config.set("pistachio.UI", "config.windowOpen", true);
-
-                //        ImGui::EndMenu();
-                //}
-
-                //if (ImGui::BeginMenu("Help"))
-                //{
-                //    if (ImGui::MenuItem("About"))
-                //    {
-                //        //exampleLayer->ShowAboutModal();
-                //    }
-                //    ImGui::EndMenu();
-                //}
-
-                /*    if (ImGui::BeginMenu("Plugins"))
-                    {
-                        auto st = m_uiAdapter->getUiPluginStatus();
-                        bool enabled = st.enabled;
-                        if (ImGui::MenuItem("Enabled", nullptr, &enabled))
-                        {
-                            m_uiAdapter->setUiPluginEnabled(enabled);
-                        }
-                        if (ImGui::MenuItem("Hot Reload", "Ctrl+R"))
-                        {
-                            m_uiAdapter->requestHotReloadUiPlugin();
-                        }
-                        ImGui::Separator();
-                        ImGui::TextDisabled("ID: %s", st.id.c_str());
-                        ImGui::TextDisabled("Name: %s", st.name.c_str());
-                        ImGui::TextDisabled("Version: %s", st.version.c_str());
-                        ImGui::TextDisabled("Group: %s", st.featureGroup.c_str());
-                        if (!st.lastError.empty())
-                            ImGui::TextColored(ImVec4(1,0.4f,0.4f,1), "Error: %s", st.lastError.c_str());
-                        ImGui::EndMenu();
-                    }*/
-
-
-          //  });
-    }
-
     bool Application::runSolver() {
         std::cout << "\n=== RUNING BASIC RESOLVER ===" << std::endl;
 

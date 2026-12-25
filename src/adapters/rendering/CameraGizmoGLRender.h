@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ports/I3DViewportGLRender.h"
+#include "adapters/rendering/I3DViewportGLRender.h"
 
 #include <vector>
 #include <string>

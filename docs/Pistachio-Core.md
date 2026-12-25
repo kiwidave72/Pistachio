@@ -41,7 +41,6 @@ There are two plugin interfaces, `IUiModule` and `IServiceModule`, for two reaso
 
 This split is not finished:
 
-- `pistachio_core` links ImGui publicly in `CMakeLists.txt`, so every service plugin still depends on it. It uses OpenGL too. See [What stops the core being headless](#what-stops-the-core-being-headless).
 - Service plugins cannot add menu items, because `IContributionRegistry` is not connected.
 - Only UI plugins hot reload. Service plugins, including the slicer, load once at startup.
 
@@ -115,10 +114,13 @@ The Slice button shows why. It raises the event `run.pipeline` today, and if not
 | `BuildPlateRenderer`, the scene renderers and layouts, `StlPreviewRenderer`, `StartupSplash` | `pistachio_application_ui` |
 | `SceneController` | Deleted. It was declared but never used |
 
-### What stops the core being headless
+### Keeping the core headless
 
-- **ImGui:** `Application.cpp` includes it, but only commented-out menu code uses it. Removing that code and the link in `CMakeLists.txt` is a small job. `core/ColourUtils.h` also uses ImGui, but only UI plugins include it, so it can move to the UI.
-- **OpenGL:** this is the bigger part. `domain/RenderModel` and several files in `ports` include OpenGL headers, and `pistachio_core` compiles `RenderModel.cpp` and `CameraGizmoGLRender.cpp`. They need to move to the UI side.
+`pistachio_core` and the service plugins build without ImGui or OpenGL (**done**). `CMakeLists.txt` no longer links either to the core, so using one there is a build error.
+
+- **OpenGL drawing code** is in `src/adapters/rendering`: `RenderModel`, `AnimatedModel`, the camera, and interfaces such as `I3DViewportGLRender`. It is built into the UI plugins that use it.
+- **ImGui helpers** such as `ColourUtils.h` are in `src/adapters/ui`.
+- `IViewportRendererRegistry` is still in the core. It only stores pointers and needs neither library.
 
 ### Order of work (Proposed)
 
@@ -137,7 +139,7 @@ The first three take the workspace to work on, and build plates are passed by id
 `pistachio_application_ui` is in `src/adapters/ui/plugins/ApplicationUiPlugin`. It loads, but is still empty.
 
 1. **Move the services** (done) into `pistachio_application`, behind interfaces in `pistachio_core`. The interfaces take a workspace from the start, as described in [Several workspaces at once](#several-workspaces-at-once).
-2. **Clean the core** so that `pistachio_core` and the service plugins build without ImGui or OpenGL.
+2. **Clean the core** (done) so that `pistachio_core` and the service plugins build without ImGui or OpenGL.
 3. **Build `pistachio_cli`**, starting with opening `example-workspace.json` and arranging a plate. It has to scan the STL library first, because that workspace uses the Voron cube from the Voron-2 repository. A small test part in this repository would remove that need. Slicing a plate comes next.
 4. **Split the UI class** into separate files and rename the plugin to `pistachio_application_ui`.
 5. **Separate the framework** from Pistachio code inside this repository, including the rename to `Runtime`.
@@ -156,7 +158,6 @@ What blocks it today:
 - Loading, saving and arranging a workspace are inside the UI plugin `SlicerCorePlugin`.
 - `Application::initialize()` fails if there is no UI adapter.
 - The core services are registered, and the service plugins loaded, by the UI startup code in `main.cpp`.
-- The core depends on ImGui and OpenGL. See [What stops the core being headless](#what-stops-the-core-being-headless).
 
 **Proposed first version:** open a workspace, arrange and slice one plate, and save the toolpath. It cannot write G-code until that slicer phase exists. It would prove that the core works without a UI, allow automatic slicing tests, and give a base for running slicers in a separate process.
 
@@ -226,7 +227,7 @@ Status: steps 1 to 3 and the event bus are done, the rest is not started. See [W
 Owner: Dave
 Last updated: 2026-07-31, except the status line and this note
 
-> The plan below is kept as written in July 2026, and some details are now out of date. `pistachio_core` does link ImGui today, and `SlicerCorePlugin.cpp` has grown to about 3,100 lines, with the ImGui-free part now in lines 1 to 712.
+> The plan below is kept as written in July 2026, and some details are now out of date. The ImGui-free part of `SlicerCorePlugin.cpp` has since moved to `pistachio_application`.
 
 ## Why
 

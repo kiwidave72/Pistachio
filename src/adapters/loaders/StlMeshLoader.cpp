@@ -2,6 +2,7 @@
 #include "adapters/loaders/StlMeshLoader.h"
 #include "domain/Mesh.hpp"
 #include "domain/Model.h"
+#include <cstring>
 #include <fstream>
 #include <stdexcept>
 #include <algorithm>  // for std::transform, tolower

@@ -1,8 +1,8 @@
 #pragma once
 #include "core/IEasedTransition.h"
-#include "ports/IDrawable.h"
-#include "domain/RenderModel.h"
-#include "domain/RaycastHit.h"
+#include "adapters/rendering/IDrawable.h"
+#include "adapters/rendering/RenderModel.h"
+#include "adapters/rendering/RaycastHit.h"
 #include <memory>
 
 inline Transform lerpTransform(const Transform& a, const Transform& b, float t)

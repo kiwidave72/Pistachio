@@ -506,7 +506,6 @@ int main(int argc, char** argv)
         }
 
         std::cout << "Setup application menus...\n";
-        app->setupToolbarMenus();
 
         std::cout << "Load Sketch Document...\n";
         if (!app->loadSketchDocument("test.pistachio.json")) {

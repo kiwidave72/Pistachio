@@ -61,7 +61,6 @@ namespace core {
         void run();
         void shutdown();
 
-        void setupToolbarMenus();
         void dropToolbarMenus();
 
         void setRibbonbarCallback(const std::function<void()>& ribbonbarCallback);

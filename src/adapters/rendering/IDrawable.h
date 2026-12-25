@@ -1,6 +1,6 @@
 #pragma once
-#include "ports/IModelRenderStrategy.h"
-#include "domain/RenderCameraContext.h"
+#include "adapters/rendering/IModelRenderStrategy.h"
+#include "adapters/rendering/RenderCameraContext.h"
 
 class IDrawable
 {
