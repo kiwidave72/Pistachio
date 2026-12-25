@@ -64,6 +64,8 @@ if ($versionLine -match '(\d+\.\d+(\.\d+)?)' -and [version]$Matches[1] -lt $minC
 Write-Host '== Fetching third-party code' -ForegroundColor Cyan
 for ($attempt = 1; ; $attempt++) {
     & git submodule update --init --depth 1
+    # Older clones still have FreeType set to be skipped, --checkout overrides that.
+    if ($LASTEXITCODE -eq 0) { & git submodule update --init --depth 1 --checkout external/freetype }
     if ($LASTEXITCODE -eq 0) { break }
     if ($attempt -ge 3) { Fail 'Could not fetch the submodules. Check your connection to github.com and run this again.' }
     Write-Host "Fetch failed, retrying ($attempt of 2)..." -ForegroundColor Yellow

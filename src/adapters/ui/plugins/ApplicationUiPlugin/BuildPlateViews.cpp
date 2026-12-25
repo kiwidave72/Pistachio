@@ -193,7 +193,7 @@ void BuildPlateViews::showAllPlates()
 void BuildPlateViews::animateToAllPlates()
 {
     CameraState fromCam = m_controller.camera();
-    CameraState toCam = m_multiPlateScene->sceneLayout().computeOverviewCamera(fromCam.fovYRadians, m_aspect);
+    CameraState toCam = m_multiPlateScene->computeOverviewCamera(fromCam.fovYRadians, m_aspect);
 
     // animateTo() carries farPlane over from the CURRENT camera, not
     // the target -- set it here first so the transition (and the
@@ -289,7 +289,9 @@ CameraState BuildPlateViews::editableSceneDefaultCamera() const
     c.pitch = m_editableScene->defaultPitch();
 
     const glm::vec2 half = m_editableScene->sceneLayout().plateHalfSize();
-    c.distance = distanceToFitGroundRect(-half, half, c, m_controller.camera().fovYRadians, m_aspect);
+    const float fovY = m_controller.camera().fovYRadians;
+    c.distance = (std::max)(distanceToFitGroundRect(-half, half, c, fovY, m_aspect),
+        distanceToFit(m_editableScene->plinthCorners(), c, fovY, m_aspect));
     c.farPlane = (c.distance + 2.0f * glm::length(half)) * 1.25f;
     return c;
 }

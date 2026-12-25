@@ -4,6 +4,7 @@
 #include "adapters/rendering/AnimatedModel.h"
 #include "adapters/rendering/AxisArrows.h"
 #include "adapters/rendering/BuildVolume.h"
+#include "adapters/rendering/PlatePlinths.h"
 #include "adapters/rendering/RenderModel.h"
 #include "domain/BuildPlate.h"
 #include "domain/ModelCache.h"
@@ -233,6 +234,17 @@ public:
     void renderPartEdges(PartEdgeRenderer& edges, const domain::v1::RenderCameraContext& cameraContext)
     {
         for (auto& m : m_instanceModels) m->renderEdges(edges, cameraContext, m_instanceOffset);
+    }
+
+    void renderPlinths(PlatePlinths& plinths)
+    {
+        if (m_plateModel) plinths.draw(m_activePlate->name, glm::vec2(0.0f), m_plateHalfSize * 2.0f);
+    }
+
+    // The plinth of the active plate, for cameras.
+    std::array<glm::vec3, 4> plinthCorners(PlatePlinths& plinths) const
+    {
+        return plinths.corners(m_activePlate ? m_activePlate->name : std::string(), glm::vec2(0.0f), m_plateHalfSize * 2.0f);
     }
 
     void renderBuildVolume(BuildVolume& volume)

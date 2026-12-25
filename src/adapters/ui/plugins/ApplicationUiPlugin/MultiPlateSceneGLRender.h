@@ -3,6 +3,7 @@
 #include "adapters/rendering/I3DViewportGLRender.h"
 #include "adapters/rendering/BuildVolume.h"
 #include "adapters/rendering/PartEdgeRenderer.h"
+#include "adapters/rendering/PlatePlinths.h"
 #include "adapters/rendering/PlateReflection.h"
 #include "MultiPlateSceneLayout.h"
 
@@ -16,6 +17,11 @@ public:
 
     MultiPlateSceneLayout& sceneLayout() { return m_sceneLayout; }
 
+    CameraState computeOverviewCamera(float fovYRadians, float aspect)
+    {
+        return m_sceneLayout.computeOverviewCamera(fovYRadians, aspect, m_platePlinths);
+    }
+
 private:
     void ensureGl();
     void ensureFramebuffer(uint32_t w, uint32_t h);
@@ -27,6 +33,7 @@ private:
     PartEdgeRenderer m_partEdges;
     PlateReflection m_plateReflection;
     BuildVolume m_buildVolume;
+    PlatePlinths m_platePlinths;
 
     MultiPlateSceneLayout m_sceneLayout;
 };
