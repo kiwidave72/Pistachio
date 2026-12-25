@@ -128,7 +128,6 @@ The app should build and work after every step.
 
 - `ports::IWorkspaceService`: create, load, save, add parts and arrange.
 - `ports::IWorkspaceHistory`: undo and redo, with a separate history for each workspace. It publishes `workspace.history.changed` after every change.
-
 - `ports::INavigationService`: the current project, build plate and selected parts of each workspace.
 - `ports::IStlLibrary`: the STL folder setting, the background scan and the files found. It publishes `library.scan.finished` when a scan ends.
 - `ports::IRecentWorkspaces`: the list of recently opened workspace files, saved in the config.
