@@ -67,28 +67,28 @@ What blocks it today:
 
 **Proposed first version:** open a workspace, slice one plate and save the toolpath. It cannot write G-code until that slicer phase exists. It would prove that the core works without a UI, allow automatic slicing tests, and give a base for running slicers in a separate process.
 
-## Several documents at once
+## Several workspaces at once
 
-Pistachio should probably become a multi-document app. This is a major change, because the app assumes one document today. `IApplication` is not the problem, since it only gives access to services. The assumption is in these places:
+Pistachio should become a multi-document app. That means having several workspaces open at once, so in this section a document is a workspace. A workspace can already hold several projects, each with its own plates.
+
+This is a major change, because the app assumes one open workspace today. `IApplication` is not the problem, since it only gives access to services. The assumption is in these places:
 
 - `Application` owns one workspace store, one toolpath store, one current model and one sketch document.
 - The two stores are registered once for the whole app, so every plugin gets "the" workspace and "the" toolpath.
-- Events do not say which document they are about.
+- Events do not say which workspace they are about.
 - `SlicerCorePlugin` holds one undo history and one selection. Both are lost when it reloads.
 
 **Proposed:** split the state in two.
 
-| Shared by the application | One per document |
+| Shared by the application | One per open workspace |
 | --- | --- |
-| Settings | Workspace |
+| Settings | Projects, plates and parts |
 | Task runner | Toolpath |
 | Event bus | Undo history |
 | STL library and mesh cache | Selection |
 | Plugins | File path and unsaved changes |
 
-A document manager tracks the open documents and which one is active. New interfaces take a document from the start, for example "slice this plate in this document", while the app still opens only one. Opening several is then a smaller step later. This should come before the slicing engine interface, because it changes what that interface looks like.
-
-**Open question:** does multi-document mean several workspaces open at once, or different kinds of document side by side, such as a CAD sketch, a build plate and a G-code file? A workspace can already hold several projects, each with its own plates.
+A workspace manager tracks the open workspaces and which one is active. New interfaces take a workspace from the start, for example "slice this plate in this workspace", while the app still opens only one. Opening several is then a smaller step later. This should come before the slicing engine interface, because it changes what that interface looks like.
 
 ## Mesh cache and folder scanner
 
@@ -103,14 +103,14 @@ The cache is shared by the whole app today. It has some limits:
 - Nothing is removed, so memory only grows.
 - Only `getModel()` takes the lock. Other code reads and writes the maps directly, which is not safe while a slice reads them on another thread.
 
-**Open question:** in a multi-document app, should the cache belong to each document or to the whole application?
+**Open question:** with several workspaces open, should the cache belong to each workspace or to the whole application?
 
 **Proposed:** keep one cache and one library scan for the whole application.
 
 - Cached meshes are read-only. Editing a part's shape makes a new mesh.
-- Each document stores only which parts it uses, with their position, rotation and count.
+- Each workspace stores only which parts it uses, with their position, rotation and count.
 - Meshes are stored by file hash, so identical files share one copy.
-- A mesh is released when no open document uses it, perhaps after a delay.
+- A mesh is released when no open workspace uses it, perhaps after a delay.
 - The cache loads files itself, behind an interface, and handles its own locking.
 
 ## When a plugin crashes
@@ -120,7 +120,7 @@ Plugins run inside Pistachio's own process, so one bad plugin can close the whol
 **Proposed:** three layers of protection.
 
 1. **Catch exceptions** around every call into a plugin, then disable that plugin and show an error.
-2. **Autosave** each document and offer to recover it after a crash.
+2. **Autosave** each open workspace and offer to recover it after a crash.
 3. **Run risky plugins in a separate process**, starting with slicers. If one crashes, only that slice fails. PrusaSlicer would work this way anyway, through its command line. UI plugins stay in the app, because they draw into its window.
 
 The third layer affects the design now. If a slicer takes a plain copy of the plate and settings and returns a plain toolpath, the same interface works inside or outside the app. The cost is copying large meshes to the other process.

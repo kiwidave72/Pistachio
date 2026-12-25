@@ -21,7 +21,7 @@ The first goal is small on purpose: a simple planar 3D slicer inside a solid cor
 | Document | Covers |
 | --- | --- |
 | Pistachio-Design (this one) | Purpose, structure, order of work, open questions |
-| [Pistachio-Core](Pistachio-Core.md) | Services, events and plugins, the command line goal, several documents, the mesh cache, crash handling, and the July 2026 refactoring plan |
+| [Pistachio-Core](Pistachio-Core.md) | Services, events and plugins, the command line goal, several open workspaces, the mesh cache, crash handling, and the July 2026 refactoring plan |
 | [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica, phases 0 to 9, from importing a mesh to machine output |
 | [Pistachio-CAD](Pistachio-CAD.md) | Sketching, constraints, features and the original CAD roadmap |
 | [AI rules](../ai_rules.md) | Rules for AI tools working on this code |
@@ -94,7 +94,7 @@ We build the planar slicer first, without designing these out:
 
 ## Order of work (Proposed)
 
-1. **Core:** make the interfaces work with a document, then define the slicing engine interface and move the current engine behind it. Add a small command line that slices a plate without the UI.
+1. **Core:** make the interfaces work with more than one workspace, then define the slicing engine interface and move the current engine behind it. Add a small command line that slices a plate without the UI.
 2. **Toolpath and G-code parser:** load a G-code file into the existing viewer.
 3. **PrusaSlicer plugin:** slice the same plate with both and compare them.
 4. **Kinetica:** finish the planar slicer, including G-code output, using the comparison to check it.
@@ -103,8 +103,7 @@ We build the planar slicer first, without designing these out:
 
 ## Open questions
 
-- Does multi-document mean several workspaces, or different kinds of document side by side? See [Pistachio-Core](Pistachio-Core.md#several-documents-at-once).
-- Should the mesh cache belong to each document or to the whole application? See [Pistachio-Core](Pistachio-Core.md#mesh-cache-and-folder-scanner).
+- Should the mesh cache belong to each workspace or to the whole application? See [Pistachio-Core](Pistachio-Core.md#mesh-cache-and-folder-scanner).
 - Are external slicers the main path or a comparison tool? The AI rules and Pistachio-CAD say all slicing goes through command-line tools. Pistachio-Slicer describes our own engine. This document assumes our own engine, with external slicers for comparison.
 - Which settings must match for a fair A/B test? A starting set could be layer height, first layer height, nozzle size, extrusion width, wall count and infill.
 - What do we compare? For example print time, filament used, travel distance and the toolpath seen layer by layer.
