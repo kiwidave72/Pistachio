@@ -1,8 +1,139 @@
+# Pistachio Core
+
+This document covers the core and the plugin system: what each part is for, why it is built this way, and where it is heading. Start with [Pistachio-Design](Pistachio-Design.md) for the overall picture.
+
+Sections marked **Proposed** are suggestions that have not been decided. Statements about the code were checked by reading it in December 2026, not by running it.
+
+The second half of this document is the [service architecture refactor](#pistachio-service-architecture-refactor) plan from July 2026.
+
+## Where the refactor stands
+
+| Step in the July plan | State |
+| --- | --- |
+| 1. Service registry and `IApplication` | Done |
+| 2. `UiHostServices.application` | Done |
+| 3. Two-phase plugin loading | Done. Service plugins load first, then UI plugins |
+| 4. `IContributionRegistry` split | The interface exists, but `ContributionRegistry` does not implement it yet |
+| Event bus | Done |
+| 5 and 6. Split `SlicerCorePlugin` into a service and a UI plugin | Not started |
+| 7. Headless test target | Not started |
+
+## Why plugins are built this way
+
+### Menus and toolbars belong to the host
+
+Plugins used to create their menus and toolbars directly. Hot swapping a plugin then crashed the app, and it was hard to fix. Creating them was moved out of the plugins for that reason, so do not move it back.
+
+How it works now:
+
+- A plugin describes its menu, ribbon and drag-and-drop items to the host's `ContributionRegistry` (`src/adapters/ui/ContributionRegistry.h`).
+- The registry owns the items, stores them under the plugin's ID, and draws them.
+- When the plugin unloads, it calls `removeAllContributions(pluginId)` and its items are gone.
+
+The old menu code in `Application::setupToolbarMenus()` is commented out.
+
+### UI plugins and service plugins are separate
+
+There are two plugin interfaces, `IUiModule` and `IServiceModule`, for two reasons:
+
+- Plugins that do not need ImGui build faster.
+- Service plugins can run from a command line, with no window.
+
+This split is not finished:
+
+- `pistachio_core` links ImGui publicly in `CMakeLists.txt`, so every service plugin still depends on it. `Application.cpp` also includes ImGui headers.
+- Service plugins cannot add menu items, because `IContributionRegistry` is not connected.
+- Only UI plugins hot reload. Service plugins, including the slicer, load once at startup.
+
+### Other things plugins leave behind
+
+Menus are cleaned up on unload, but other registrations are not always:
+
+- **Events:** the slicer, toolpath viewer and `SlicerCorePlugin` never unsubscribe. The event bus keeps functions that point into an unloaded DLL. This may be the cause of the crash on exit, but that has not been tested.
+- **3D views:** the toolpath viewer removes one of its three renderers, and `SlicerCorePlugin` removes neither of its two.
+
+**Proposed:** use the menu pattern for everything a plugin registers: menus, events, services and 3D views. The host stores each registration under the plugin's ID and removes it on unload, so a plugin cannot forget.
+
+## Command line (goal, not started)
+
+Pistachio should also run from a command line, using the core and service plugins without the UI. This goes further than the July plan, which describes headless mode as a test harness only.
+
+What blocks it today:
+
+- Loading, saving and arranging a workspace are inside the UI plugin `SlicerCorePlugin`.
+- `Application::initialize()` fails if there is no UI adapter.
+- The core services are registered, and the service plugins loaded, by the UI startup code in `main.cpp`.
+- The ImGui dependency described above.
+
+**Proposed first version:** open a workspace, slice one plate and save the toolpath. It cannot write G-code until that slicer phase exists. It would prove that the core works without a UI, allow automatic slicing tests, and give a base for running slicers in a separate process.
+
+## Several workspaces at once
+
+Pistachio should become a multi-document app. That means having several workspaces open at once, so in this section a document is a workspace. A workspace can already hold several projects, each with its own plates.
+
+This is a major change, because the app assumes one open workspace today. `IApplication` is not the problem, since it only gives access to services. The assumption is in these places:
+
+- `Application` owns one workspace store, one toolpath store, one current model and one sketch document.
+- The two stores are registered once for the whole app, so every plugin gets "the" workspace and "the" toolpath.
+- Events do not say which workspace they are about.
+- `SlicerCorePlugin` holds one undo history and one selection. Both are lost when it reloads.
+
+**Proposed:** split the state in two.
+
+| Shared by the application | One per open workspace |
+| --- | --- |
+| Settings | Projects, plates and parts |
+| Task runner | Toolpath |
+| Event bus | Undo history |
+| STL library and mesh cache | Selection |
+| Plugins | File path and unsaved changes |
+
+A workspace manager tracks the open workspaces and which one is active. New interfaces take a workspace from the start, for example "slice this plate in this workspace", while the app still opens only one. Opening several is then a smaller step later. This should come before the slicing engine interface, because it changes what that interface looks like.
+
+## Mesh cache and folder scanner
+
+These exist to make STL files fast to load, and to let a build plate show many copies of a model while only one is held in memory.
+
+- **Folder scanner:** finds the STL files in a folder and hashes them. `CachedFolderScanner` saves the results in `.cache` and only hashes a file again if its size or modified time has changed.
+- **`ModelCache`:** holds the library's file list and the loaded models and meshes. Each part on a plate refers to its model by file hash.
+
+The cache is shared by the whole app today. It has some limits:
+
+- Meshes are stored by file path and models by file hash. Two identical files in different folders can therefore be loaded twice.
+- Nothing is removed, so memory only grows.
+- Only `getModel()` takes the lock. Other code reads and writes the maps directly, which is not safe while a slice reads them on another thread.
+
+**Open question:** with several workspaces open, should the cache belong to each workspace or to the whole application?
+
+**Proposed:** keep one cache and one library scan for the whole application.
+
+- Cached meshes are read-only. Editing a part's shape makes a new mesh.
+- Each workspace stores only which parts it uses, with their position, rotation and count.
+- Meshes are stored by file hash, so identical files share one copy.
+- A mesh is released when no open workspace uses it, perhaps after a delay.
+- The cache loads files itself, behind an interface, and handles its own locking.
+
+## When a plugin crashes
+
+Plugins run inside Pistachio's own process, so one bad plugin can close the whole app. Background tasks catch C++ exceptions. Loading and drawing a plugin do not, so an exception there ends the app. A bad memory access cannot be recovered from safely in the same process.
+
+**Proposed:** three layers of protection.
+
+1. **Catch exceptions** around every call into a plugin, then disable that plugin and show an error.
+2. **Autosave** each open workspace and offer to recover it after a crash.
+3. **Run risky plugins in a separate process**, starting with slicers. If one crashes, only that slice fails. PrusaSlicer would work this way anyway, through its command line. UI plugins stay in the app, because they draw into its window.
+
+The third layer affects the design now. If a slicer takes a plain copy of the plate and settings and returns a plain toolpath, the same interface works inside or outside the app. The cost is copying large meshes to the other process.
+
+---
+
 # Pistachio Service Architecture Refactor
 
-Status: design complete, not yet started
+Status: steps 1 to 3 and the event bus are done, the rest is not started. See [Where the refactor stands](#where-the-refactor-stands).
 Owner: Dave
-Last updated: 2026-07-31
+Last updated: 2026-07-31, except the status line and this note
+
+> The plan below is kept as written in July 2026, and some details are now out of date. `pistachio_core` does link ImGui today, and `SlicerCorePlugin.cpp` has grown to about 3,100 lines, with the ImGui-free part now in lines 1 to 712.
 
 ## Why
 
