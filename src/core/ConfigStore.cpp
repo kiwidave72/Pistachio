@@ -292,6 +292,7 @@ std::vector<ports::SettingInfo> ConfigStore::listSettings(const std::string& ns)
 bool ConfigStore::loadFromFile(const std::string& path)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
+    m_path = path;
 
     std::ifstream in(path, std::ios::in | std::ios::binary);
     if (!in.is_open())
@@ -331,6 +332,16 @@ bool ConfigStore::loadFromFile(const std::string& path)
     }
 
     return true;
+}
+
+bool ConfigStore::save() const
+{
+    std::string path;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        path = m_path;
+    }
+    return !path.empty() && saveToFile(path);
 }
 
 bool ConfigStore::saveToFile(const std::string& path) const

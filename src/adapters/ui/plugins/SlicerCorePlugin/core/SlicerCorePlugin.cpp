@@ -5,6 +5,9 @@
 #include "adapters/rendering/ViewportController.h"
 #include "ports/IViewportRendererRegistry.h"
 #include "ports/EventSubscriptions.h"
+#include "ports/INavigation.h"
+#include "ports/IRecentWorkspaces.h"
+#include "ports/IStlLibrary.h"
 #include "ports/IWorkspaceHistory.h"
 #include "ports/IWorkspaceService.h"
 
@@ -14,11 +17,8 @@
 #include "MultiPlateSceneLayout.h"
 
 #include "core/Application.h"
-#include "ports/IConfigPort.h"
 #include "adapters/ui/ContributionRegistry.h"
 #include "ports/Contributions.h"
-#include "NavigationManager.h"
-#include "RecentWorkspaces.h"
 #include "StartupSplash.h"
 
 #include "adapters/ui/ImGuiHost.h"
@@ -45,13 +45,10 @@
 #include "domain/ModelCache.h"
 
 #include "adapters/loaders/StlLoaderAdapter.h"
-#include "adapters/scanning/CachedFolderScanner.h"
 
 #define GLFW_EXPOSE_NATIVE_WIN32
 #include <GLFW/glfw3.h>
 #include <GLFW/glfw3native.h>
-
-using namespace adapters::scanning;
 
 // -----------------------------------------------------------------------
 // SlicerCorePlugin
@@ -85,13 +82,12 @@ public:
 
 
         m_app = reinterpret_cast<core::Application*>(svc.app);
-        m_config = reinterpret_cast<ports::IConfigPort*>(svc.config);
         m_registry = reinterpret_cast<adapters::ContributionRegistry*>(svc.registry);
         m_guiHost = reinterpret_cast<adapters::ImGuiHost*>(svc.guiHost);
-        //taskRunner = reinterpret_cast<TaskRunner*>(svc.taskRunner);
-        taskRunner = svc.application->services().resolve<TaskRunner>();
 
-        if (!workspaces() || !history())
+        const auto& services = m_app->services();
+        if (!workspaces() || !history() || !library() || !recentWorkspaces()
+            || !services.isRegistered<ports::INavigationService>())
         {
             printf("[SlicerCore] pistachio_application is not loaded, nothing to show\n");
             return;
@@ -122,33 +118,12 @@ public:
 
 
 
-        // Folder scanned for the asset library. Editable in the splash screen,
-        // the config window or pistachio.config.json. The default expects the
-        // Voron-2 repo cloned next to this one.
-        if (m_config)
-        {
-            m_config->registerNamespace(ports::NamespaceInfo(k_libraryNs, "slicer", "STL Library"));
-            m_config->registerSetting(ports::SettingInfo(
-                k_libraryNs, k_libraryKey, "STL Folder",
-                "Folder scanned for STL files at startup (restart to apply, or scan it from the splash screen)",
-                "Library", ports::SettingType::String, k_defaultLibraryFolder, "", false));
-
-            m_recentWorkspaces.fromJson(m_config->get(k_recentNs, k_recentKey));
-        }
-
-        startLibraryScan(libraryFolder());
-        m_splash.open(libraryFolder());
-
-        // need a better way to set these.
-        m_navigation = new NavigationManager();
-        //m_navigation->setProject(m_workspace->projects[0]->Id);
-        //m_navigation->setBuildPlate(m_workspace->projects[0]->buildPlates[0]->Id);
-
-        //auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
-        //auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project);
-
-
-
+        // The scenes are needed whether or not the scan found anything: without
+        // them Load, Arrange and the viewport have nothing to draw into.
+        m_subscriptions.add(*m_eventBus, ports::k_stlLibraryScanFinished,
+            [this](const std::string&) { if (!m_editableScene) createScenes(); });
+        library()->scan();
+        m_splash.open(library()->folder());
 
         m_preview = slicer::StlPreviewRenderer();
 
@@ -179,13 +154,13 @@ public:
                 nullptr,
                 [this]() {
                     // Not scenesReady(): that logs, and this runs every frame.
-                    return m_editableScene && m_multiPlateScene && !m_recentWorkspaces.paths().empty();
+                    return m_editableScene && m_multiPlateScene && !recentWorkspaces()->paths().empty();
                 });
 
             // Help > Splash Screen
             m_registry->contributeMenu(k_pluginId, "Help", 900)->addItem(
                 "splash_screen", "Splash Screen", 10,
-                [this]() { m_splash.open(libraryFolder()); });
+                [this]() { m_splash.open(library()->folder()); });
 
             // add menu items
             m_menuContrib = m_registry->contributeMenu(k_pluginId, "Slicer", 300);
@@ -240,8 +215,7 @@ public:
             m_ribbonContrib->addButton("slice_now", "Slice", ICON_FA_CUBES, 10, [this]() {
 
                 // now update the UI.
-                auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
-                auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project);
+                auto* buildPlate = navigation().currentBuildPlate();
 
                 if (!buildPlate) return;
 
@@ -269,8 +243,7 @@ public:
 
                         m_workspaceService->loadWorkspace("c:\\temp\\", "workspace.json");
 
-                        auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
-                        auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project);
+                        auto* buildPlate = navigation().currentBuildPlate();
 
                         m_slicerService->arrangeBuildPlate(buildPlate);
                         m_editableScene->sceneLayout().setActiveBuildPlate(buildPlate, *m_modelCache);
@@ -303,15 +276,15 @@ public:
             auto partContrib = m_registry->contributeRibbon(k_pluginId, "Part", 400);
             // delete Part
             /*partContrib->addButton("deletePart", "Delete", "", 40, [this]() {
-                auto selectedIds = m_navigation->selection().getSelectedIds();
+                auto selectedIds = navigation().selection().selectedIds();
                 if (selectedIds.empty()) return;
 
                 auto cmd = std::make_unique<SnapshotCommand>(
                     *m_workspaceStore, "Delete Instances",
                     [this, selectedIds]() {
-                        auto* project = m_navigation->resolveProject(*m_workspaceStore);
+                        auto* project = navigation().currentProject();
                         if (!project) return;
-                        auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project);
+                        auto* buildPlate = navigation().currentBuildPlate();
                         if (!buildPlate) return;
 
                         m_workspaceStore->commit([&](domain::v1::Workspace&) {
@@ -324,7 +297,7 @@ public:
                                 instances.end());
                             });
 
-                        m_navigation->selection().clear();
+                        navigation().selection().clear();
                         m_buildPlateRenderer->updateViewModel(project->buildPlates);
                     });
                 m_cmdHistory.Execute(std::move(cmd));
@@ -338,7 +311,7 @@ public:
                 //    auto addCmd = std::make_unique<SnapshotCommand>(
                 //        *m_workspaceStore, "Add Build Plate",
                 //        [this]() {
-                //            auto* project = m_navigation->resolveProject(*m_workspaceStore);
+                //            auto* project = navigation().currentProject();
                 //            if (!project) return;
 
                 //            auto* plate = new domain::v1::BuildPlate();
@@ -359,8 +332,8 @@ public:
 
                 //            plate->buildPlateModel = buildPlateModel;
                 //            project->buildPlates.push_back(plate);
-                //            m_navigation->setProject(project->Id);   // keep context consistent
-                //            m_navigation->setBuildPlate(plate->Id);  // select the new plate immediately
+                //            navigation().setProject(project->Id);   // keep context consistent
+                //            navigation().setBuildPlate(plate->Id);  // select the new plate immediately
                 //        });
                 //    m_cmdHistory.Execute(std::move(addCmd));
 
@@ -384,8 +357,7 @@ public:
 
                     history()->execute(*m_workspaceStore, "Drop Models", [this, &paths]()
                         {
-                            auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
-                            auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project);
+                            auto* buildPlate = navigation().currentBuildPlate();
                             if (!buildPlate) return;
 
                             // Scenes are refreshed by k_workspaceHistoryChanged.
@@ -427,7 +399,6 @@ public:
         m_ribbonContrib = nullptr;
         m_registry = nullptr;
         m_app = nullptr;
-        m_config = nullptr;
         m_selectedAssetId = -1;
         m_preview.clear();
 
@@ -480,8 +451,6 @@ public:
             //    .submit();
 
         }
-        //taskRunner-> renderUI();
-
         if (m_taskreporter) m_taskreporter->display();
 
         auto afterTaskRunner = std::chrono::high_resolution_clock::now();
@@ -513,21 +482,6 @@ public:
 private:
     static constexpr const char* k_pluginId = "pistachio.slicer_core";
 
-    // Where the recent list lives in pistachio.config.json. Not registered as
-    // a setting, since the config window has no editor for lists.
-    static constexpr const char* k_recentNs = "slicer.workspace";
-    static constexpr const char* k_recentKey = "recentFiles";
-    RecentWorkspaces m_recentWorkspaces;
-
-    static constexpr const char* k_libraryNs = "slicer.library";
-    static constexpr const char* k_libraryKey = "folder";
-    static constexpr const char* k_defaultLibraryFolder = "../Voron-2/STLs";
-
-    // Library scan state, only touched on the UI thread.
-    bool        m_libraryScanning = false;
-    bool        m_libraryFailed = false;
-    std::string m_libraryStatus;
-
     StartupSplash m_splash;
 
     // False if onLoad() stopped early because a service was missing.
@@ -537,6 +491,12 @@ private:
     // a pointer into that plugin is never kept.
     ports::IWorkspaceService* workspaces() const { return m_app->services().resolve<ports::IWorkspaceService>(); }
     ports::IWorkspaceHistory* history() const { return m_app->services().resolve<ports::IWorkspaceHistory>(); }
+    ports::IStlLibrary* library() const { return m_app->services().resolve<ports::IStlLibrary>(); }
+    ports::IRecentWorkspaces* recentWorkspaces() const { return m_app->services().resolve<ports::IRecentWorkspaces>(); }
+    ports::INavigation& navigation() const
+    {
+        return m_app->services().resolve<ports::INavigationService>()->forWorkspace(*m_workspaceStore);
+    }
 
     std::unique_ptr<ViewportController> m_viewportController;
     ports::IViewportRendererRegistry* m_viewportRenderRegistry;
@@ -547,7 +507,6 @@ private:
 
 
     core::Application* m_app = nullptr;
-    ports::IConfigPort* m_config = nullptr;
     adapters::ContributionRegistry* m_registry = nullptr;
     adapters::ImGuiHost* m_guiHost = nullptr;
     ports::MenuContribution* m_menuContrib = nullptr;
@@ -560,9 +519,6 @@ private:
     domain::v1::Workspace* m_workspace;
     domain::v1::WorkspaceStore* m_workspaceStore = nullptr;
 
-    NavigationManager* m_navigation;
-
-    TaskRunner* taskRunner;
     ModelCache* m_modelCache; // the 3d mesh of the stls that have been loaded
     ports::ITaskProgressReporter* m_taskreporter = nullptr;
 
@@ -575,7 +531,6 @@ private:
     bool  m_sliceRequested = false;
 
     bool m_filesLoaded = false;
-    std::shared_ptr<domain::v1::Project> m_scannedProject;
 
     float m_treeHeight = 800.0f;
     float m_previewHeight = 180.0f;
@@ -794,7 +749,7 @@ private:
             return;
         }
 
-        domain::v1::Project* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
+        domain::v1::Project* project = navigation().currentProject();
 
         if (!project)
         {
@@ -828,14 +783,9 @@ private:
                 ImGui::TreePop();
             }
 
-            // The scanned STL library is separate from the workspace's own
-            // project. m_scannedProject is written by the scan thread; the
-            // scenes only exist once that has finished, on this thread.
-            if (m_editableScene && m_scannedProject)
-            {
-                for (auto& folder : m_scannedProject->projectFolders)
-                    renderFolder(folder);
-            }
+            // The scanned STL library is separate from the workspace's own project.
+            for (auto& folder : library()->folders())
+                renderFolder(folder);
 
             ImGui::TreePop();
         }
@@ -844,15 +794,15 @@ private:
     {
         ImGui::PushID(plate->Id.c_str());
 
-        const bool isCurrent = (m_navigation->currentBuildPlateId() == plate->Id);
+        const bool isCurrent = (navigation().currentBuildPlateId() == plate->Id);
         const std::string label = (plate->name.empty() ? std::string("Build Plate") : plate->name)
             + "  (" + std::to_string(plate->modelInstances.size()) + ")###plate";
 
         // renderBuildPlate() points the 3D view at whichever plate is current.
         if (ImGui::Selectable(label.c_str(), isCurrent, ImGuiSelectableFlags_SpanAllColumns))
-            m_navigation->setBuildPlate(plate->Id);
+            navigation().setBuildPlate(plate->Id);
 
-        auto& selection = m_navigation->selection();
+        auto& selection = navigation().selection();
 
         ImGui::Indent();
         for (auto& instance : plate->modelInstances)
@@ -864,7 +814,7 @@ private:
             if (ImGui::Selectable(partLabel.c_str(), selection.isSelected(instance->id)))
             {
                 // Switching plates clears the selection, so do that first.
-                m_navigation->setBuildPlate(plate->Id);
+                navigation().setBuildPlate(plate->Id);
 
                 if (ImGui::GetIO().KeyCtrl) selection.toggle(instance->id);
                 else                        selection.select(instance->id, false);
@@ -875,7 +825,7 @@ private:
 
         ImGui::PopID();
     }
-    void renderFolder(ProjectFolder& folder)
+    void renderFolder(const ProjectFolder& folder)
     {
         ImGuiTreeNodeFlags flags =
             ImGuiTreeNodeFlags_DefaultOpen |
@@ -1479,8 +1429,8 @@ private:
     // the cycler only runs while editable_scene is already active.
     void setActiveEditablePlateInstant(domain::v1::BuildPlate* plate)
     {
-        if (!plate || !m_editableScene || !m_viewportController || !m_navigation || !m_modelCache) return;
-        m_navigation->setBuildPlate(plate->Id);
+        if (!plate || !m_editableScene || !m_viewportController || !m_modelCache) return;
+        navigation().setBuildPlate(plate->Id);
         m_editableScene->sceneLayout().setActiveBuildPlate(plate, *m_modelCache);
         m_viewportController->setCameraImmediate(editableSceneDefaultCamera());
     }
@@ -1564,7 +1514,7 @@ private:
             return;
         }
 
-        auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
+        auto* project = navigation().currentProject();
         if (!project || project->buildPlates.empty())
         {
             m_plateCyclerActive = false;
@@ -1579,7 +1529,7 @@ private:
             // plate 0.
             m_plateCyclerActive = true;
             m_plateCyclerIndex = 0;
-            const std::string& currentId = m_navigation->currentBuildPlateId();
+            const std::string& currentId = navigation().currentBuildPlateId();
             for (size_t i = 0; i < project->buildPlates.size(); i++)
             {
                 if (project->buildPlates[i] && project->buildPlates[i]->Id == currentId)
@@ -1706,7 +1656,7 @@ private:
 
         if (targetPlate)
         {
-            m_navigation->setBuildPlate(targetPlate->Id);
+            navigation().setBuildPlate(targetPlate->Id);
             m_editableScene->sceneLayout().setActiveBuildPlate(targetPlate, *m_modelCache);
         }
         else
@@ -1736,88 +1686,13 @@ private:
         m_pendingSwitchToEditable = true;
     }
 
-    std::string libraryFolder() const
+    std::string libraryStatusText() const
     {
-        if (m_config)
-        {
-            const nlohmann::json configured = m_config->get(k_libraryNs, k_libraryKey);
-            if (configured.is_string() && !configured.get<std::string>().empty())
-                return configured.get<std::string>();
-        }
-        return k_defaultLibraryFolder;
-    }
-
-    // Scans on a worker thread, then swaps the result in on the UI thread. A
-    // failed scan leaves the current library in place.
-    void startLibraryScan(const std::string& folder)
-    {
-        if (m_libraryScanning) return;
-
-        m_libraryScanning = true;
-        m_libraryFailed = false;
-        m_libraryStatus = "Scanning for STL files...";
-
-        struct Scan
-        {
-            ScanResult result;
-            std::shared_ptr<domain::v1::Project> project = std::make_shared<domain::v1::Project>();
-            ModelCache cache;   // only its assets, which point into project
-        };
-        auto scan = std::make_shared<Scan>();
-
-        taskRunner->group("STL Library")
-            .sequential()
-            .stopOnFailure(true)
-            .step("Scanning asset library", [scan, folder](std::shared_ptr<TaskProgress> progress)
-                {
-                    progress->setMessage("Scanning " + folder);
-
-                    CachedFolderScanner scanner;   // instead of FolderScanner
-                    ScanOptions opts;
-                    opts.recursive = true;
-                    opts.includeHidden = false;
-                    opts.maxDepth = 10;
-
-                    // The setting is UTF-8, the scanner takes the system encoding.
-                    scan->result = scanner.scan(std::filesystem::u8path(folder).string(), opts);
-                    // optional 3rd/4th args: scanner.scan(path, opts, ".cache", /*fresh=*/false)
-
-                    if (!scan->result.success)
-                    {
-                        printf("[SlicerCore] scan failed: %s\n", scan->result.errorMessage.c_str());
-                        progress->failed = true;
-                        return;
-                    }
-                    printf("Scanned: %s — %d files, %d folders\n", scan->result.rootPath.c_str(),
-                        scan->result.totalFiles, scan->result.totalFolders);
-                    scan->project->fromScanResult(scan->result, scan->cache);
-                })
-            .completed([this, scan](bool success)
-                {
-                    m_libraryScanning = false;
-                    m_libraryFailed = !success;
-
-                    if (success)
-                    {
-                        m_modelCache->assets.swap(scan->cache.assets);
-                        m_scannedProject = scan->project;
-
-                        const int count = scan->result.totalFiles;
-                        m_libraryStatus = count == 0 ? "No STL files in this folder"
-                            : std::to_string(count) + (count == 1 ? " STL file found" : " STL files found");
-                    }
-                    else
-                    {
-                        m_libraryStatus = "Could not scan this folder, check that it exists";
-                        printf("[SlicerCore] no STL library: check slicer.library / folder in pistachio.config.json\n");
-                    }
-
-                    // The scenes are needed whether or not the scan found
-                    // anything -- without them Load, Arrange and the viewport
-                    // have nothing to draw into.
-                    if (!m_editableScene) createScenes();
-                })
-            .submit();
+        const ports::IStlLibrary::Status status = library()->status();
+        if (status.scanning) return "Scanning for STL files...";
+        if (status.failed) return "Could not scan this folder, check that it exists";
+        if (status.fileCount == 0) return "No STL files in this folder";
+        return std::to_string(status.fileCount) + (status.fileCount == 1 ? " STL file found" : " STL files found");
     }
 
     // Once, after the first library scan.
@@ -1849,28 +1724,21 @@ private:
         if (!m_splash.isOpen()) return;
 
         StartupSplash::State state;
-        state.scanning = m_libraryScanning;
-        state.libraryFailed = m_libraryFailed;
-        state.libraryStatus = m_libraryStatus;
-        // A copy, since opening a file reorders the list.
-        const std::vector<std::string> recentPaths = m_recentWorkspaces.paths();
+        state.scanning = library()->status().scanning;
+        state.libraryFailed = library()->status().failed;
+        state.libraryStatus = libraryStatusText();
+        const std::vector<std::string> recentPaths = recentWorkspaces()->paths();
         state.recentPaths = &recentPaths;
 
         StartupSplash::Actions actions;
         actions.scanFolder = [this](const std::string& folder)
             {
-                std::error_code ec;
-                if (!std::filesystem::is_directory(std::filesystem::u8path(folder), ec))
+                if (!library()->setFolder(folder))
                 {
                     m_splash.setMessage("That STL folder does not exist, the setting was not changed");
                     return;
                 }
-                if (m_config)
-                {
-                    m_config->set(k_libraryNs, k_libraryKey, folder);
-                    if (m_app) m_app->saveConfigNow();
-                }
-                startLibraryScan(folder);
+                library()->scan();
             };
         actions.browseFolder = [this]() -> std::optional<std::string>
             {
@@ -1920,8 +1788,7 @@ private:
         {
             printf("[SlicerCore] %s no longer exists, removed from Recent Files\n", path.c_str());
             m_splash.setMessage(filePath.filename().u8string() + " no longer exists, removed from Recent Files");
-            m_recentWorkspaces.remove(path);
-            saveRecentWorkspaces();
+            recentWorkspaces()->remove(path);
             return false;
         }
         return openWorkspace(filePath);
@@ -1951,8 +1818,7 @@ private:
 
         if (loaded)
         {
-            m_recentWorkspaces.add(filePath.u8string());
-            saveRecentWorkspaces();
+            recentWorkspaces()->add(filePath.u8string());
         }
         else
         {
@@ -1961,19 +1827,11 @@ private:
         return loaded;
     }
 
-    // Written straight away, so the list survives a crash or a killed process.
-    void saveRecentWorkspaces()
-    {
-        if (!m_config) return;
-        m_config->set(k_recentNs, k_recentKey, m_recentWorkspaces.toJson());
-        if (m_app) m_app->saveConfigNow();
-    }
-
     // Called every frame while the submenu is open.
     void populateRecentMenu(ports::MenuContribution& menu)
     {
         int priority = 0;
-        for (const std::string& path : m_recentWorkspaces.paths())
+        for (const std::string& path : recentWorkspaces()->paths())
         {
             const std::filesystem::path filePath = std::filesystem::u8path(path);
 
@@ -1988,8 +1846,7 @@ private:
 
     void arrangeActivePlate()
     {
-        auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
-        if (auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project))
+        if (auto* buildPlate = navigation().currentBuildPlate())
             workspaces()->arrange(*m_workspaceStore, buildPlate->Id);
     }
 
@@ -1999,8 +1856,8 @@ private:
     {
         if (!m_editableScene || !m_multiPlateScene) return;
 
-        auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
-        auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project);
+        auto* project = navigation().currentProject();
+        auto* buildPlate = navigation().currentBuildPlate();
 
         m_editableScene->sceneLayout().setActiveBuildPlate(buildPlate, *m_modelCache);
         m_multiPlateScene->sceneLayout().createLayout(
@@ -2027,20 +1884,19 @@ private:
             m_wasCameraAnimating = animatingNow;
         }
 
-        // The project panel and the viewport only change NavigationManager; this is what
+        // The project panel and the viewport only change navigation(); this is what
         // makes the 3D scenes follow it. Leaves the camera where it is.
         if (m_multiPlateScene && m_editableScene)
         {
             auto* activePlate = m_editableScene->sceneLayout().getActivePlate();
-            if (!activePlate || activePlate->Id != m_navigation->currentBuildPlateId())
+            if (!activePlate || activePlate->Id != navigation().currentBuildPlateId())
             {
-                auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
-                auto* wanted = m_navigation->resolveOrDefaultBuildPlate(project);
+                auto* wanted = navigation().currentBuildPlate();
                 if (wanted != activePlate)
                     m_editableScene->sceneLayout().setActiveBuildPlate(wanted, *m_modelCache);
             }
 
-            const auto& selectedIds = m_navigation->selection().getSelectedIds();
+            const auto& selectedIds = navigation().selection().selectedIds();
             m_editableScene->sceneLayout().setSelectedInstances(selectedIds);
             m_multiPlateScene->sceneLayout().setSelectedInstances(selectedIds);
         }
@@ -2311,9 +2167,9 @@ private:
                 // In the overview, clicking a plate (or a part on one) makes it
                 // current. Switching plates clears the selection, so do it first.
                 if (haveClickHit && clickHit.hit && !clickHit.buildPlateId.empty())
-                    m_navigation->setBuildPlate(clickHit.buildPlateId);
+                    navigation().setBuildPlate(clickHit.buildPlateId);
 
-                auto& selection = m_navigation->selection();
+                auto& selection = navigation().selection();
                 if (haveClickHit && clickHit.hit && !clickHit.isPlateHit && !clickHit.instanceId.empty())
                 {
                     if (ImGui::GetIO().KeyCtrl) selection.toggle(clickHit.instanceId);
@@ -2346,7 +2202,7 @@ private:
             if (leftDoubleClicked && haveClickHit && clickHit.hit && !clickHit.buildPlateId.empty()
                 && m_viewportController->activeId() == "multi_plate_scene")
             {
-                auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
+                auto* project = navigation().currentProject();
                 domain::v1::BuildPlate* targetPlate = nullptr;
                 if (project)
                 {

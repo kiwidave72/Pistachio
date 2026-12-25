@@ -128,6 +128,9 @@ public:
     virtual bool loadFromFile(const std::string& path) = 0;
     virtual bool saveToFile(const std::string& path) const = 0;
 
+    // Saves to the file given to loadFromFile(). Returns false if there was none.
+    virtual bool save() const = 0;
+
     // New methods on IConfigPort
     virtual void                           registerNamespace(const NamespaceInfo& info) = 0;
     virtual void                           removeNamespace(const std::string& ns) = 0;

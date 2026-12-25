@@ -344,7 +344,7 @@ GLuint LoadTexture(const std::string& filename)
 // Add this class before SlicerCorePlugin
  
  
-    TreeViewRenderer::TreeViewRenderer(NavigationManager* navigation, domain::v1::WorkspaceStore* workspaceStore, ModelCache* cache)
+    TreeViewRenderer::TreeViewRenderer(ports::INavigation* navigation, domain::v1::WorkspaceStore* workspaceStore, ModelCache* cache)
         : m_navigation(navigation),  m_cache(cache) {
         
         m_workspaceStore = workspaceStore;
@@ -369,7 +369,7 @@ GLuint LoadTexture(const std::string& filename)
                     return;
                 }
 
-                const auto& selectedIds = m_navigation->selection().getSelectedIds();
+                const auto& selectedIds = m_navigation->selection().selectedIds();
                 ImGuiTreeNodeFlags baseFlags = ImGuiTreeNodeFlags_OpenOnArrow |
                     ImGuiTreeNodeFlags_OpenOnDoubleClick |
                     ImGuiTreeNodeFlags_SpanAvailWidth;
@@ -483,7 +483,7 @@ GLuint LoadTexture(const std::string& filename)
                     selection.select(instance->id, true);
                 }
             }
-            else if (io.KeyShift && !selection.getSelectedIds().empty() ) {
+            else if (io.KeyShift && !selection.selectedIds().empty() ) {
                 // Shift+click - range selection
                 // Note: You'd need to implement range selection logic here
                 selection.select(instance->id, true);
@@ -868,7 +868,7 @@ GLuint LoadTexture(const std::string& filename)
     }
 
     // -----------------------------------------------------------------------
-    void BuildPlateRenderer::initialize(domain::v1::WorkspaceStore& workspaceStore, domain::v1::Project* project, ModelCache& cache, NavigationManager& navigationManager)
+    void BuildPlateRenderer::initialize(domain::v1::WorkspaceStore& workspaceStore, domain::v1::Project* project, ModelCache& cache, ports::INavigation& navigationManager)
     {
         //printf("[BuildPlateRenderer] initialize() START\n");
         m_modelCache = &cache;
@@ -972,7 +972,7 @@ GLuint LoadTexture(const std::string& filename)
                     glm::vec3 rayWorld = glm::normalize(glm::vec3(glm::inverse(m_view) * rayEye));
 
                     RaycastHit hoverHit = raycast(m_camPos, rayWorld);
-                    m_navigation->selection().setHovered(hoverHit.hit && !hoverHit.isPlateHit ? hoverHit.instanceId : "");
+                    m_hoveredInstanceId = hoverHit.hit && !hoverHit.isPlateHit ? hoverHit.instanceId : "";
                 }
 
                 if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
@@ -988,7 +988,7 @@ GLuint LoadTexture(const std::string& filename)
             else
             {
                 m_mouseHovering = false;
-                m_navigation->selection().clearHovered();
+                m_hoveredInstanceId.clear();
             }
 
             m_registry->renderDragDropTargets("ASSET_PATHS");
@@ -1262,7 +1262,7 @@ GLuint LoadTexture(const std::string& filename)
 
                 glm::vec3 color = instance->color;
                 
-                if (m_navigation->selection().isSelected(instance->id) || m_navigation->selection().isHovered(instance->id))
+                if (m_navigation->selection().isSelected(instance->id) || (!instance->id.empty() && instance->id == m_hoveredInstanceId))
                     color = kSelectedHighlight;
 
                 rm->render(color,

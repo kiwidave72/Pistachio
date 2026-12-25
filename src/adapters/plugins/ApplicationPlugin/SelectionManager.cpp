@@ -1,4 +1,4 @@
-#include "SelectionManager.h"
+#include "adapters/plugins/ApplicationPlugin/SelectionManager.h"
 
 void SelectionManager::select(const std::string& instanceId, bool additive)
 {
@@ -22,7 +22,4 @@ bool SelectionManager::isSelected(const std::string& instanceId) const
     return m_selectedIds.count(instanceId) > 0;
 }
 
-const std::unordered_set<std::string>& SelectionManager::getSelectedIds() const { 
-    return m_selectedIds; 
-}
-size_t SelectionManager::count() const { return m_selectedIds.size(); }
+const std::unordered_set<std::string>& SelectionManager::selectedIds() const { return m_selectedIds; }
