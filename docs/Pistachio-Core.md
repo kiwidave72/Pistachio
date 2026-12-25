@@ -154,13 +154,14 @@ This replaces steps 5 to 7 of the July plan below, and its names `pistachio_slic
 `pistachio_cli` runs Pistachio without a window. It uses `pistachio_core` and the service plugins, and loads no UI plugins, ImGui or OpenGL. It opens a workspace, arranges and slices one plate, and saves the workspace or the toolpath. The code is in `src/cli/main.cpp`.
 
 ```
-build\bin\Release\pistachio_cli.exe example-workspace.json --plate "Plate 1" --arrange --toolpath plate1.json
+build\bin\Release\pistachio_cli.exe example-workspace.json --plate "Plate 1" --arrange --toolpath plate1.bin
 ```
 
 - Run it from the repository folder, like the app. The settings and the build plate model are found there. `--help` lists the options.
 - It scans the STL library first, because a workspace finds its parts there by file hash. `--library` uses another folder for that run.
 - It never changes `pistachio.config.json`. It does update the scan results in `.cache`.
 - Results go to stdout and errors to stderr. The exit code is 0 if everything worked, 1 if something failed, and 2 for a wrong command line. It stops with an error if a part is missing or does not fit on the plate.
+- The toolpath is saved in Pistachio's own binary format, or as JSON if the file name ends in `.json`. JSON is only practical for small parts: plate 1 of the example workspace gives a 572 MB file.
 - It cannot write G-code until that slicer phase exists.
 
 To make this possible, `Application::initialize()` registers the core services itself and no longer needs a UI adapter.
