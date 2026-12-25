@@ -8,6 +8,11 @@ namespace domain::v1 {
         return std::make_shared<Model>();
     }
 
+    std::shared_ptr<Mesh> createMesh(const Mesh& source)
+    {
+        return std::make_shared<Mesh>(source);
+    }
+
     // ---- Models ----
     std::shared_ptr<Model> ModelCache::getModel(const std::string& hash) const
     {

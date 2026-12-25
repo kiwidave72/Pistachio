@@ -2,6 +2,8 @@
 
 #include "adapters/rendering/CameraFit.h"
 
+#include <imgui.h>
+
 #include <algorithm>
 #include <cstdio>
 #include <string>
@@ -42,6 +44,18 @@ void BuildPlateViews::refresh()
         project ? project->buildPlates : std::vector<domain::v1::BuildPlate*>{}, *m_ctx.modelCache);
 }
 
+void BuildPlateViews::followBedSize()
+{
+    // Not while a value is still being dragged or typed in the settings.
+    if (ImGui::IsAnyItemActive() || !m_ctx.workspaces()->updateBedSize(*m_ctx.workspace)) return;
+
+    refresh();
+    if (isMultiPlateActive() && !m_pendingSwitchToEditable)
+        animateToAllPlates();   // the plates have moved
+    else
+        makeRoomFor(editableSceneDefaultCamera());
+}
+
 void BuildPlateViews::update()
 {
     // Debug: log the camera the instant an animateTo() transition
@@ -60,6 +74,8 @@ void BuildPlateViews::update()
     m_wasCameraAnimating = animatingNow;
 
     if (!ready()) return;
+
+    followBedSize();
 
     // The project panel and the viewport only change navigation(); this is what
     // makes the 3D scenes follow it. Leaves the camera where it is.

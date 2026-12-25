@@ -2,6 +2,7 @@
 
 #include "adapters/scanning/FolderScanner.h"
 #include "domain/ModelCache.h"
+#include "ports/IConfigPort.h"
 #include "ports/IWorkspaceService.h"
 
 #include <memory>
@@ -11,7 +12,7 @@
 class WorkspaceService final : public ports::IWorkspaceService
 {
 public:
-    explicit WorkspaceService(domain::v1::ModelCache& cache);
+    WorkspaceService(domain::v1::ModelCache& cache, const ports::IConfigPort& config);
 
     void createNew(domain::v1::WorkspaceStore& store) override;
     bool load(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) override;
@@ -21,6 +22,7 @@ public:
     ports::ArrangeResult addPartsByFolder(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
         const std::vector<std::string>& stlPaths) override;
     ports::ArrangeResult arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId) override;
+    bool updateBedSize(domain::v1::WorkspaceStore& store) override;
 
 private:
     // As many of each as its file name asks for. The names of files that can't
@@ -36,4 +38,5 @@ private:
     bool loadFromOwnLocation(const domain::v1::ModelInstance& instance);
 
     domain::v1::ModelCache& m_cache;
+    const ports::IConfigPort& m_config;
 };

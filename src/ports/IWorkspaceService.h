@@ -76,6 +76,13 @@ namespace ports {
         // already on other plates stay where they are. Parts bigger than an
         // empty plate stay with this one, placed next to it.
         virtual ArrangeResult arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId) = 0;
+
+        // Makes all plates the size that is in the settings now. New and loaded
+        // plates have it already, so this is for when the settings change.
+        // Parts keep their distance to the front left corner of the plate.
+        // Returns false if the plates had this size. Cheap enough to call every
+        // frame.
+        virtual bool updateBedSize(domain::v1::WorkspaceStore& store) = 0;
     };
 
 } // namespace ports

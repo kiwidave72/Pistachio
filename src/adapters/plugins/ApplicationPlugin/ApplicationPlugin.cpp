@@ -42,8 +42,8 @@ public:
             return;
         }
 
-        m_workspaces = std::make_unique<WorkspaceService>(*cache);
-        m_history = std::make_unique<WorkspaceHistory>(*cache, eventBus);
+        m_workspaces = std::make_unique<WorkspaceService>(*cache, *config);
+        m_history = std::make_unique<WorkspaceHistory>(*cache, *config, eventBus);
         m_navigation = std::make_unique<NavigationService>();
         m_library = std::make_unique<StlLibrary>(*cache, *config, *taskRunner, eventBus);
         m_recent = std::make_unique<RecentWorkspaces>(*config);

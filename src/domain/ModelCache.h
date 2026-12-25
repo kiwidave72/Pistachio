@@ -120,6 +120,9 @@ namespace domain::v1 {
     // make_shared would leave their cleanup code inside the plugin's DLL.
     std::shared_ptr<Model> createModel();
 
+    // The same for meshes, as a copy of another one.
+    std::shared_ptr<Mesh> createMesh(const Mesh& source);
+
     // 1. Convert Model instance to JSON
     inline void to_json(nlohmann::json& j, const Model& m) {
         j["Id"] = m.Id;

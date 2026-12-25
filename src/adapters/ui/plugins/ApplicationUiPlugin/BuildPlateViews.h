@@ -61,6 +61,9 @@ private:
     void makeRoomFor(const CameraState& camera);
     void animateToAllPlates();
 
+    // Shows the plates in their new size after the settings have changed.
+    void followBedSize();
+
     ApplicationContext& m_ctx;
     ViewportController m_controller;
     std::unique_ptr<EditableSceneGLRender> m_editableScene;

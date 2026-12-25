@@ -8,6 +8,7 @@
 #include "adapters/scanning/FolderScanner.h"
 #include "core/GuidUtils.h"
 #include "core/PathEncoding.h"
+#include "ports/BedSize.h"
 
 #include <nlohmann/json.hpp>
 
@@ -62,8 +63,9 @@ namespace {
 
 }
 
-WorkspaceService::WorkspaceService(domain::v1::ModelCache& cache)
+WorkspaceService::WorkspaceService(domain::v1::ModelCache& cache, const ports::IConfigPort& config)
     : m_cache(cache)
+    , m_config(config)
 {
 }
 
@@ -82,7 +84,7 @@ void WorkspaceService::createNew(domain::v1::WorkspaceStore& store)
 
     domain::v1::Workspace created;
     created.projects.push_back(project);
-    attachBuildPlateModels(created, m_cache);
+    attachBuildPlateModels(created, m_cache, ports::bedSize(m_config));
 
     // The previous projects end up in `created` and are freed with it.
     store.commit([&](domain::v1::Workspace& ws)
@@ -126,7 +128,7 @@ bool WorkspaceService::load(domain::v1::WorkspaceStore& store, const std::filesy
         return false;
     }
 
-    attachBuildPlateModels(loaded, m_cache);
+    attachBuildPlateModels(loaded, m_cache, ports::bedSize(m_config));
 
     int missing = 0;
     for (auto* project : loaded.projects)
@@ -419,4 +421,16 @@ ports::ArrangeResult WorkspaceService::arrange(domain::v1::WorkspaceStore& store
                 printf("[WorkspaceService] arrange: no build plate %s\n", buildPlateId.c_str());
         });
     return result;
+}
+
+bool WorkspaceService::updateBedSize(domain::v1::WorkspaceStore& store)
+{
+    const glm::vec2 size = ports::bedSize(m_config);
+
+    bool outdated = false;
+    store.read([&](const domain::v1::Workspace& ws) { outdated = hasOtherPlateSize(ws, size); });
+    if (!outdated) return false;
+
+    store.commit([&](domain::v1::Workspace& ws) { attachBuildPlateModels(ws, m_cache, size); });
+    return true;
 }
