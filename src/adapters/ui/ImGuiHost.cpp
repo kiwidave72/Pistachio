@@ -570,6 +570,17 @@ namespace adapters {
             }
             });
 
+        // Queued as events, in the order they happened. So a click still counts
+        // when it is pressed and released within one frame, and it lands where
+        // the mouse was at that moment, even if the mouse has moved on since.
+        glfwSetCursorPosCallback(m_window, [](GLFWwindow*, double x, double y) {
+            ImGui::GetIO().AddMousePosEvent((float)x, (float)y);
+            });
+        glfwSetMouseButtonCallback(m_window, [](GLFWwindow*, int button, int action, int) {
+            if (button >= 0 && button < ImGuiMouseButton_COUNT)
+                ImGui::GetIO().AddMouseButtonEvent(button, action == GLFW_PRESS);
+            });
+
         ImGui_ImplGlfw_InitForOpenGL(m_window, false); // Don't install callbacks, we did it manually
         ImGui_ImplOpenGL3_Init("#version 330");
 
@@ -906,14 +917,12 @@ namespace adapters {
                 io.DisplayFramebufferScale = ImVec2((float)fbw / ww, (float)fbh / wh);
         }
 
-        // Force mouse state after backend NewFrame
+        // The backend only does this while the window has focus. The buttons
+        // come from the mouse button callback.
         {
             double mx, my;
             glfwGetCursorPos(m_window, &mx, &my);
-            io.MousePos = ImVec2((float)mx, (float)my);
-            io.MouseDown[0] = glfwGetMouseButton(m_window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
-            io.MouseDown[1] = glfwGetMouseButton(m_window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
-            io.MouseDown[2] = glfwGetMouseButton(m_window, GLFW_MOUSE_BUTTON_MIDDLE) == GLFW_PRESS;
+            io.AddMousePosEvent((float)mx, (float)my);
         }
 
 
@@ -986,13 +995,13 @@ namespace adapters {
 
             beginFrame_RenderLogo(ImGui::GetForegroundDrawList(), windowPadding, titlebarVerticalOffset);
 
-            beginFrame_HandleDragZone(windowPadding, titlebarVerticalOffset, k_titlebarHeight);
-
             beginFrame_RenderMenuAndRibbon(windowPadding, titlebarVerticalOffset);
 
             beginFrame_RenderWindowTitle(windowPadding, titlebarVerticalOffset);
 
             beginFrame_RenderWindowButtons();
+
+            beginFrame_HandleDragZone(k_titlebarHeight);
         }
         ImGui::End();
         ImGui::PopStyleVar(2);
@@ -1018,74 +1027,34 @@ namespace adapters {
 
 
 
-    void ImGuiHost::beginFrame_HandleDragZone(
-        const ImVec2& windowPadding,
-        float titlebarVerticalOffset,
-        float titlebarHeight)
+    // Moves the window when an empty part of the titlebar is dragged. Call after
+    // everything in the titlebar, so that ImGui knows what is under the mouse.
+    void ImGuiHost::beginFrame_HandleDragZone(float titlebarHeight)
     {
-        ImGuiViewport* vp = ImGui::GetMainViewport();
-        //
-        //    const float w               = ImGui::GetContentRegionAvail().x;
-        //    constexpr float k_btnArea   = 94.0f;
-        //
-        //    ImGui::SetCursorPos(ImVec2(windowPadding.x, windowPadding.y + titlebarVerticalOffset));
-        //    ImGui::InvisibleButton("##titleBarDragZone", ImVec2(w - k_btnArea, titlebarHeight));
-        //
-        //
-        //
-        //    ImVec2 min = ImGui::GetItemRectMin();
-        //    ImVec2 max = ImGui::GetItemRectMax();
-        //
-        //    ImGui::GetForegroundDrawList()->AddRect(
-        //        min,
-        //        max,
-        //        IM_COL32(255, 0, 0, 255)
-        //    );
-        //
-        //    ImGui::SetItemAllowOverlap();
-        //    m_TitleBarHovered = ImGui::IsItemHovered();
-        //
-        //    const bool dragClicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
-        //
-            // Suppress drag when mouse is over menu or ribbon strip
-        const ImVec2  mouse = ImGui::GetMousePos();
-        const float   logoOffset = 16.0f * 2.0f + 48.0f + windowPadding.x;
-        const float   menuTopY = vp->Pos.y + windowPadding.y + titlebarVerticalOffset;
-        const float   menuH = ImGui::GetFrameHeightWithSpacing();
-        const bool    overMenuOrRibbon =
-            (mouse.x >= vp->Pos.x + logoOffset) &&
-            (mouse.y >= menuTopY) &&
-            (mouse.y <= menuTopY + menuH * 2.0f);
-        //
-        //#ifdef _WIN32
-        //    if (dragClicked && !overMenuOrRibbon)
-        //    {
-        //        ReleaseCapture();
-        //        SendMessage(glfwGetWin32Window(m_window), WM_NCLBUTTONDOWN, HTCAPTION, 0);
-        //    }
-        //#endif
+        if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsAnyItemHovered())
+            return;
 
+        // Not when the click is on something in front, such as an open menu.
+        // No window is hovered when a modal popup blocks the titlebar, and then
+        // the window can still be moved.
+        const ImGuiWindow* hovered = GImGui->HoveredWindow;
+        if (hovered && hovered != ImGui::GetCurrentWindow())
+            return;
 
+        const ImGuiViewport* vp = ImGui::GetMainViewport();
+        const float mouseY = ImGui::GetMousePos().y;
+        if (mouseY < vp->Pos.y || mouseY > vp->Pos.y + titlebarHeight)
+            return;
 
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-        {
-            ImVec2 mouse = ImGui::GetMousePos();
-
-            bool inTitleBar =
-                mouse.y >= vp->Pos.y &&
-                mouse.y <= vp->Pos.y + titlebarHeight;
-
-            if (inTitleBar && !overMenuOrRibbon)
-            {
-                ReleaseCapture();
-                SendMessage(
-                    glfwGetWin32Window(m_window),
-                    WM_NCLBUTTONDOWN,
-                    HTCAPTION,
-                    0);
-            }
-        }
+        // Returns when the button is released. Windows keeps that release for
+        // itself, so pass it on. Otherwise ImGui thinks the button is still
+        // down and ignores the next click.
+        const HWND hwnd = glfwGetWin32Window(m_window);
+        ReleaseCapture();
+        SendMessage(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+        SendMessage(hwnd, WM_LBUTTONUP, 0, 0);
     }
+
     void ImGuiHost::beginFrame_RenderMenuAndRibbon(
         const ImVec2& windowPadding,
         float         titlebarVerticalOffset)

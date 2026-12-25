@@ -81,7 +81,7 @@ private:
     void beginFrame_PollAndNewFrame();
     void beginFrame_RenderTitlebar();
     void beginFrame_RenderLogo(ImDrawList* fg, const ImVec2& windowPadding, float titlebarVerticalOffset);
-    void beginFrame_HandleDragZone(const ImVec2& windowPadding, float titlebarVerticalOffset, float titlebarHeight);
+    void beginFrame_HandleDragZone(float titlebarHeight);
     void beginFrame_RenderMenuAndRibbon(const ImVec2& windowPadding, float titlebarVerticalOffset);
     void beginFrame_RenderWindowTitle(const ImVec2& windowPadding, float titlebarVerticalOffset);
     void beginFrame_RenderWindowButtons();
