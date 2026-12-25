@@ -820,6 +820,12 @@ namespace adapters {
 
     }
 
+    void ImGuiHost::showWaitCursor()
+    {
+        // GLFW has no standard wait cursor, so ask Windows for it.
+        ::SetCursor(::LoadCursor(nullptr, IDC_WAIT));
+    }
+
     void ImGuiHost::endFrame()
     {
         if (m_diagStdout)

@@ -37,6 +37,7 @@ public:
     bool shouldClose() const override;
     void beginFrame() override;
     void endFrame() override;
+    void showWaitCursor() override;
     void render() override;
     void setMenubarCallback(const std::function<void()>& menubarCallback) override;
     void setRibbonbarCallback(const std::function<void()>& ribbonbarCallback) override;

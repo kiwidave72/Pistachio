@@ -256,6 +256,8 @@ namespace
             m_host.beginFrame();
         }
 
+        void showWaitCursor() override { m_host.showWaitCursor(); }
+
         void endFrame() override
         {
             m_host.endFrame();
