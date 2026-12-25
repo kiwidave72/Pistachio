@@ -5,6 +5,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <cstdint>
 
 void BuildPlateViewport::render(bool inputEnabled)
@@ -98,10 +99,11 @@ void BuildPlateViewport::renderView(bool inputEnabled)
 
     m_gizmo.render(controller, viewportTopLeft, avail, !m_views.isMultiPlateActive() && inputEnabled);
 
+    float minimapHeight = 0.0f;
     if (auto* layout = m_views.multiPlateLayout())
-        renderMultiPlateMinimap(*layout, controller.camera(), m_views.aspect(), viewportTopLeft, avail);
+        minimapHeight = renderMultiPlateMinimap(*layout, controller.camera(), m_views.aspect(), viewportTopLeft, avail);
 
-    renderLayerControls(viewportTopLeft, avail);
+    renderLayerControls(viewportTopLeft, avail, minimapHeight);
 
     // Everything that can visually sit on top of the viewport this
     // frame (gizmo, layer sliders, debug checkboxes) has now been
@@ -204,7 +206,7 @@ BuildPlateViewport::Ray BuildPlateViewport::mouseRay(ImVec2 viewportTopLeft, uin
 }
 
 // Only shown for a renderer that has layers, such as the toolpath view.
-void BuildPlateViewport::renderLayerControls(ImVec2 viewportTopLeft, ImVec2 avail)
+void BuildPlateViewport::renderLayerControls(ImVec2 viewportTopLeft, ImVec2 avail, float minimapHeight)
 {
     ViewportController& controller = m_views.controller();
     if (controller.activeLayerCount() <= 0) return;
@@ -215,7 +217,8 @@ void BuildPlateViewport::renderLayerControls(ImVec2 viewportTopLeft, ImVec2 avai
     static int startLayer = 0, endLayer = 0;
 
     ImVec2 scrubPos(viewportTopLeft.x + 8.0f, viewportTopLeft.y + 8.0f);
-    ImVec2 scrubSize(20.0f, avail.y - 16.0f);
+    // Stop above the minimap in the bottom-left corner.
+    ImVec2 scrubSize(20.0f, (std::max)(avail.y - 16.0f - minimapHeight, 40.0f));
 
     ImGui::SetCursorScreenPos(scrubPos);
     ImGui::VSliderInt("##layerStart", scrubSize, &startLayer, 0, maxLayer, "%d");

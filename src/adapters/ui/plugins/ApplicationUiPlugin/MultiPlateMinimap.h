@@ -18,5 +18,8 @@
 // Draw-list only, no ImGui widgets/IDs: unlike an InvisibleButton, this can
 // never register as IsAnyItemHovered() and interfere with the viewport's
 // own pan/zoom input handling.
-void renderMultiPlateMinimap(MultiPlateSceneLayout& layout, const CameraState& cam, float aspect,
+//
+// Returns how much height it takes up at the bottom of the viewport, so other
+// overlays can stay above it. 0 when there is nothing to show.
+float renderMultiPlateMinimap(MultiPlateSceneLayout& layout, const CameraState& cam, float aspect,
     ImVec2 viewportTopLeft, ImVec2 avail);

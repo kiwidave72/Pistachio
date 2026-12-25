@@ -6,16 +6,16 @@
 #include <cfloat>
 #include <cmath>
 
-void renderMultiPlateMinimap(MultiPlateSceneLayout& layout, const CameraState& cam, float aspect,
+float renderMultiPlateMinimap(MultiPlateSceneLayout& layout, const CameraState& cam, float aspect,
     ImVec2 viewportTopLeft, ImVec2 avail)
 {
     auto plates = layout.plateMapEntries();
-    if (plates.empty()) return;
+    if (plates.empty()) return 0.0f;
 
     glm::vec2 sceneMin = layout.sceneMinXZ();
     glm::vec2 sceneMax = layout.sceneMaxXZ();
     glm::vec2 sceneSize = sceneMax - sceneMin;
-    if (sceneSize.x <= 0.0f || sceneSize.y <= 0.0f) return;
+    if (sceneSize.x <= 0.0f || sceneSize.y <= 0.0f) return 0.0f;
 
     // ---- Re-derive the camera's ground-plane footprint --------------
     // Same camPos/right/up formulas as ViewportController::pan() and
@@ -156,4 +156,6 @@ void renderMultiPlateMinimap(MultiPlateSceneLayout& layout, const CameraState& c
         dl->AddRectFilled(cellMin, cellMax, fill, 2.0f);
         dl->AddRect(cellMin, cellMax, border, 2.0f, 0, visible ? 1.8f : 1.0f);
     }
+
+    return mapSize.y + pad;
 }
