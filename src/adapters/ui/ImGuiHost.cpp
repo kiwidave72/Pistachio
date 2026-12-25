@@ -335,6 +335,9 @@ namespace adapters {
     static bool g_ownsGlfwWindow = false;
     static bool g_glfwInitedByHost = false;
 
+    // Height of the bar along the bottom of the window; the dockspace stops above it.
+    static constexpr float k_statusBarHeight = 24.0f;
+
     // ============================================================
     // helpers
     // ============================================================
@@ -861,6 +864,7 @@ namespace adapters {
         beginFrame_PollAndNewFrame();
         beginFrame_RenderTitlebar();
         beginFrame_RenderDockSpace();
+        beginFrame_RenderStatusBar();
 
 
     }
@@ -871,6 +875,7 @@ namespace adapters {
     //   void beginFrame_PollAndNewFrame();
     //   void beginFrame_RenderTitlebar();
     //   void beginFrame_RenderDockSpace();
+    //   void beginFrame_RenderStatusBar();
     //   void beginFrame_RenderLogo(ImDrawList* fg, const ImVec2& windowPadding, float titlebarVerticalOffset);
     //   void beginFrame_RenderMenuAndRibbon(const ImVec2& windowPadding, float titlebarVerticalOffset);
     //   void beginFrame_RenderWindowTitle(const ImVec2& windowPadding, float titlebarVerticalOffset);
@@ -1326,7 +1331,7 @@ namespace adapters {
         ImGuiViewport* vp = ImGui::GetMainViewport();
 
         ImGui::SetNextWindowPos(ImVec2(vp->Pos.x, vp->Pos.y + k_titlebarHeight));
-        ImGui::SetNextWindowSize(ImVec2(vp->Size.x, vp->Size.y - k_titlebarHeight));
+        ImGui::SetNextWindowSize(ImVec2(vp->Size.x, ImMax(1.0f, vp->Size.y - k_titlebarHeight - k_statusBarHeight)));
         ImGui::SetNextWindowViewport(vp->ID);
 
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
@@ -1356,6 +1361,74 @@ namespace adapters {
             ImGui::GetID("MainDockspace"),
             ImVec2(0.0f, 0.0f),
             ImGuiDockNodeFlags_PassthruCentralNode);
+        ImGui::End();
+    }
+
+    // Averages over half a second so the number stays readable; vsync is off,
+    // so a per-frame value would flicker too fast to read.
+    void ImGuiHost::updateFps()
+    {
+        constexpr double k_sampleSeconds = 0.5;
+
+        const double now = glfwGetTime();
+        if (m_fpsWindowStart <= 0.0)
+        {
+            m_fpsWindowStart = now;
+            return;
+        }
+
+        ++m_fpsFrameCount;
+        const double elapsed = now - m_fpsWindowStart;
+        if (elapsed >= k_sampleSeconds)
+        {
+            m_fps = (float)(m_fpsFrameCount / elapsed);
+            m_fpsFrameCount = 0;
+            m_fpsWindowStart = now;
+        }
+    }
+
+    // Slim bar along the bottom of the window, below the dockspace.
+    void ImGuiHost::beginFrame_RenderStatusBar()
+    {
+        updateFps();
+
+        constexpr float k_rightPadding = 12.0f;
+
+        ImGuiViewport* vp = ImGui::GetMainViewport();
+        ImGui::SetNextWindowPos(ImVec2(vp->Pos.x, vp->Pos.y + vp->Size.y - k_statusBarHeight));
+        ImGui::SetNextWindowSize(ImVec2(vp->Size.x, k_statusBarHeight));
+        ImGui::SetNextWindowViewport(vp->ID);
+
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+        // The default minimum window size is taller than the bar.
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0f, 1.0f));
+
+        constexpr ImGuiWindowFlags k_flags =
+            ImGuiWindowFlags_NoDecoration |
+            ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoDocking |
+            ImGuiWindowFlags_NoSavedSettings |
+            ImGuiWindowFlags_NoInputs |
+            ImGuiWindowFlags_NoFocusOnAppearing |
+            ImGuiWindowFlags_NoBringToFrontOnFocus;
+
+        ImGui::Begin("##StatusBar", nullptr, k_flags);
+        ImGui::PopStyleVar(4);
+
+        char fpsText[32];
+        if (m_fps > 0.0f)
+            std::snprintf(fpsText, sizeof(fpsText), "%.0f FPS", m_fps);
+        else
+            std::snprintf(fpsText, sizeof(fpsText), "-- FPS");
+
+        const ImVec2 textSize = ImGui::CalcTextSize(fpsText);
+        ImGui::SetCursorPos(ImVec2(
+            ImGui::GetWindowWidth() - textSize.x - k_rightPadding,
+            (k_statusBarHeight - textSize.y) * 0.5f));
+        ImGui::TextUnformatted(fpsText);
+
         ImGui::End();
     }
 } // namespace adapters

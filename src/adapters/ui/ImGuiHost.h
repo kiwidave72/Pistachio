@@ -86,6 +86,8 @@ private:
     void beginFrame_RenderWindowTitle(const ImVec2& windowPadding, float titlebarVerticalOffset);
     void beginFrame_RenderWindowButtons();
     void beginFrame_RenderDockSpace();
+    void beginFrame_RenderStatusBar();
+    void updateFps();
 
     std::string m_windowTitle = "Pistachio";
 
@@ -110,6 +112,12 @@ private:
     // ---- diagnostics ----
     bool m_diagStdout = false;
     uint64_t m_frameIndex = 0;
+
+    // ---- FPS readout (status bar) ----
+    double m_fpsWindowStart = 0.0;   // glfwGetTime() when the current sample began
+    int    m_fpsFrameCount = 0;      // frames counted in the current sample
+    float  m_fps = 0.0f;             // last completed sample
+
     uint32_t m_diagOnceMask = 0;
 
 
