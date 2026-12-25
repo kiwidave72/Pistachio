@@ -32,6 +32,20 @@ How it works now:
 
 The old menu code in `Application::setupToolbarMenus()` is commented out.
 
+### The host remembers which windows are open
+
+ImGui saves the position and size of a window in `imgui.ini`, but not whether it is open. The host adds that, in the same file:
+
+```
+[WindowOpen][Slicer]
+Open=1
+```
+
+- A plugin asks `IGuiHost::wasWindowOpen(title, fallback)` when it loads, and calls `rememberWindowOpen(title, open)` every frame.
+- The code that reads and writes the file is in `ImGuiHost`, because ImGui keeps calling it after a plugin has unloaded.
+- The host keeps the state while a plugin is unloaded, so a window is also still open after a hot reload.
+- The "Slicer" window (`PartsPanel`) is the only one that uses this so far.
+
 ### UI plugins and service plugins are separate
 
 There are two plugin interfaces, `IUiModule` and `IServiceModule`, for two reasons:
