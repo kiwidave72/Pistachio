@@ -1,0 +1,31 @@
+# Test Parts
+
+## non-planar-test
+
+A part for testing non-planar (curved layer) slicing on a 3-axis printer. It is 100 × 50 × 15 mm, with a flat bottom and no supports. The STEP and STL files come from the same shape: the STEP file holds the exact curves, the STL file stays within about 0.02 mm of them.
+
+![Flat and curved layers on the test part](non-planar-test.png)
+
+The picture is calculated from the shape. Pistachio cannot slice curved layers yet.
+
+| Feature | What it tests |
+| --- | --- |
+| Hill, 3 mm high | Stair steps with flat layers, none with curved layers |
+| Hollow, 3 mm deep | The nozzle moving down into a surface without scraping its sides |
+| Flat back of the top, at 12 mm | Flat areas stay flat, and join the curved areas without a seam |
+| Straight hole through the slope of the hill | Holes and inner walls on a curved layer. The hole must stay round and upright |
+| Front wall cut through the hill and the hollow | The curved layers can be seen from the side |
+
+What it asks of the slicer and the printer:
+
+- The steepest slope is about 14 degrees.
+- The surface rises at most 3 mm above the nozzle tip within 25 mm of it, and 6 mm across the whole part. Compare this with the space around your own nozzle before printing.
+- If all layers bend evenly from the bed up, a 0.2 mm layer becomes 0.15 mm under the hollow and 0.25 mm under the hill. That is too thick for a 0.2 mm nozzle, so use 0.4 mm.
+
+Sliced flat at 0.2 mm, it should give 74 layers with paths, plus an empty one exactly at the top, and 147 closed loops. The slicer also reports about 27 open chains. Those are specks shorter than 0.05 mm around the hole and the rounded corners, not gaps in the part.
+
+To change the shape, edit and run `make_non_planar_test.py`. For example, this makes a part twice as steep (about 28 degrees), for testing collision checks:
+
+```
+python make_non_planar_test.py --height 5.9 --name non-planar-test-steep
+```
