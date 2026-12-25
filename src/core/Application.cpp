@@ -224,6 +224,10 @@ namespace core {
     }
 
     void Application::shutdown() {
+        // Everything below can wait for background work, with the window still
+        // on screen. This shows that the app is closing.
+        if (m_uiAdapter) m_uiAdapter->showWaitCursor();
+
         if (m_loadingThread.joinable()) {
             m_loadingThread.join();
         }

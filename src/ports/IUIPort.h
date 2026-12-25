@@ -32,6 +32,9 @@ struct IUIPort {
     virtual void beginFrame() = 0;
     virtual void render() = 0;
     virtual void endFrame() = 0;
+    // Shows the system's wait cursor until the next frame. For closing the app,
+    // where no more frames follow.
+    virtual void showWaitCursor() = 0;
     virtual void setMenubarCallback(const std::function<void()>& menubarCallback) = 0;
     virtual void setRibbonbarCallback(const std::function<void()>& ribbonbarCallback) = 0;
 
