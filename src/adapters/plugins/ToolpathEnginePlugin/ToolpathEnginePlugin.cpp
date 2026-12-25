@@ -116,7 +116,7 @@ public:
 
         if (m_eventBus && m_modelCache && m_workspaceStore && m_config)
         {
-            // payload = buildPlateId. Fired by the UI (SlicerCorePlugin)
+            // payload = buildPlateId. Fired by the UI (ApplicationUiPlugin)
             // whenever the user actually triggers a slice, not automatic.
             m_subscriptions.add(*m_eventBus, "run.pipeline", [this](const std::string& buildPlateId)
                 {

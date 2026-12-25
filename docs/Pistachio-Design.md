@@ -64,7 +64,7 @@ Pistachio uses a hexagonal structure with hot-swappable plugins.
 - Plugins can be replaced while the app runs. Today this works for UI plugins only.
 - Long term, the plugin framework moves to its own repository and Pistachio is an application built on it. See [Pistachio-Core](Pistachio-Core.md#the-bigger-goal-a-separate-plugin-framework).
 
-The code does not fully follow this yet. Much of the core logic still sits in the `SlicerCorePlugin` UI plugin.
+The code does not fully follow this yet. For example, the app can have only one workspace open, and the slicing engine cannot be swapped for another yet.
 
 ## How A/B testing fits together (Proposed)
 
@@ -95,7 +95,7 @@ We build the planar slicer first, without designing these out:
 
 ## Order of work (Proposed)
 
-1. **Core:** split `SlicerCorePlugin` into a service plugin and a UI plugin, with interfaces that work with more than one workspace. Prove it with a small command line that runs without the UI. Then define the slicing engine interface and move the current engine behind it. The steps are in [Pistachio-Core](Pistachio-Core.md#splitting-slicercoreplugin).
+1. **Core:** split `SlicerCorePlugin` into a service plugin and a UI plugin (done), with interfaces that work with more than one workspace. Prove it with a small command line that runs without the UI. Then define the slicing engine interface and move the current engine behind it. The steps are in [Pistachio-Core](Pistachio-Core.md#splitting-slicercoreplugin).
 2. **Toolpath and G-code parser:** load a G-code file into the existing viewer.
 3. **PrusaSlicer plugin:** slice the same plate with both and compare them.
 4. **Kinetica:** finish the planar slicer, including G-code output, using the comparison to check it.

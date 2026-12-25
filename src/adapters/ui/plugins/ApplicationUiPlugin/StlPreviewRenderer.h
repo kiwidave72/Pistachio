@@ -11,7 +11,7 @@
 // - Renders to an offscreen FBO; call getTexture() for ImGui::Image()
 //
 // No dependency on ports::IRendererPort or any host renderer.
-// Place at: src/adapters/ui/plugins/SlicerCorePlugin/core/StlPreviewRenderer.h
+// Place at: src/adapters/ui/plugins/ApplicationUiPlugin/StlPreviewRenderer.h
 // -----------------------------------------------------------------------
 
 #include <string>

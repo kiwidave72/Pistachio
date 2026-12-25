@@ -487,59 +487,6 @@ foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
 endforeach()
 
 # -------------------------
-# pistachio_slicer_core plugin
-# -------------------------
-add_library(pistachio_slicer_core SHARED
-    src/adapters/ui/plugins/SlicerCorePlugin/core/SlicerCorePlugin.cpp
-    src/adapters/ui/plugins/SlicerCorePlugin/core/StlPreviewRenderer.cpp
-    src/adapters/ui/plugins/SlicerCorePlugin/core/StartupSplash.cpp
-    
-    src/adapters/ui/plugins/SlicerCorePlugin/domain/Project.cpp
-
-    src/adapters/ui/plugins/SlicerCorePlugin/core/BuildPlateRenderer.cpp
-    src/adapters/ui/plugins/SlicerCorePlugin/domain/BoundaryBox.h
-    src/adapters/ui/plugins/SlicerCorePlugin/domain/BoundaryBox.cpp
- 
-    src/adapters/ui/plugins/SlicerCorePlugin/core/EditableSceneGLRender.cpp
-    src/adapters/ui/plugins/SlicerCorePlugin/core/MultiPlateSceneGLRender.cpp
-
-    src/adapters/rendering/CameraGizmoGLRender.cpp
-    src/adapters/rendering/RenderModel.cpp
-
-)
-
-target_include_directories(pistachio_slicer_core PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/ports
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/adapters/ui/plugins/SlicerCorePlugin
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/adapters/ui/plugins/SlicerCorePlugin/core
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/adapters/ui/plugins/SlicerCorePlugin/domain
-    "${IMGUI_DIR}"
-    "${IMGUI_DIR}/backends"
-    "${IMGUI_CUSTOM_DIR}"
-    ${GLM_DIR}
-    ${STB_DIR}
-)
-
-target_compile_definitions(pistachio_slicer_core PRIVATE
-    PISTACHIO_VERSION="${PROJECT_VERSION}")
-
-target_link_libraries(pistachio_slicer_core PRIVATE
-    pistachio_core
-    imgui
-    nlohmann_json
-)
-
-foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
-    string(TOUPPER "${cfg}" CFGU)
-    set_target_properties(pistachio_slicer_core PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/plugins"
-        LIBRARY_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/plugins"
-        ARCHIVE_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/lib/${cfg}"
-    )
-endforeach()
-
-# -------------------------
 # pistachio_toolpath_visualization (ToolpathVisualizationPlugin � IUiModule)
 # -------------------------
 add_library(pistachio_toolpath_visualization SHARED
@@ -709,16 +656,40 @@ endforeach()
 # -------------------------
 add_library(pistachio_application_ui SHARED
     src/adapters/ui/plugins/ApplicationUiPlugin/ApplicationUiPlugin.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViewport.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/CameraGizmoOverlay.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/EditableSceneGLRender.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/MultiPlateMinimap.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/MultiPlateSceneGLRender.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/PlateCycler.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/StartupSplash.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/StlPreviewRenderer.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.cpp
+
+    src/adapters/rendering/CameraGizmoGLRender.cpp
+    src/adapters/rendering/RenderModel.cpp
 )
 
 target_include_directories(pistachio_application_ui PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ports
 )
+
+target_compile_definitions(pistachio_application_ui PRIVATE
+    PISTACHIO_VERSION="${PROJECT_VERSION}")
 
 target_link_libraries(pistachio_application_ui PRIVATE
     pistachio_core
     imgui
 )
+
+# The app loads every DLL in "plugins", so the plugin this one replaces has to
+# go from existing build folders. Both would draw the same windows.
+foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
+    file(REMOVE "${CMAKE_BINARY_DIR}/bin/${cfg}/plugins/pistachio_slicer_core.dll")
+endforeach()
 
 foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
     string(TOUPPER "${cfg}" CFGU)

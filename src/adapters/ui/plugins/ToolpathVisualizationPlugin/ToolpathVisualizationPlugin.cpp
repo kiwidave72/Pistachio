@@ -20,7 +20,7 @@
 // IUiModule (not IServiceModule) — needs UI-thread/GL context access,
 // Phase 2 of the two-phase loader. render() is deliberately near-empty:
 // registers a renderer at onLoad(), does nothing per-frame afterward.
-// SlicerCorePlugin's own ViewportController decides when/whether
+// ApplicationUiPlugin's own ViewportController decides when/whether
 // TestGridGLRender::render() actually gets called — never automatic.
 //
 // Test-proof scope only: TestGridGLRender exists purely to confirm

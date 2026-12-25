@@ -1,0 +1,79 @@
+#pragma once
+
+#include "adapters/rendering/ViewportController.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/EditableSceneGLRender.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/MultiPlateSceneGLRender.h"
+
+#include <memory>
+
+// The two 3D scenes of the open workspace, the camera they share, and
+// switching between them:
+// - editable_scene shows the current plate, centered at the world origin.
+// - multi_plate_scene shows all plates of the project in a grid.
+class BuildPlateViews
+{
+public:
+    explicit BuildPlateViews(ApplicationContext& ctx);
+    ~BuildPlateViews();
+
+    BuildPlateViews(const BuildPlateViews&) = delete;
+    BuildPlateViews& operator=(const BuildPlateViews&) = delete;
+
+    // Once, after the first library scan. Until then ready() is false and the
+    // functions below do nothing.
+    void create();
+    bool ready() const { return m_editableScene && m_multiPlateScene; }
+
+    // Point both scenes at the current workspace. Call after anything that
+    // changes or replaces its projects, plates or parts.
+    void refresh();
+
+    // Call once per frame, before drawing. Follows navigation() and finishes
+    // a switch between the views.
+    void update();
+
+    // Between one plate and all plates, animated.
+    void toggle();
+    void switchToMultiPlate();
+    void switchToEditable(domain::v1::BuildPlate* targetPlate);
+
+    // No animation. For the plate cycler.
+    void showPlateNow(domain::v1::BuildPlate* plate);
+
+    bool isEditableActive() const { return m_controller.activeId() == "editable_scene"; }
+    bool isMultiPlateActive() const { return m_controller.activeId() == "multi_plate_scene"; }
+
+    ViewportController& controller() { return m_controller; }
+    MultiPlateSceneLayout* multiPlateLayout() { return m_multiPlateScene ? &m_multiPlateScene->sceneLayout() : nullptr; }
+
+    // Of the main viewport in the last frame. Switching views needs it, and
+    // can be started from outside the viewport.
+    void setAspect(float aspect) { m_aspect = aspect; }
+    float aspect() const { return m_aspect; }
+
+private:
+    CameraState editableSceneDefaultCamera() const;
+
+    ApplicationContext& m_ctx;
+    ViewportController m_controller;
+    std::unique_ptr<EditableSceneGLRender> m_editableScene;
+    std::unique_ptr<MultiPlateSceneGLRender> m_multiPlateScene;
+
+    // True while multi_plate_scene is fading itself out ahead of an
+    // impending swap to editable_scene -- see switchToEditable() and
+    // update(). multi_plate_scene must stay
+    // the active renderer for the ghost fade to actually be visible
+    // (it's the one drawing itself translucent), so the renderer swap is
+    // deferred until the fade completes rather than happening immediately.
+    bool m_pendingSwitchToEditable = false;
+
+    float m_aspect = 16.0f / 9.0f;
+
+    // Set on every frame the camera is mid-animateTo(); used to detect
+    // the exact frame a transition settles, so we can log what the
+    // camera actually ended up at -- confirms whether the transition
+    // truly converges to what animateTo() was given, or something else
+    // changes it afterward.
+    bool m_wasCameraAnimating = false;
+};

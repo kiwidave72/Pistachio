@@ -1,0 +1,432 @@
+#include "adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.h"
+
+#include "adapters/loaders/StlLoaderAdapter.h"
+
+#include <imgui.h>
+#include <imgui_internal.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+
+namespace {
+
+    void sectionHeader(const char* title)
+    {
+        ImGui::Spacing();
+        ImVec2 p0 = ImGui::GetCursorScreenPos();
+        float  w = ImGui::GetContentRegionAvail().x;
+        ImGui::GetWindowDrawList()->AddRectFilled(
+            p0, ImVec2(p0.x + w, p0.y + 26.0f),
+            ImGui::GetColorU32(ImVec4(1, 1, 1, 0.05f)), 3.0f);
+        ImGui::SetCursorScreenPos(ImVec2(p0.x + 6.0f, p0.y + 5.0f));
+        ImGui::TextUnformatted(title);
+        ImGui::SetCursorScreenPos(ImVec2(p0.x, p0.y + 32.0f));
+        ImGui::Spacing();
+    }
+
+    void readOnlyRow(const char* key, const std::string& value)
+    {
+        if (value.empty()) return;
+        ImGui::PushStyleColor(ImGuiCol_Text,
+            ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextUnformatted(key);
+        ImGui::PopStyleColor();
+        ImGui::SameLine();
+        ImGui::TextWrapped("%s", value.c_str());
+        ImGui::Spacing();
+    }
+
+} // namespace
+
+void PartsPanel::render()
+{
+    if (!m_open) return;
+
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar |
+        ImGuiWindowFlags_NoScrollWithMouse;
+
+    ImGui::SetNextWindowSize(ImVec2(360, 700), ImGuiCond_FirstUseEver);
+
+    if (!ImGui::Begin("Slicer", &m_open, flags))
+    {
+        ImGui::End();
+        return;
+    }
+
+    // TODO: trigger slice
+    ImGui::Button("Slice Now");
+
+    ImGui::Separator();
+    ImGui::Spacing();
+
+    renderSplitView();
+
+    ImGui::End();
+}
+
+// Tree on top, then properties, then the preview.
+void PartsPanel::renderSplitView()
+{
+    const float splitterH = 6.0f;
+    const float minTree = 60.0f;
+    const float minProps = 60.0f;
+    const float minPreview = 60.0f;
+    const float avail = ImGui::GetContentRegionAvail().y;
+
+    // Clamp tree height
+    m_treeHeight = ImClamp(m_treeHeight, minTree, avail - minProps - minPreview - splitterH * 2);
+    // Clamp preview height
+    m_previewHeight = ImClamp(m_previewHeight, minPreview, avail - m_treeHeight - minProps - splitterH * 2);
+
+    // ---- Tree ----
+    ImGui::BeginChild("##slicer_tree", ImVec2(0, m_treeHeight), true,
+        ImGuiWindowFlags_HorizontalScrollbar);
+
+    // Capture the wheel before anything else consumes it.
+    ImGuiContext& g = *GImGui;
+    if (ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
+    {
+        float wheel = g.IO.MouseWheel;
+        if (wheel != 0.0f)
+        {
+            ImGuiWindow* window = ImGui::GetCurrentWindow();
+            window->Scroll.y -= wheel * window->CalcFontSize() * 3.0f;
+            window->Scroll.y = ImClamp(window->Scroll.y, 0.0f, window->ScrollMax.y);
+        }
+    }
+
+    renderTree();
+    ImGui::EndChild();
+
+    // ---- Splitter: tree / properties ----
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1, 1, 1, 0.08f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1, 1, 1, 0.15f));
+    ImGui::Button("##split1", ImVec2(-1, splitterH));
+    ImGui::PopStyleColor(3);
+    if (ImGui::IsItemActive())
+    {
+        float delta = ImGui::GetIO().MouseDelta.y;
+        float newTop = m_treeHeight + delta;
+        if (newTop >= minTree && (avail - newTop - m_previewHeight - splitterH * 2) >= minProps)
+            m_treeHeight = newTop;
+    }
+    if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+
+    // ---- Properties ----
+    float propsHeight = avail - m_treeHeight - m_previewHeight - splitterH * 2;
+    propsHeight = std::max(propsHeight, minProps);
+    ImGui::BeginChild("##slicer_props", ImVec2(0, propsHeight), true);
+    renderProperties();
+    ImGui::EndChild();
+
+    // ---- Splitter: properties / preview ----
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1, 1, 1, 0.08f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1, 1, 1, 0.15f));
+    ImGui::Button("##split2", ImVec2(-1, splitterH));
+    ImGui::PopStyleColor(3);
+    if (ImGui::IsItemActive())
+    {
+        float delta = ImGui::GetIO().MouseDelta.y;
+        float newPreview = m_previewHeight - delta;
+        if (newPreview >= minPreview && (avail - m_treeHeight - newPreview - splitterH * 2) >= minProps)
+            m_previewHeight = newPreview;
+    }
+    if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+
+    // ---- Preview ----
+    ImGui::BeginChild("##slicer_preview", ImVec2(0, m_previewHeight), false);
+    renderPreview();
+    ImGui::EndChild();
+}
+
+void PartsPanel::renderTree()
+{
+    domain::v1::Project* project = m_ctx.navigation().currentProject();
+
+    if (!project)
+    {
+        ImGui::TextDisabled("No project loaded.");
+        return;
+    }
+    ImGuiTreeNodeFlags rootFlags =
+        ImGuiTreeNodeFlags_DefaultOpen |
+        ImGuiTreeNodeFlags_SpanAvailWidth;
+
+    const std::string& projName = project->name.empty()
+        ? "Project" : project->name;
+
+    bool rootOpen = ImGui::TreeNodeEx("##proj_root", rootFlags);
+    ImGui::SameLine();
+    ImGui::TextUnformatted(projName.c_str());
+
+    if (rootOpen)
+    {
+        bool platesOpen = ImGui::TreeNodeEx("##Build_plates", rootFlags);
+        ImGui::SameLine();
+        ImGui::TextUnformatted("Build Plates");
+
+        if (platesOpen)
+        {
+            for (auto& plate : project->buildPlates)
+            {
+                if (plate) renderBuildPlates(plate);
+            }
+            ImGui::TreePop();
+        }
+
+        // The scanned STL library is separate from the workspace's own project.
+        for (auto& folder : m_ctx.library()->folders())
+            renderFolder(folder);
+
+        ImGui::TreePop();
+    }
+}
+
+void PartsPanel::renderBuildPlates(domain::v1::BuildPlate* plate)
+{
+    ImGui::PushID(plate->Id.c_str());
+
+    const bool isCurrent = (m_ctx.navigation().currentBuildPlateId() == plate->Id);
+    const std::string label = (plate->name.empty() ? std::string("Build Plate") : plate->name)
+        + "  (" + std::to_string(plate->modelInstances.size()) + ")###plate";
+
+    // BuildPlateViews::update() points the 3D view at whichever plate is current.
+    if (ImGui::Selectable(label.c_str(), isCurrent, ImGuiSelectableFlags_SpanAllColumns))
+        m_ctx.navigation().setBuildPlate(plate->Id);
+
+    auto& selection = m_ctx.navigation().selection();
+
+    ImGui::Indent();
+    for (auto& instance : plate->modelInstances)
+    {
+        if (!instance) continue;
+
+        ImGui::PushID(instance->id.c_str());
+        const std::string partLabel = (instance->name.empty() ? std::string("Part") : instance->name) + "###part";
+        if (ImGui::Selectable(partLabel.c_str(), selection.isSelected(instance->id)))
+        {
+            // Switching plates clears the selection, so do that first.
+            m_ctx.navigation().setBuildPlate(plate->Id);
+
+            if (ImGui::GetIO().KeyCtrl) selection.toggle(instance->id);
+            else                        selection.select(instance->id, false);
+        }
+        ImGui::PopID();
+    }
+    ImGui::Unindent();
+
+    ImGui::PopID();
+}
+
+void PartsPanel::renderFolder(const ProjectFolder& folder)
+{
+    ImGuiTreeNodeFlags flags =
+        ImGuiTreeNodeFlags_DefaultOpen |
+        ImGuiTreeNodeFlags_OpenOnArrow |
+        ImGuiTreeNodeFlags_SpanAvailWidth;
+
+    ImGui::PushID(folder.Id);
+
+    bool open = ImGui::TreeNodeEx("##f", flags);
+    ImGui::SameLine();
+    ImGui::TextColored(ImVec4(0.85f, 0.75f, 0.35f, 1.0f), "[F]");
+    ImGui::SameLine();
+
+    std::string label = folder.name;
+    int total = folder.totalAssetCount();
+    if (total > 0)
+        label += "  (" + std::to_string(total) + ")";
+    ImGui::TextUnformatted(label.c_str());
+
+    if (open)
+    {
+        for (auto& asset : folder.importedAssets)
+            renderAsset(*asset);
+
+        for (auto& sub : folder.folders)
+            renderFolder(sub);
+
+        ImGui::TreePop();
+    }
+
+    ImGui::PopID();
+}
+
+void PartsPanel::renderAsset(const ImportedAsset& asset)
+{
+    bool selected = m_selectedAssets.count(asset.Id) > 0;
+
+    ImGui::PushID(asset.Id.c_str());
+
+    // Indent to align with tree node labels
+    float indent = ImGui::GetTreeNodeToLabelSpacing();
+    ImGui::Indent(indent);
+
+    // Icon — coloured by accent status
+    ImVec4 iconCol = asset.isAccent
+        ? ImVec4(0.40f, 0.80f, 1.00f, 1.0f)
+        : ImVec4(0.65f, 0.65f, 0.65f, 1.0f);
+    ImGui::TextColored(iconCol, "[S]");
+    ImGui::SameLine();
+
+    // Build label
+    std::string label = asset.name;
+    if (asset.quantity > 1)
+        label += "  x" + std::to_string(asset.quantity);
+    if (asset.isAccent)
+        label += "  [A]";
+
+    // Selectable covers the full remaining width and handles click reliably
+    if (ImGui::Selectable(label.c_str(), selected,
+        ImGuiSelectableFlags_SpanAllColumns))
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        if (io.KeyCtrl)
+        {
+            // Ctrl+click — toggle this item
+            if (selected)
+                m_selectedAssets.erase(asset.Id);
+            else
+                m_selectedAssets.insert(asset.Id);
+        }
+        else if (io.KeyShift && !m_selectedAssets.empty())
+        {
+            // Shift+click — range select (requires knowing render order)
+            // Simple version: just add this item
+            m_selectedAssets.insert(asset.Id);
+        }
+        else
+        {
+            // Plain click — select only this item
+            m_selectedAssets.clear();
+            m_selectedAssets.insert(asset.Id);
+
+            StlLoaderAdapter loader = StlLoaderAdapter(*m_ctx.modelCache);
+            if (loader.load(asset.fileLocation))
+            {
+                m_preview.loadMesh(loader.getMesh());
+            }
+        }
+    }
+
+    ImGui::Unindent(indent);
+    ImGui::PopID();
+
+    if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None))
+    {
+        // Dragging a part that isn't selected drags just that part.
+        if (m_selectedAssets.count(asset.Id) == 0)
+        {
+            m_selectedAssets.clear();
+            m_selectedAssets.insert(asset.Id);
+        }
+
+        std::string flattenedPayload = "";
+
+        for (std::string selectedId : m_selectedAssets) {
+            for (auto& assetItem : m_ctx.modelCache->assets) {
+                if (assetItem.first == selectedId) {
+                    flattenedPayload = flattenedPayload + assetItem.second->fileLocation.c_str() + "\n";
+                    break;
+                }
+            }
+        }
+
+        ImGui::SetDragDropPayload("ASSET_PATHS", flattenedPayload.data(), flattenedPayload.size());
+
+        if (m_selectedAssets.size() == 1) {
+            ImGui::Text("Dragging: %s", flattenedPayload.c_str());
+        }
+        else {
+            ImGui::Text("Dragging %d assets to Build Plate", (int)m_selectedAssets.size());
+        }
+
+        ImGui::EndDragDropSource();
+    }
+}
+
+void PartsPanel::renderProperties()
+{
+    if (m_selectedAssets.size() == 0 || m_selectedAssets.size() > 1)
+    {
+        ImGui::TextDisabled("Select a file to view properties.");
+        return;
+    }
+    if (m_selectedAssets.size() == 1)
+    {
+        std::string item = *m_selectedAssets.begin();
+
+        auto it = m_ctx.modelCache->assets.find(item);
+        if (it == m_ctx.modelCache->assets.end() || !it->second)
+        {
+            ImGui::TextDisabled("Selection no longer valid.");
+            return;
+        }
+
+        domain::v1::ImportedAsset& asset = *it->second;
+
+        sectionHeader("Asset Properties");
+
+        // Editable name
+        {
+            char buf[256] = {};
+            std::snprintf(buf, sizeof(buf), "%s", asset.name.c_str());
+            if (ImGui::InputText("Name##n", buf, sizeof(buf)))
+                asset.name = buf;
+        }
+
+        // Quantity — writes back to asset directly
+        ImGui::InputInt("Quantity##q", &asset.quantity);
+        if (asset.quantity < 1) asset.quantity = 1;
+
+        // Accent flag
+        ImGui::Checkbox("Accent [A]##a", &asset.isAccent);
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        // Read-only info
+        readOnlyRow("Label", asset.label);
+        readOnlyRow("File", asset.fileName);
+        readOnlyRow("Location", asset.fileLocation);
+        if (!asset.description.empty())
+            readOnlyRow("Notes", asset.description);
+    }
+}
+
+void PartsPanel::renderPreview()
+{
+    // Use the child window's inner size — guaranteed non-zero since
+    // we're inside BeginChild("##slicer_preview")
+    ImVec2 avail = ImGui::GetContentRegionAvail();
+    uint32_t w = (uint32_t)std::max(4.0f, avail.x);
+    uint32_t h = (uint32_t)std::max(4.0f, avail.y);
+
+    // Tick auto-rotation
+    m_preview.paused = ImGui::IsWindowHovered();
+    m_preview.tick(ImGui::GetIO().DeltaTime);
+
+    if (m_preview.isLoaded())
+    {
+        m_preview.render(w, h);
+        void* tex = m_preview.getTexture();
+        if (tex)
+        {
+            ImGui::Image((ImTextureID)(intptr_t)tex,
+                ImVec2((float)w, (float)h),
+                ImVec2(0, 1), ImVec2(1, 0)); // flip UV Y
+        }
+        else
+        {
+            ImGui::TextColored(ImVec4(1, 0, 0, 1), "No texture.");
+        }
+    }
+    else
+    {
+        ImGui::TextDisabled("Select an asset to preview.");
+    }
+}

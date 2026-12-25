@@ -15,8 +15,8 @@ The second half of this document is the [service architecture refactor](#pistach
 | 3. Two-phase plugin loading | Done. Service plugins load first, then UI plugins |
 | 4. `IContributionRegistry` split | The interface exists, but `ContributionRegistry` does not implement it yet |
 | Event bus | Done |
-| 5 and 6. Split `SlicerCorePlugin` into a service and a UI plugin | Not started. See [Splitting SlicerCorePlugin](#splitting-slicercoreplugin) |
-| 7. Headless test target | Not started |
+| 5 and 6. Split `SlicerCorePlugin` into a service and a UI plugin | Done. See [Splitting SlicerCorePlugin](#splitting-slicercoreplugin) |
+| 7. Headless test target | Not started, but [`pistachio_cli`](#command-line) runs the core without a window |
 
 ## Why plugins are built this way
 
@@ -51,7 +51,7 @@ Menus are cleaned up on unload, but other registrations are not always:
 - **Events:** the event bus outlives the plugins, so a handler left behind points into an unloaded DLL. This caused the crash on exit. Plugins now keep their handlers in `ports::EventSubscriptions` and call `clear()` in `onUnload()`.
 - **Tasks:** a background task is also code inside a plugin. `TaskRunner::shutdown()` waits for running tasks and drops the finished ones before the plugins unload at exit. A hot reload does not do this yet.
 - **Shared data:** objects that stay in the core after a plugin unloads must be created by the core. For models, use `domain::v1::createModel()` instead of `std::make_shared`.
-- **3D views:** the toolpath viewer removes one of its three renderers, and `SlicerCorePlugin` removes neither of its two.
+- **3D views:** the toolpath viewer removes one of its three renderers. `pistachio_application_ui` removes both of its own.
 
 **Proposed:** use the menu pattern for everything a plugin registers: menus, events, services and 3D views. The host stores each registration under the plugin's ID and removes it on unload, so a plugin cannot forget.
 
@@ -95,23 +95,24 @@ The Slice button shows why. It raises the event `run.pipeline` today, and if not
 
 ## Splitting SlicerCorePlugin
 
-`SlicerCorePlugin` does too much. The goals are:
+`SlicerCorePlugin` did too much, so it is now split into `pistachio_application` and `pistachio_application_ui`. The goals were:
 
 - Split it into a plugin for business logic (3D models, build plates and so on) and a plugin for the UI.
 - Move the controllers inside `SlicerCorePlugin.cpp` into their own files, or into services.
 - Get a headless command line working, to prove that the core works without ImGui or OpenGL.
 
-### Where the code goes (Proposed)
+### Where the code went
 
-| Code today | Goes to |
+| Code in `SlicerCorePlugin` | Now in |
 | --- | --- |
 | Load, save, arrange, add parts, undo snapshots, `ModelInstanceFactory` | `pistachio_application` (**done**) |
 | `FolderScanner`, `CachedFolderScanner` | `src/adapters/scanning`, with `FolderScanner` built into `pistachio_core` (**done**), because `domain/Project` uses it |
 | `RecentWorkspaces` and the library scan | `pistachio_application` (**done**) |
 | `NavigationManager` and `SelectionManager` (current project, plate and selected parts) | `pistachio_application` (**done**). The part under the mouse stays in the UI |
 | Opening and creating workspaces | `pistachio_application` (**done**), with the dialogs left in the UI |
-| The rest of the `SlicerCorePlugin` class, about 2,400 lines | `pistachio_application_ui`, in separate files for the viewport and camera, plate switching, panels, menus and splash |
-| `BuildPlateRenderer`, the scene renderers and layouts, `StlPreviewRenderer`, `StartupSplash` | `pistachio_application_ui` |
+| The rest of the `SlicerCorePlugin` class, about 2,300 lines | `pistachio_application_ui` (**done**), in the files listed below |
+| The scene renderers and layouts, `StlPreviewRenderer`, `StartupSplash` | `pistachio_application_ui` (**done**) |
+| `BuildPlateRenderer`, `SlicerService`, `domain/Project`, `domain/BoundaryBox` | Not moved. Nothing uses them, so they are no longer built, but the files are still in `SlicerCorePlugin` |
 | `SceneController` | Deleted. It was declared but never used |
 
 ### Keeping the core headless
@@ -126,7 +127,7 @@ The Slice button shows why. It raises the event `run.pipeline` today, and if not
 
 The app should build and work after every step.
 
-`pistachio_application` is in `src/adapters/plugins/ApplicationPlugin`. It provides these services, which `SlicerCorePlugin` now calls:
+`pistachio_application` is in `src/adapters/plugins/ApplicationPlugin`. It provides these services, which `pistachio_application_ui` calls:
 
 - `ports::IWorkspaceService`: create, load, save, add parts and arrange.
 - `ports::IWorkspaceHistory`: undo and redo, with a separate history for each workspace. It publishes `workspace.history.changed` after every change.
@@ -136,12 +137,24 @@ The app should build and work after every step.
 
 The first three take the workspace to work on, and build plates are passed by id. The STL library and the recent files are shared by all workspaces. With this, step 1 is done.
 
-`pistachio_application_ui` is in `src/adapters/ui/plugins/ApplicationUiPlugin`. It loads, but is still empty.
+`pistachio_application_ui` is in `src/adapters/ui/plugins/ApplicationUiPlugin`. Each part of the UI has its own file:
+
+| File | What it does |
+| --- | --- |
+| `ApplicationUiPlugin` | Creates the parts below and connects them to the menus, the ribbon and events |
+| `ApplicationContext` | The services and stores that the parts share |
+| `WorkspaceActions` | What the menus and buttons do: new, open, save, undo, arrange, add parts, slice |
+| `PartsPanel` | The "Slicer" window: the tree, the properties and the part preview |
+| `BuildPlateViews` | The one-plate and all-plates 3D scenes, their camera, and switching between them |
+| `BuildPlateViewport` | The "Build Plate" window: draws the view and handles the mouse |
+| `CameraGizmoOverlay`, `MultiPlateMinimap` | Drawn on top of the viewport |
+| `PlateCycler` | Switching plates with Ctrl+Q |
+| `StartupSplash` | The startup splash screen |
 
 1. **Move the services** (done) into `pistachio_application`, behind interfaces in `pistachio_core`. The interfaces take a workspace from the start, as described in [Several workspaces at once](#several-workspaces-at-once).
 2. **Clean the core** (done) so that `pistachio_core` and the service plugins build without ImGui or OpenGL.
 3. **Build `pistachio_cli`** (done), which opens a workspace, arranges a plate and slices it. See [Command line](#command-line).
-4. **Split the UI class** into separate files and rename the plugin to `pistachio_application_ui`.
+4. **Split the UI class** (done) into separate files and rename the plugin to `pistachio_application_ui`.
 5. **Separate the framework** from Pistachio code inside this repository, including the rename to `Runtime`.
 6. **Move the framework** to its own repository, under its own name.
 
@@ -180,7 +193,7 @@ This is a major change, because the app assumes one open workspace today. `IAppl
 - `Application` owns one workspace store, one toolpath store, one current model and one sketch document.
 - The two stores are registered once for the whole app, so every plugin gets "the" workspace and "the" toolpath.
 - Events do not say which workspace they are about.
-- `SlicerCorePlugin` holds one undo history and one selection. Both are lost when it reloads.
+- `pistachio_application_ui` shows one workspace. The undo history and selection behind it are already kept separately for each workspace, in `pistachio_application`.
 
 **Proposed:** split the state in two.
 

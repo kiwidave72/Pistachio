@@ -1,0 +1,42 @@
+#pragma once
+
+#include "adapters/ui/ContributionRegistry.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/CameraGizmoOverlay.h"
+
+// The "Build Plate" window: draws the active 3D view with its overlays, and
+// turns mouse input into camera moves and selection.
+class BuildPlateViewport
+{
+public:
+    // registry may be null, then nothing can be dropped on the viewport.
+    BuildPlateViewport(ApplicationContext& ctx, BuildPlateViews& views, adapters::ContributionRegistry* registry)
+        : m_ctx(ctx), m_views(views), m_registry(registry) {}
+
+    // inputEnabled is false while something modal is on top.
+    void render(bool inputEnabled);
+
+private:
+    void renderView(bool inputEnabled);
+    void renderLayerControls(ImVec2 viewportTopLeft, ImVec2 avail);
+
+    // The ray through a pixel of the viewport.
+    struct Ray { glm::vec3 origin, direction; };
+    Ray mouseRay(ImVec2 viewportTopLeft, uint32_t w, uint32_t h);
+
+    ApplicationContext& m_ctx;
+    BuildPlateViews& m_views;
+    adapters::ContributionRegistry* m_registry;
+    CameraGizmoOverlay m_gizmo;
+    bool m_open = true;
+
+    // Camera drag state. "Armed" means the button-down that
+    // started the drag wasn't on top of a model part, decided once at
+    // click time and held for the duration of that drag (re-testing every
+    // frame would let a rotate flip into un-armed mid-drag if the cursor
+    // happened to cross a part).
+    bool m_orbiting = false;
+    bool m_orbitArmed = false;
+    bool m_panning = false;
+};

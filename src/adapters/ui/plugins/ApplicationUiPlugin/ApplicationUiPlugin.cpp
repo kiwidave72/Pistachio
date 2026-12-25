@@ -1,6 +1,24 @@
+#include "adapters/ui/ContributionRegistry.h"
+#include "adapters/ui/IconsFontAwesomeRegular.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViewport.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/PlateCycler.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/StartupSplash.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
 #include "adapters/ui/plugins/UiModuleApi.h"
+#include "ports/Contributions.h"
+#include "ports/EventSubscriptions.h"
+#include "ports/ITaskProgressReporter.h"
 
+#include <chrono>
 #include <cstdio>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
 
 // -----------------------------------------------------------------------
 // ApplicationUiPlugin (pistachio_application_ui)
@@ -9,26 +27,235 @@
 // the splash screen. ImGui and OpenGL are allowed here. Business logic
 // belongs in ApplicationPlugin, reached through the service registry.
 //
-// It draws nothing yet. The UI moves here from SlicerCorePlugin, see
-// "Splitting SlicerCorePlugin" in docs/Pistachio-Core.md.
+// This file creates the parts of the UI and connects them to the menus, the
+// ribbon and events. Each part has its own file.
 // -----------------------------------------------------------------------
+
+namespace {
+
+    // The parts refer to each other, so the order matters.
+    struct Ui
+    {
+        Ui(core::IApplication& app, adapters::ContributionRegistry* registry, GLFWwindow* window)
+            : ctx(app)
+            , views(ctx)
+            , actions(ctx, views, splash, window)
+            , parts(ctx)
+            , viewport(ctx, views, registry)
+            , cycler(ctx, views)
+        {
+        }
+
+        ApplicationContext ctx;
+        StartupSplash splash;
+        BuildPlateViews views;
+        WorkspaceActions actions;
+        PartsPanel parts;
+        BuildPlateViewport viewport;
+        PlateCycler cycler;
+    };
+
+}
 
 class ApplicationUiPlugin final : public IUiModule
 {
 public:
-    void onLoad(UiHostServices&, domain::DataContext&) override
+    void onLoad(UiHostServices& svc, domain::DataContext&) override
     {
         printf("[ApplicationUi] onLoad\n");
+
+        if (!ApplicationContext(*svc.application).isComplete())
+        {
+            printf("[ApplicationUi] pistachio_application is not loaded, nothing to show\n");
+            return;
+        }
+
+        m_registry = static_cast<adapters::ContributionRegistry*>(svc.registry);
+        m_taskReporter = svc.application->services().resolve<ports::ITaskProgressReporter>();
+        m_ui = std::make_unique<Ui>(*svc.application, m_registry, static_cast<GLFWwindow*>(svc.window));
+        auto& ctx = m_ui->ctx;
+
+        // Keeps what is open if this plugin is reloaded.
+        bool isEmpty = false;
+        ctx.workspace->read([&](const domain::v1::Workspace& ws) { isEmpty = ws.projects.empty(); });
+        if (isEmpty) ctx.workspaces()->createNew(*ctx.workspace);
+
+        subscribe();
+        if (m_registry)
+        {
+            addMenus();
+            addRibbon();
+            addDropTarget();
+        }
+
+        ctx.library()->scan();
+        m_ui->splash.open(ctx.library()->folder());
+
+        printf("[ApplicationUi] onLoad done\n");
     }
 
     void onUnload(UiHostServices&, domain::DataContext&) override
     {
         printf("[ApplicationUi] onUnload\n");
+        m_subscriptions.clear();
+        if (m_registry) m_registry->removeAllContributions(k_pluginId);
+        m_registry = nullptr;
+        m_ui.reset();
     }
 
     void render(UiHostServices&, domain::DataContext&) override
     {
+        if (!m_ui) return;
+
+        using Clock = std::chrono::high_resolution_clock;
+        const auto renderStart = Clock::now();
+
+        if (m_taskReporter) m_taskReporter->display();
+        const auto afterTaskRunner = Clock::now();
+
+        m_ui->parts.render();
+        const auto afterParts = Clock::now();
+
+        m_ui->viewport.render(!m_ui->splash.isOpen());
+        if (!m_ui->splash.isOpen()) m_ui->cycler.update();
+        renderSplash();
+
+        const auto renderEnd = Clock::now();
+        if (++m_frameCount % 30 == 0)
+        {
+            auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+            printf("[perf] TOTAL=%.2fms | taskRunnerUI=%.2fms | partsPanel=%.2fms | buildPlatePanel=%.2fms\n",
+                ms(renderStart, renderEnd), ms(renderStart, afterTaskRunner), ms(afterTaskRunner, afterParts), ms(afterParts, renderEnd));
+        }
     }
+
+private:
+    static constexpr const char* k_pluginId = "pistachio.application_ui";
+
+    void subscribe()
+    {
+        auto& bus = *m_ui->ctx.eventBus;
+
+        m_subscriptions.add(bus, "viewcontroler.setactive.toolpath_ribbon",
+            [this](const std::string&) { m_ui->views.controller().setActiveRenderer("toolpath_ribbon"); });
+
+        // The views are needed whether or not the scan found anything: without
+        // them Load, Arrange and the viewport have nothing to draw into.
+        m_subscriptions.add(bus, ports::k_stlLibraryScanFinished, [this](const std::string&)
+            {
+                if (m_ui->views.ready()) return;
+                m_ui->views.create();
+                m_ui->actions.arrange();
+                m_ui->views.refresh();
+            });
+
+        // Undo, redo and load replace the plates the views hold raw pointers to.
+        m_subscriptions.add(bus, ports::k_workspaceHistoryChanged,
+            [this](const std::string&) { m_ui->views.refresh(); });
+    }
+
+    void addMenus()
+    {
+        m_registry->contributeMenu(k_pluginId, "File", 100)->addSubMenu(
+            "recent_workspaces", "Recent Files", 10,
+            [this](ports::MenuContribution& menu) { m_ui->actions.populateRecentMenu(menu); },
+            nullptr,
+            [this]() { return m_ui->views.ready() && !m_ui->ctx.recentWorkspaces()->paths().empty(); });
+
+        m_registry->contributeMenu(k_pluginId, "Help", 900)->addItem(
+            "splash_screen", "Splash Screen", 10,
+            [this]() { m_ui->splash.open(m_ui->ctx.library()->folder()); });
+
+        auto* slicer = m_registry->contributeMenu(k_pluginId, "Slicer", 300);
+        slicer->addItem("slice_now", "Slice Now", 10, []() { /* TODO: trigger slice */ }, "Ctrl+Shift+S");
+        slicer->addSeparator(90);
+    }
+
+    void addRibbon()
+    {
+        auto* slicer = m_registry->contributeRibbon(k_pluginId, "Slicer", 300);
+        slicer->addButton("toggle_viewport", "Toggle View", "", 60, [this]() { m_ui->views.toggle(); });
+        slicer->addButton("slice_now", "Slice", ICON_FA_CUBES, 10, [this]() { m_ui->actions.slice(); });
+        slicer->addButton("project_panel", "Parts", "", 95, [this]() { m_ui->parts.toggle(); });
+        slicer->addSeparator(20);
+        slicer->addButton("arrange_build_plate", "Arrange", ICON_FA_TH, 20, [this]()
+            {
+                m_ui->actions.arrange();
+                m_ui->views.refresh();
+            });
+        slicer->addSeparator(30);
+        slicer->addButton("load_workspace", "Load", ICON_FA_FOLDER_OPEN, 30, [this]() { m_ui->actions.openWorkspaceDialog(); });
+        slicer->addButton("saveWorkspace", "Save", ICON_FA_FILE, 30, [this]() { m_ui->actions.save(); });
+        slicer->addSeparator(40);
+
+        auto* undoRedo = m_registry->contributeRibbon(k_pluginId, "UndoRedo", 400);
+        undoRedo->addButton("undo", "Undo", ICON_FA_UNDO, 40, [this]() { m_ui->actions.undo(); });
+        undoRedo->addButton("redo", "Redo", ICON_FA_REDO, 40, [this]() { m_ui->actions.redo(); });
+    }
+
+    // Parts dragged from the parts panel onto the viewport.
+    void addDropTarget()
+    {
+        m_registry->contributeDragDrop(k_pluginId, "ASSET_PATHS", 100)->onDrop = [this](const void* data, size_t size)
+            {
+                if (!data || size == 0) return;
+
+                // One path per line.
+                std::vector<std::string> paths;
+                std::istringstream lines(std::string(static_cast<const char*>(data), size));
+                for (std::string path; std::getline(lines, path);)
+                    if (!path.empty()) paths.push_back(path);
+
+                m_ui->actions.addParts(paths);
+            };
+    }
+
+    std::string libraryStatusText() const
+    {
+        const ports::IStlLibrary::Status status = m_ui->ctx.library()->status();
+        if (status.scanning) return "Scanning for STL files...";
+        if (status.failed) return "Could not scan this folder, check that it exists";
+        if (status.fileCount == 0) return "No STL files in this folder";
+        return std::to_string(status.fileCount) + (status.fileCount == 1 ? " STL file found" : " STL files found");
+    }
+
+    void renderSplash()
+    {
+        if (!m_ui->splash.isOpen()) return;
+
+        auto* library = m_ui->ctx.library();
+        const std::vector<std::string> recentPaths = m_ui->ctx.recentWorkspaces()->paths();
+
+        StartupSplash::State state;
+        state.scanning = library->status().scanning;
+        state.libraryFailed = library->status().failed;
+        state.libraryStatus = libraryStatusText();
+        state.recentPaths = &recentPaths;
+
+        StartupSplash::Actions actions;
+        actions.scanFolder = [this, library](const std::string& folder)
+            {
+                if (!library->setFolder(folder))
+                {
+                    m_ui->splash.setMessage("That STL folder does not exist, the setting was not changed");
+                    return;
+                }
+                library->scan();
+            };
+        actions.browseFolder = [this]() { return m_ui->actions.browseStlFolder(); };
+        actions.newWorkspace = [this]() { m_ui->actions.newWorkspace(); return true; };
+        actions.openWorkspace = [this]() { return m_ui->actions.openWorkspaceDialog(); };
+        actions.openRecent = [this](const std::string& path) { return m_ui->actions.openRecentWorkspace(path); };
+
+        m_ui->splash.render(state, actions);
+    }
+
+    // Null if pistachio_application is missing.
+    std::unique_ptr<Ui> m_ui;
+    adapters::ContributionRegistry* m_registry = nullptr;
+    ports::ITaskProgressReporter* m_taskReporter = nullptr;
+    ports::EventSubscriptions m_subscriptions;
+    int m_frameCount = 0;
 };
 
 // -----------------------------------------------------------------------
