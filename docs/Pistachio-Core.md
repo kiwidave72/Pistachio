@@ -239,6 +239,8 @@ To make this possible, `Application::initialize()` registers the core services i
 - The slicer is started with the `run.pipeline` event, and reports back only when it works, with `toolpathStore.updated`. A slicing interface would let the caller get the toolpath or an error directly.
 - There are no automatic tests yet that use it. A small test part in this repository would let them run without the Voron-2 repository.
 
+**Proposed:** more commands, automatic tests, and an MCP server that uses the same services. See [Pistachio-Automation](Pistachio-Automation.md).
+
 ## Several workspaces at once
 
 Pistachio should become a multi-document app. That means having several workspaces open at once, so in this section a document is a workspace. A workspace can already hold several projects, each with its own plates.
