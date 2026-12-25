@@ -41,7 +41,7 @@ namespace {
             , views(ctx)
             , actions(ctx, views, splash, window)
             , parts(ctx, host)
-            , viewport(ctx, views, registry)
+            , viewport(ctx, views, actions, registry)
             , cycler(ctx, views)
         {
         }
@@ -145,7 +145,7 @@ private:
             {
                 if (m_ui->views.ready()) return;
                 m_ui->views.create();
-                m_ui->actions.arrange();
+                m_ui->actions.arrangeWithoutUndo();
                 m_ui->views.refresh();
             });
 
@@ -178,11 +178,7 @@ private:
         slicer->addButton("slice_now", "Slice", ICON_FA_CUBES, 10, [this]() { m_ui->actions.slice(); });
         slicer->addButton("project_panel", "Parts", "", 95, [this]() { m_ui->parts.toggle(); });
         slicer->addSeparator(20);
-        slicer->addButton("arrange_build_plate", "Arrange", ICON_FA_TH, 20, [this]()
-            {
-                m_ui->actions.arrange();
-                m_ui->views.refresh();
-            });
+        slicer->addButton("arrange_build_plate", "Arrange", ICON_FA_TH, 20, [this]() { m_ui->actions.arrange(); });
         slicer->addSeparator(30);
         slicer->addButton("load_workspace", "Load", ICON_FA_FOLDER_OPEN, 30, [this]() { m_ui->actions.openWorkspaceDialog(); });
         slicer->addButton("saveWorkspace", "Save", ICON_FA_FILE, 30, [this]() { m_ui->actions.save(); });

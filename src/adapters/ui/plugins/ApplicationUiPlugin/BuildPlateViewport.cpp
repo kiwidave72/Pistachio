@@ -104,6 +104,7 @@ void BuildPlateViewport::renderView(bool inputEnabled)
         minimapHeight = renderMultiPlateMinimap(*layout, controller.camera(), m_views.aspect(), viewportTopLeft, avail);
 
     renderLayerControls(viewportTopLeft, avail, minimapHeight);
+    renderNotice(viewportTopLeft, avail);
 
     // Everything that can visually sit on top of the viewport this
     // frame (gizmo, layer sliders, debug checkboxes) has now been
@@ -203,6 +204,28 @@ BuildPlateViewport::Ray BuildPlateViewport::mouseRay(ImVec2 viewportTopLeft, uin
     glm::vec3 rayWorld = glm::normalize(glm::vec3(glm::inverse(camCtx.view) * rayEye));
 
     return { camCtx.camPos, rayWorld };
+}
+
+// What the last arrange did to other plates, bottom centre, with an X.
+void BuildPlateViewport::renderNotice(ImVec2 viewportTopLeft, ImVec2 avail)
+{
+    const std::string& notice = m_actions.notice();
+    if (notice.empty()) return;
+
+    const float padding = 10.0f;
+    const float closeWidth = ImGui::GetFrameHeight();
+    const ImVec2 textSize = ImGui::CalcTextSize(notice.c_str());
+    const ImVec2 size(textSize.x + closeWidth + padding * 3.0f, textSize.y + padding * 2.0f);
+    const ImVec2 topLeft(viewportTopLeft.x + (avail.x - size.x) * 0.5f,
+        viewportTopLeft.y + avail.y - size.y - padding);
+
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    drawList->AddRectFilled(topLeft, ImVec2(topLeft.x + size.x, topLeft.y + size.y), IM_COL32(20, 20, 24, 225), 4.0f);
+    drawList->AddText(ImVec2(topLeft.x + padding, topLeft.y + padding), IM_COL32(255, 210, 120, 255), notice.c_str());
+
+    ImGui::SetCursorScreenPos(ImVec2(topLeft.x + size.x - closeWidth - padding, topLeft.y + padding));
+    if (ImGui::SmallButton("X##notice"))
+        m_actions.dismissNotice();
 }
 
 // Only shown for a renderer that has layers, such as the toolpath view.

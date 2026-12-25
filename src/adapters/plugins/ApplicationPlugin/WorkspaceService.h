@@ -13,10 +13,8 @@ public:
     bool save(const domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) override;
     void addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
         const std::vector<std::string>& stlPaths) override;
-    int arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId) override;
+    ports::ArrangeResult arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId) override;
 
 private:
-    int arrangePlate(domain::v1::BuildPlate& plate);
-
     domain::v1::ModelCache& m_cache;
 };

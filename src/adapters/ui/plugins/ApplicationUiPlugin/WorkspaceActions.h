@@ -31,12 +31,20 @@ public:
     void undo();
     void redo();
 
-    // On the current plate.
+    // On the current plate. What does not fit goes to other plates, see
+    // IWorkspaceService::arrange().
     void arrange();
+    // The same, but not as an undo step of its own.
+    void arrangeWithoutUndo();
     void addParts(const std::vector<std::string>& stlPaths);
     void slice();
 
     std::optional<std::string> browseStlFolder();
+
+    // What the last arrange did beyond the current plate, empty if nothing.
+    // Shown over the viewport until dismissed or the next action.
+    const std::string& notice() const { return m_notice; }
+    void dismissNotice() { m_notice.clear(); }
 
     // Fills File > Recent Files. Called every frame while it is open.
     void populateRecentMenu(ports::MenuContribution& menu);
@@ -49,4 +57,5 @@ private:
     BuildPlateViews& m_views;
     StartupSplash& m_splash;
     GLFWwindow* m_window;
+    std::string m_notice;
 };

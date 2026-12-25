@@ -4,6 +4,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/CameraGizmoOverlay.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
 
 // The "Build Plate" window: draws the active 3D view with its overlays, and
 // turns mouse input into camera moves and selection.
@@ -11,8 +12,9 @@ class BuildPlateViewport
 {
 public:
     // registry may be null, then nothing can be dropped on the viewport.
-    BuildPlateViewport(ApplicationContext& ctx, BuildPlateViews& views, adapters::ContributionRegistry* registry)
-        : m_ctx(ctx), m_views(views), m_registry(registry) {}
+    BuildPlateViewport(ApplicationContext& ctx, BuildPlateViews& views, WorkspaceActions& actions,
+        adapters::ContributionRegistry* registry)
+        : m_ctx(ctx), m_views(views), m_actions(actions), m_registry(registry) {}
 
     // inputEnabled is false while something modal is on top.
     void render(bool inputEnabled);
@@ -20,6 +22,7 @@ public:
 private:
     void renderView(bool inputEnabled);
     void renderLayerControls(ImVec2 viewportTopLeft, ImVec2 avail, float minimapHeight);
+    void renderNotice(ImVec2 viewportTopLeft, ImVec2 avail);
 
     // The ray through a pixel of the viewport.
     struct Ray { glm::vec3 origin, direction; };
@@ -27,6 +30,7 @@ private:
 
     ApplicationContext& m_ctx;
     BuildPlateViews& m_views;
+    WorkspaceActions& m_actions;
     adapters::ContributionRegistry* m_registry;
     CameraGizmoOverlay m_gizmo;
     bool m_open = true;
