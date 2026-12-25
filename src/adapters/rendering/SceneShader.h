@@ -14,7 +14,7 @@
 // The top of a plate is also a little shiny, like satin metal: it reflects a
 // soft light, and the parts that stand on it (see PlateReflection.h).
 
-inline constexpr float k_plateGridSpacing = 20.0f;   // mm
+inline constexpr float k_plateGridSpacing = 40.0f;   // mm
 
 inline constexpr const char* k_sceneVS = R"GLSL(
 #version 330 core
