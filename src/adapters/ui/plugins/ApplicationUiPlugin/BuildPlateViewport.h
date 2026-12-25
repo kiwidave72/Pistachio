@@ -19,7 +19,7 @@ public:
 
 private:
     void renderView(bool inputEnabled);
-    void renderLayerControls(ImVec2 viewportTopLeft, ImVec2 avail);
+    void renderLayerControls(ImVec2 viewportTopLeft, ImVec2 avail, float minimapHeight);
 
     // The ray through a pixel of the viewport.
     struct Ray { glm::vec3 origin, direction; };
