@@ -506,8 +506,6 @@ add_library(pistachio_slicer_core SHARED
     src/adapters/ui/plugins/SlicerCorePlugin/domain/BoundaryBox.h
     src/adapters/ui/plugins/SlicerCorePlugin/domain/BoundaryBox.cpp
  
-    src/adapters/ui/plugins/SlicerCorePlugin/core/SelectionManager.cpp
-    src/adapters/ui/plugins/SlicerCorePlugin/core/NavigationManager.cpp
     src/adapters/ui/plugins/SlicerCorePlugin/core/EditableSceneGLRender.cpp
     src/adapters/ui/plugins/SlicerCorePlugin/core/MultiPlateSceneGLRender.cpp
 
@@ -683,6 +681,10 @@ add_library(pistachio_application SHARED
     src/adapters/plugins/ApplicationPlugin/ApplicationPlugin.cpp
     src/adapters/plugins/ApplicationPlugin/BuildPlateModels.cpp
     src/adapters/plugins/ApplicationPlugin/ModelInstanceFactory.cpp
+    src/adapters/plugins/ApplicationPlugin/NavigationManager.cpp
+    src/adapters/plugins/ApplicationPlugin/RecentWorkspaces.cpp
+    src/adapters/plugins/ApplicationPlugin/SelectionManager.cpp
+    src/adapters/plugins/ApplicationPlugin/StlLibrary.cpp
     src/adapters/plugins/ApplicationPlugin/WorkspaceHistory.cpp
     src/adapters/plugins/ApplicationPlugin/WorkspaceService.cpp
 )

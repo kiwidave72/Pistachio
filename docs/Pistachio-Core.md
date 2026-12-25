@@ -108,9 +108,9 @@ The Slice button shows why. It raises the event `run.pipeline` today, and if not
 | --- | --- |
 | Load, save, arrange, add parts, undo snapshots, `ModelInstanceFactory` | `pistachio_application` (**done**) |
 | `FolderScanner`, `CachedFolderScanner` | `src/adapters/scanning`, with `FolderScanner` built into `pistachio_core` (**done**), because `domain/Project` uses it |
-| `RecentWorkspaces` | `pistachio_application` |
-| `NavigationManager` and `SelectionManager` (current project, plate and selected parts) | `pistachio_application`. The part under the mouse stays in the UI |
-| Starting the library scan, and opening and creating workspaces, now inside the UI class | `pistachio_application`, with the dialogs left in the UI |
+| `RecentWorkspaces` and the library scan | `pistachio_application` (**done**) |
+| `NavigationManager` and `SelectionManager` (current project, plate and selected parts) | `pistachio_application` (**done**). The part under the mouse stays in the UI |
+| Opening and creating workspaces | `pistachio_application` (**done**), with the dialogs left in the UI |
 | The rest of the `SlicerCorePlugin` class, about 2,400 lines | `pistachio_application_ui`, in separate files for the viewport and camera, plate switching, panels, menus and splash |
 | `BuildPlateRenderer`, the scene renderers and layouts, `StlPreviewRenderer`, `StartupSplash` | `pistachio_application_ui` |
 | `SceneController` | Deleted. It was declared but never used |
@@ -124,16 +124,20 @@ The Slice button shows why. It raises the event `run.pipeline` today, and if not
 
 The app should build and work after every step.
 
-`pistachio_application` is in `src/adapters/plugins/ApplicationPlugin`. It provides two services, which `SlicerCorePlugin` now calls:
+`pistachio_application` is in `src/adapters/plugins/ApplicationPlugin`. It provides these services, which `SlicerCorePlugin` now calls:
 
 - `ports::IWorkspaceService`: create, load, save, add parts and arrange.
 - `ports::IWorkspaceHistory`: undo and redo, with a separate history for each workspace. It publishes `workspace.history.changed` after every change.
 
-Both take the workspace to work on, and build plates are passed by id. The rest of step 1 (library scan, recent files, current project, plate and selected parts) is still in `SlicerCorePlugin`.
+- `ports::INavigationService`: the current project, build plate and selected parts of each workspace.
+- `ports::IStlLibrary`: the STL folder setting, the background scan and the files found. It publishes `library.scan.finished` when a scan ends.
+- `ports::IRecentWorkspaces`: the list of recently opened workspace files, saved in the config.
+
+The first three take the workspace to work on, and build plates are passed by id. The STL library and the recent files are shared by all workspaces. With this, step 1 is done.
 
 `pistachio_application_ui` is in `src/adapters/ui/plugins/ApplicationUiPlugin`. It loads, but is still empty.
 
-1. **Move the services** into `pistachio_application`, behind interfaces in `pistachio_core`. The interfaces take a workspace from the start, as described in [Several workspaces at once](#several-workspaces-at-once).
+1. **Move the services** (done) into `pistachio_application`, behind interfaces in `pistachio_core`. The interfaces take a workspace from the start, as described in [Several workspaces at once](#several-workspaces-at-once).
 2. **Clean the core** so that `pistachio_core` and the service plugins build without ImGui or OpenGL.
 3. **Build `pistachio_cli`**, starting with opening `example-workspace.json` and arranging a plate. It has to scan the STL library first, because that workspace uses the Voron cube from the Voron-2 repository. A small test part in this repository would remove that need. Slicing a plate comes next.
 4. **Split the UI class** into separate files and rename the plugin to `pistachio_application_ui`.

@@ -1,8 +1,13 @@
 #include "adapters/plugins/ServiceModuleApi.h"
+#include "adapters/plugins/ApplicationPlugin/NavigationManager.h"
+#include "adapters/plugins/ApplicationPlugin/RecentWorkspaces.h"
+#include "adapters/plugins/ApplicationPlugin/StlLibrary.h"
 #include "adapters/plugins/ApplicationPlugin/WorkspaceHistory.h"
 #include "adapters/plugins/ApplicationPlugin/WorkspaceService.h"
 #include "core/ServiceRegistry.h"
+#include "core/TaskRunner.h"
 #include "domain/ModelCache.h"
+#include "ports/IConfigPort.h"
 #include "ports/IEventBus.h"
 
 #include <cstdio>
@@ -16,9 +21,7 @@
 // OpenGL and has to work without a window. Anything that draws belongs in
 // ApplicationUiPlugin.
 //
-// Registers ports::IWorkspaceService and ports::IWorkspaceHistory. More moves
-// here from SlicerCorePlugin, see "Splitting SlicerCorePlugin" in
-// docs/Pistachio-Core.md.
+// See "Splitting SlicerCorePlugin" in docs/Pistachio-Core.md.
 // -----------------------------------------------------------------------
 
 class ApplicationPlugin final : public IServiceModule
@@ -28,25 +31,44 @@ public:
     {
         printf("[Application] onLoad\n");
 
-        auto* cache = app.services().resolve<domain::v1::ModelCache>();
-        if (!cache)
+        auto& services = app.services();
+        auto* cache = services.resolve<domain::v1::ModelCache>();
+        auto* config = services.resolve<ports::IConfigPort>();
+        auto* taskRunner = services.resolve<TaskRunner>();
+        auto* eventBus = services.resolve<ports::IEventBus>();
+        if (!cache || !config || !taskRunner)
         {
-            printf("[Application] no model cache, services not registered\n");
+            printf("[Application] no model cache, config or task runner, services not registered\n");
             return;
         }
 
         m_workspaces = std::make_unique<WorkspaceService>(*cache);
-        m_history = std::make_unique<WorkspaceHistory>(*cache, app.services().resolve<ports::IEventBus>());
-        app.services().registerService<ports::IWorkspaceService>(m_workspaces.get());
-        app.services().registerService<ports::IWorkspaceHistory>(m_history.get());
+        m_history = std::make_unique<WorkspaceHistory>(*cache, eventBus);
+        m_navigation = std::make_unique<NavigationService>();
+        m_library = std::make_unique<StlLibrary>(*cache, *config, *taskRunner, eventBus);
+        m_recent = std::make_unique<RecentWorkspaces>(*config);
+
+        services.registerService<ports::IWorkspaceService>(m_workspaces.get());
+        services.registerService<ports::IWorkspaceHistory>(m_history.get());
+        services.registerService<ports::INavigationService>(m_navigation.get());
+        services.registerService<ports::IStlLibrary>(m_library.get());
+        services.registerService<ports::IRecentWorkspaces>(m_recent.get());
     }
 
     void onUnload(core::IApplication& app) override
     {
         printf("[Application] onUnload\n");
 
-        app.services().unregisterService<ports::IWorkspaceService>(m_workspaces.get());
-        app.services().unregisterService<ports::IWorkspaceHistory>(m_history.get());
+        auto& services = app.services();
+        services.unregisterService<ports::IWorkspaceService>(m_workspaces.get());
+        services.unregisterService<ports::IWorkspaceHistory>(m_history.get());
+        services.unregisterService<ports::INavigationService>(m_navigation.get());
+        services.unregisterService<ports::IStlLibrary>(m_library.get());
+        services.unregisterService<ports::IRecentWorkspaces>(m_recent.get());
+
+        m_recent.reset();
+        m_library.reset();
+        m_navigation.reset();
         m_history.reset();
         m_workspaces.reset();
     }
@@ -54,6 +76,9 @@ public:
 private:
     std::unique_ptr<WorkspaceService> m_workspaces;
     std::unique_ptr<WorkspaceHistory> m_history;
+    std::unique_ptr<NavigationService> m_navigation;
+    std::unique_ptr<StlLibrary> m_library;
+    std::unique_ptr<RecentWorkspaces> m_recent;
 };
 
 // -----------------------------------------------------------------------

@@ -39,11 +39,15 @@ public:
 
     bool loadFromFile(const std::string& path) override;
     bool saveToFile(const std::string& path) const override;
+    bool save() const override;
 
 private:
     static std::string makeId(const std::string& ns, const std::string& key);
 
     mutable std::mutex m_mutex;
+
+    // From loadFromFile(), also if the file did not exist yet.
+    std::string m_path;
     
     std::unordered_map<std::string, ports::NamespaceInfo> m_namespaces;
 

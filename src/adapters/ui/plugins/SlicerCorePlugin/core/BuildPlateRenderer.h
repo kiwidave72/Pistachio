@@ -3,7 +3,6 @@
 #include <glm/glm.hpp>
 #include "Project.h"
 #include "adapters/ui/ContributionRegistry.h"
-#include "SelectionManager.h"
 #include "domain/buildplate.h"
 
 #include <glad/glad.h>
@@ -11,7 +10,7 @@
 
 #include "domain/RenderModel.h"
 #include "domain/raycastHit.h"
-#include "NavigationManager.h"
+#include "ports/INavigation.h"
 #include "adapters/rendering/ViewportController.h"
 #include "ports/I3DViewportGLRender.h"
 
@@ -91,7 +90,7 @@ namespace slicer {
     // Add this class before SlicerCorePlugin
     class TreeViewRenderer {
     public:
-        TreeViewRenderer(NavigationManager* navigation, domain::v1::WorkspaceStore* workspaceStore, ModelCache* cache);
+        TreeViewRenderer(ports::INavigation* navigation, domain::v1::WorkspaceStore* workspaceStore, ModelCache* cache);
         ~TreeViewRenderer();
 
         void render();
@@ -106,7 +105,7 @@ namespace slicer {
             ImGuiTreeNodeFlags baseFlags);
 
     private:
-        NavigationManager* m_navigation;
+        ports::INavigation* m_navigation;
         domain::v1::WorkspaceStore* m_workspaceStore;
         ModelCache* m_cache;
     };
@@ -233,7 +232,7 @@ namespace slicer {
 
         ~BuildPlateRenderer();
 
-        void initialize(domain::v1::WorkspaceStore& workspaceStore, domain::v1::Project* project,ModelCache& cache, NavigationManager& navigationManager);
+        void initialize(domain::v1::WorkspaceStore& workspaceStore, domain::v1::Project* project,ModelCache& cache, ports::INavigation& navigationManager);
         
  
         void updateViewModel(std::vector<domain::v1::BuildPlate*> buildPlates);
@@ -274,6 +273,7 @@ namespace slicer {
         GLuint m_multiIconTexture = 0;
         bool m_multiBuildPlateView = false;
         bool m_treeHovered = false;
+        std::string m_hoveredInstanceId;   // part under the mouse
         BoundingBoxRenderer m_boundingBoxRenderer;
         GLuint m_lineShader = 0;
          
@@ -371,7 +371,7 @@ namespace slicer {
 
         
 
-        NavigationManager* m_navigation = nullptr;;
+        ports::INavigation* m_navigation = nullptr;;
 
         SceneLayout m_sceneLayout;
 
