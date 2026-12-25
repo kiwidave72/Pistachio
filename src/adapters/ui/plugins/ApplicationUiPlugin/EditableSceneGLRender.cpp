@@ -6,39 +6,12 @@
 #endif
 #include "EditableSceneGLRender.h"
 #include "adapters/rendering/RenderCameraContext.h"
+#include "adapters/rendering/SceneShader.h"
 #include <glad/glad.h>
 #include <stdexcept>
 #include <cstdio>
 
 namespace {
-    const char* k_vs = R"GLSL(
-#version 330 core
-layout(location=0) in vec3 aPos;
-layout(location=1) in vec3 aNrm;
-uniform mat4 uModel, uView, uProj;
-out vec3 vNormal;
-void main() { vNormal = mat3(uModel) * aNrm; gl_Position = uProj * uView * uModel * vec4(aPos,1.0); }
-)GLSL";
-    const char* k_fs = R"GLSL(
-#version 330 core
-in vec3 vNormal;
-uniform vec3 uCamPos, uLightDir, uBaseColor;
-uniform float uGhostFactor;
-out vec4 FragColor;
-void main() {
-    // Floor raised from 0.2 -- with the camera-relative "headlamp" light
-    // direction (RenderModel::draw()), surfaces facing away from the view
-    // direction (e.g. a mostly-horizontal plate seen at a typical orbit
-    // angle) were regularly landing at or near the old floor, capping
-    // brightness at ~20% of uBaseColor regardless of how bright the color
-    // itself was set. This still preserves shading contrast for
-    // well-lit surfaces (diff can reach up to 1.0), just without letting
-    // anything go this dark.
-    float diff = max(dot(normalize(vNormal), -normalize(uLightDir)), 0.55);
-    FragColor = vec4(uBaseColor * diff, uGhostFactor);
-}
-)GLSL";
-
     unsigned int compileShader(unsigned int type, const char* src) {
         unsigned int s = glCreateShader(type);
         glShaderSource(s, 1, &src, nullptr); glCompileShader(s);
@@ -74,8 +47,8 @@ void EditableSceneGLRender::ensureGl()
 #endif
     if (!glad_glCreateProgram) { printf("[EditableSceneGLRender] GL not available\n"); return; }
     try {
-        unsigned int vs = compileShader(GL_VERTEX_SHADER, k_vs);
-        unsigned int fs = compileShader(GL_FRAGMENT_SHADER, k_fs);
+        unsigned int vs = compileShader(GL_VERTEX_SHADER, k_sceneVS);
+        unsigned int fs = compileShader(GL_FRAGMENT_SHADER, k_sceneFS);
         m_shader = linkProgram(vs, fs);
         glDeleteShader(vs); glDeleteShader(fs);
         m_partEdges.create();

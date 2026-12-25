@@ -2,6 +2,7 @@
 
 #include "adapters/plugins/ApplicationPlugin/BuildPlateModels.h"
 #include "core/commands/ICommand.h"
+#include "ports/BedSize.h"
 
 #include <nlohmann/json.hpp>
 
@@ -15,9 +16,10 @@ namespace {
     {
     public:
         SnapshotCommand(domain::v1::WorkspaceStore& store, domain::v1::ModelCache& cache,
-            std::string name, std::function<void()> action)
+            const ports::IConfigPort& config, std::string name, std::function<void()> action)
             : m_store(store)
             , m_cache(cache)
+            , m_config(config)
             , m_name(std::move(name))
             , m_action(std::move(action))
         {
@@ -58,12 +60,13 @@ namespace {
             m_store.commit([&](domain::v1::Workspace& ws)
                 {
                     j.get_to(ws);
-                    attachBuildPlateModels(ws, m_cache);
+                    attachBuildPlateModels(ws, m_cache, ports::bedSize(m_config));
                 });
         }
 
         domain::v1::WorkspaceStore& m_store;
         domain::v1::ModelCache& m_cache;
+        const ports::IConfigPort& m_config;
         std::string m_name;
         std::function<void()> m_action;
         nlohmann::json m_before;
@@ -73,8 +76,9 @@ namespace {
 
 }
 
-WorkspaceHistory::WorkspaceHistory(domain::v1::ModelCache& cache, ports::IEventBus* eventBus)
-    : m_cache(cache), m_eventBus(eventBus)
+WorkspaceHistory::WorkspaceHistory(domain::v1::ModelCache& cache, const ports::IConfigPort& config,
+    ports::IEventBus* eventBus)
+    : m_cache(cache), m_config(config), m_eventBus(eventBus)
 {
 }
 
@@ -95,7 +99,7 @@ void WorkspaceHistory::execute(domain::v1::WorkspaceStore& store, const std::str
     std::function<void()> action)
 {
     historyOf(store).Execute(
-        std::make_unique<SnapshotCommand>(store, m_cache, name, std::move(action)));
+        std::make_unique<SnapshotCommand>(store, m_cache, m_config, name, std::move(action)));
 }
 
 void WorkspaceHistory::undo(domain::v1::WorkspaceStore& store) { historyOf(store).Undo(); }

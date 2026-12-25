@@ -7,6 +7,7 @@
 #include "domain/ModelCache.h"
 #include "domain/PlateOffsets.h"
 #include "adapters/rendering/ModelRenderStrategies.h"
+#include "adapters/rendering/SceneShader.h"
 #include "core/IEasedTransition.h"
 #include "core/CubicEasedTransition.h"
 #include "adapters/rendering/RaycastHit.h"
@@ -86,6 +87,7 @@ public:
             auto offsets = domain::v1::computePlateOffsets(b);
             m_plateOffset = offsets.plateOffset;
             m_instanceOffset = offsets.instanceOffset;
+            m_plateMeshBounds = b;
             m_plateHalfSize = glm::vec2(b.max.x - b.min.x, b.max.y - b.min.y) * 0.5f;
 
             // Drop the plate down by its own thickness (mesh's local max
@@ -193,7 +195,12 @@ public:
 
     void render(GLuint shader, const domain::v1::RenderCameraContext& cameraContext)
     {
-        if (m_plateModel) m_plateModel->render(shader, cameraContext, m_plateOffset);
+        if (m_plateModel)
+        {
+            showPlateGrid(shader, m_plateMeshBounds);
+            m_plateModel->render(shader, cameraContext, m_plateOffset);
+            hidePlateGrid(shader);
+        }
         for (auto& m : m_instanceModels) m->render(shader, cameraContext, m_instanceOffset);
     }
 
@@ -252,6 +259,7 @@ private:
 
     static inline const glm::vec2 kDefaultPlateHalfSize{ 175.0f };
     glm::vec2 m_plateHalfSize = kDefaultPlateHalfSize;
+    domain::v1::BoundingBox m_plateMeshBounds{};
 
     std::shared_ptr<IModelRenderStrategy> m_standardStrategy = std::make_shared<StandardModelRenderStrategy>();
     std::shared_ptr<PlateModelRenderStrategy> m_plateStrategy = std::make_shared<PlateModelRenderStrategy>();

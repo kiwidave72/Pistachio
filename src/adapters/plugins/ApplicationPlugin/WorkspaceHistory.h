@@ -2,6 +2,7 @@
 
 #include "core/commands/CommandHistory.h"
 #include "domain/ModelCache.h"
+#include "ports/IConfigPort.h"
 #include "ports/IEventBus.h"
 #include "ports/IWorkspaceHistory.h"
 
@@ -11,7 +12,7 @@ class WorkspaceHistory final : public ports::IWorkspaceHistory
 {
 public:
     // eventBus may be nullptr, then nothing is published.
-    WorkspaceHistory(domain::v1::ModelCache& cache, ports::IEventBus* eventBus);
+    WorkspaceHistory(domain::v1::ModelCache& cache, const ports::IConfigPort& config, ports::IEventBus* eventBus);
 
     void execute(domain::v1::WorkspaceStore& store, const std::string& name,
         std::function<void()> action) override;
@@ -22,6 +23,7 @@ private:
     core::commands::CommandHistory& historyOf(domain::v1::WorkspaceStore& store);
 
     domain::v1::ModelCache& m_cache;
+    const ports::IConfigPort& m_config;
     ports::IEventBus* m_eventBus;
 
     // There is one store for now, and it lives as long as the app. Once

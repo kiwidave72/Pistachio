@@ -9,7 +9,7 @@
 #include "domain/ToolpathBinaryIO.h"
 #include "adapters/rendering/RenderCameraContext.h"
 #include "domain/AxisConvention.h"
-#include "ports/IConfigPort.h"
+#include "ports/BedSize.h"
 
 
 #include <glad/glad.h>
@@ -165,13 +165,7 @@ void ToolpathRibbonGLRender::ensureGl()
 
 glm::vec2 ToolpathRibbonGLRender::bedSize() const
 {
-    if (!m_config) return glm::vec2(k_fallbackBedSize);
-
-    auto read = [this](const char* key) {
-        const nlohmann::json value = m_config->get("slicer.Settings", key);
-        return value.is_number() && value.get<float>() > 0.0f ? value.get<float>() : k_fallbackBedSize;
-        };
-    return glm::vec2(read("bed.size.X"), read("bed.size.Y"));
+    return m_config ? ports::bedSize(*m_config) : glm::vec2(k_fallbackBedSize);
 }
 
 void ToolpathRibbonGLRender::rebuildGrid(const glm::vec2& bed)

@@ -6,37 +6,12 @@
 #endif
 #include "MultiPlateSceneGLRender.h"
 #include "adapters/rendering/RenderCameraContext.h"
+#include "adapters/rendering/SceneShader.h"
 #include <glad/glad.h>
 #include <stdexcept>
 #include <cstdio>
 
-// Shader is intentionally identical to EditableSceneGLRender's -- same
-// lighting model, same shading should apply whether a plate is being
-// viewed alone or as part of the grid. Kept as its own copy (rather than
-// a shared header) since compileShader/linkProgram are file-local helpers
-// there too -- matches the existing pattern instead of introducing a new
-// shared-shader indirection for two call sites.
 namespace {
-    const char* k_vs = R"GLSL(
-#version 330 core
-layout(location=0) in vec3 aPos;
-layout(location=1) in vec3 aNrm;
-uniform mat4 uModel, uView, uProj;
-out vec3 vNormal;
-void main() { vNormal = mat3(uModel) * aNrm; gl_Position = uProj * uView * uModel * vec4(aPos,1.0); }
-)GLSL";
-    const char* k_fs = R"GLSL(
-#version 330 core
-in vec3 vNormal;
-uniform vec3 uCamPos, uLightDir, uBaseColor;
-uniform float uGhostFactor;
-out vec4 FragColor;
-void main() {
-    float diff = max(dot(normalize(vNormal), -normalize(uLightDir)), 0.55);
-    FragColor = vec4(uBaseColor * diff, uGhostFactor);
-}
-)GLSL";
-
     unsigned int compileShader(unsigned int type, const char* src) {
         unsigned int s = glCreateShader(type);
         glShaderSource(s, 1, &src, nullptr); glCompileShader(s);
@@ -72,8 +47,8 @@ void MultiPlateSceneGLRender::ensureGl()
 #endif
     if (!glad_glCreateProgram) { printf("[MultiPlateSceneGLRender] GL not available\n"); return; }
     try {
-        unsigned int vs = compileShader(GL_VERTEX_SHADER, k_vs);
-        unsigned int fs = compileShader(GL_FRAGMENT_SHADER, k_fs);
+        unsigned int vs = compileShader(GL_VERTEX_SHADER, k_sceneVS);
+        unsigned int fs = compileShader(GL_FRAGMENT_SHADER, k_sceneFS);
         m_shader = linkProgram(vs, fs);
         glDeleteShader(vs); glDeleteShader(fs);
         m_partEdges.create();

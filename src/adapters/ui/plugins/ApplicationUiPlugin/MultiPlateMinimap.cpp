@@ -134,18 +134,18 @@ float renderMultiPlateMinimap(MultiPlateSceneLayout& layout, const CameraState& 
 
     // Shrink each plate's drawn footprint below its true grid-cell
     // pitch (layout.itemSize(), which already includes plate spacing)
-    // so cells render as smaller, clearly separated squares instead
+    // so cells render as smaller, clearly separated blocks instead
     // of a solid tiled block.
-    float halfItem = layout.itemSize() * 0.5f * 0.65f;
+    glm::vec2 halfItem = layout.itemSize() * 0.5f * 0.65f;
     for (auto& p : plates)
     {
-        float testHalfItem = layout.itemSize() * 0.5f;
+        glm::vec2 testHalfItem = layout.itemSize() * 0.5f;
         bool visible = haveFootprint
-            && (p.worldCenter.x + testHalfItem) >= visMin.x && (p.worldCenter.x - testHalfItem) <= visMax.x
-            && (p.worldCenter.y + testHalfItem) >= visMin.y && (p.worldCenter.y - testHalfItem) <= visMax.y;
+            && (p.worldCenter.x + testHalfItem.x) >= visMin.x && (p.worldCenter.x - testHalfItem.x) <= visMax.x
+            && (p.worldCenter.y + testHalfItem.y) >= visMin.y && (p.worldCenter.y - testHalfItem.y) <= visMax.y;
 
-        glm::vec2 cellMinW(p.worldCenter.x - halfItem, p.worldCenter.y - halfItem);
-        glm::vec2 cellMaxW(p.worldCenter.x + halfItem, p.worldCenter.y + halfItem);
+        glm::vec2 cellMinW = p.worldCenter - halfItem;
+        glm::vec2 cellMaxW = p.worldCenter + halfItem;
         ImVec2 a = worldToMap(cellMinW);
         ImVec2 b = worldToMap(cellMaxW);
         ImVec2 cellMin((std::min)(a.x, b.x), (std::min)(a.y, b.y));

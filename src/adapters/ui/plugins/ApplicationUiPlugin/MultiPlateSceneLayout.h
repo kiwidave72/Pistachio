@@ -9,6 +9,7 @@
 #include "adapters/rendering/ModelRenderStrategies.h"
 #include "adapters/rendering/I3DViewportGLRender.h"   // CameraState
 #include "adapters/rendering/CameraFit.h"
+#include "adapters/rendering/SceneShader.h"
 #include "core/IEasedTransition.h"
 #include "core/CubicEasedTransition.h"
 #include "adapters/rendering/RaycastHit.h"
@@ -53,6 +54,8 @@ public:
         glm::vec2 plateRenderCenter{ 0.0f };       // worldCenter + this plate's plateOffset -- passed into render()/raycast()
         glm::vec2 instanceRenderCenter{ 0.0f };    // worldCenter + this plate's instanceOffset
 
+        domain::v1::BoundingBox plateMeshBounds{};
+
         std::shared_ptr<PlateModelRenderStrategy> plateStrategy;
         std::shared_ptr<AnimatedModel> plateModel;
         std::vector<std::shared_ptr<AnimatedModel>> instanceModels;
@@ -74,8 +77,17 @@ public:
         int cols = 1, rows = 1;
         if (nItems > 0) bestGrid(nItems, 3, 1, cols, rows);
 
-        float totalWidth = cols * m_itemSize + (cols - 1) * m_padding;
-        float totalHeight = rows * m_itemSize + (rows - 1) * m_padding;
+        // Cells fit the largest plate. A plate's width (X) runs along world X,
+        // where the rows are, and its depth (Y) along world Z, where the
+        // columns are, see below.
+        glm::vec2 largest(0.0f);
+        for (auto* plate : buildPlates)
+            if (plate && plate->buildPlateModel && plate->buildPlateModel->mesh)
+                largest = glm::max(largest, glm::vec2(plate->buildPlateModel->mesh->bounds.size()));
+        m_itemSize = (largest.x > 0.0f && largest.y > 0.0f) ? largest : kDefaultItemSize;
+
+        float totalWidth = cols * m_itemSize.y + (cols - 1) * m_padding;
+        float totalHeight = rows * m_itemSize.x + (rows - 1) * m_padding;
         float leftEdge = -totalWidth * 0.5f;
         float topEdge = totalHeight * 0.5f;
 
@@ -87,8 +99,8 @@ public:
             int col = i % cols;
             int row = i / cols;
 
-            float colOffset = leftEdge + col * (m_itemSize + m_padding) + m_itemSize * 0.5f;
-            float rowOffset = topEdge - row * (m_itemSize + m_padding) - m_itemSize * 0.5f;
+            float colOffset = leftEdge + col * (m_itemSize.y + m_padding) + m_itemSize.y * 0.5f;
+            float rowOffset = topEdge - row * (m_itemSize.x + m_padding) - m_itemSize.x * 0.5f;
 
             PlateEntry entry;
             entry.plateId = plate->Id;
@@ -112,6 +124,7 @@ public:
                 const auto& b = plate->buildPlateModel->mesh->bounds;
                 auto offsets = domain::v1::computePlateOffsets(b);
 
+                entry.plateMeshBounds = b;
                 entry.plateRenderCenter = entry.worldCenter + offsets.plateOffset;
                 entry.instanceRenderCenter = entry.worldCenter + offsets.instanceOffset;
                 entry.plateStrategy->setHeightOffset(offsets.plateHeightOffset);
@@ -190,7 +203,12 @@ public:
     {
         for (auto& p : m_plates)
         {
-            if (p.plateModel) p.plateModel->render(shader, cameraContext, p.plateRenderCenter);
+            if (p.plateModel)
+            {
+                showPlateGrid(shader, p.plateMeshBounds);
+                p.plateModel->render(shader, cameraContext, p.plateRenderCenter);
+                hidePlateGrid(shader);
+            }
             for (auto& m : p.instanceModels) m->render(shader, cameraContext, p.instanceRenderCenter);
         }
     }
@@ -467,10 +485,10 @@ public:
         return out;
     }
 
-    // Grid cell size (world units) -- a plate's minimap footprint is a
-    // square of this size centered on its worldCenter, same convention
+    // Grid cell size along world X and Z -- a plate's minimap footprint is a
+    // rectangle of this size centered on its worldCenter, same convention
     // rebuildSceneExtents() uses to derive m_sceneMinXZ/m_sceneMaxXZ.
-    float itemSize() const { return m_itemSize; }
+    glm::vec2 itemSize() const { return m_itemSize; }
 
     // Already-computed bounds of the whole grid (all plates' worldCenter
     // +/- itemSize/2) -- see rebuildSceneExtents(). Reused as-is so the
@@ -583,8 +601,8 @@ private:
             // it geometrically ends up centered at worldCenter once
             // rendered, not at plateRenderCenter (an intermediate
             // transform input).
-            minXZ = glm::min(minXZ, p.worldCenter - glm::vec2(m_itemSize * 0.5f));
-            maxXZ = glm::max(maxXZ, p.worldCenter + glm::vec2(m_itemSize * 0.5f));
+            minXZ = glm::min(minXZ, p.worldCenter - m_itemSize * 0.5f);
+            maxXZ = glm::max(maxXZ, p.worldCenter + m_itemSize * 0.5f);
         }
 
         glm::vec2 center2 = (minXZ + maxXZ) * 0.5f;
@@ -627,7 +645,9 @@ private:
     float m_sceneRadius = 200.0f;
     glm::vec2 m_sceneMinXZ{ -200.0f }, m_sceneMaxXZ{ 200.0f };
 
-    float m_itemSize = 350.0f;
+    // When there is no plate mesh to measure.
+    static inline const glm::vec2 kDefaultItemSize{ 350.0f };
+    glm::vec2 m_itemSize = kDefaultItemSize;
     float m_padding = 100.0f;
 
     // Matches I3DViewportGLRender's own default*() conventions (radians) --
