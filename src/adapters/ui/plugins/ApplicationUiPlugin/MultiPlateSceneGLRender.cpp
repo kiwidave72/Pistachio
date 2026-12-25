@@ -122,6 +122,8 @@ void MultiPlateSceneGLRender::render(uint32_t width, uint32_t height, const Came
     m_sceneLayout.renderBuildVolume(m_buildVolume);
     m_buildVolume.end();
 
+    m_sceneLayout.renderPlatesFromBelow(m_shader, cameraContext);
+
     if (ghosting) glDisable(GL_BLEND);
 
     glDisable(GL_DEPTH_TEST);

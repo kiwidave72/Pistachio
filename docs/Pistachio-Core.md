@@ -241,6 +241,8 @@ The plate shows grid lines every 40 mm, starting at the front left corner, where
 
 The top of the plate is a little shiny. It reflects a soft light, which moves over the plate as the camera turns, and faintly mirrors the parts that stand on it. `PlateReflection` (`src/adapters/rendering`) first draws the parts upside down into a picture of half the size, and `SceneShader.h` mixes that picture into the plate. So parts are drawn twice per frame, unless the camera is below the plate. The strength, blur and fade are constants in `SceneShader.h`.
 
+When the camera goes below the plate, the plate becomes see-through, so that the bottom of the parts shows. It fades over the first 40 mm. The plate is then drawn last, by `drawSeeThroughPlate()` in `SceneShader.h`, and has no grid or reflections. This works in both 3D views, not in the toolpath view.
+
 Three arrows start at position 0, 0, 0 and show where the axes point: X is red, Y is green and Z is blue. They are 50 mm long on every plate size. They are only drawn (`src/adapters/rendering/AxisArrows.h`), so they cannot be selected, arranged or sliced.
 
 A glass box on every plate shows its build volume: Bed Size X by Y, and Bed Size Z high. `BuildVolume` (`src/adapters/rendering`) draws it last in both 3D views, with a thin haze that gets denser the further you look through the box, a shine on the sides and lines along the edges. Parts hide the haze behind them, so they keep their own color. The box is only drawn, so it does not get in the way of the mouse. A new height shows straight away. The toolpath view does not have the box.

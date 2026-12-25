@@ -1,8 +1,10 @@
 #pragma once
 
+#include "adapters/rendering/RenderCameraContext.h"
 #include "domain/ModelCache.h"   // BoundingBox
 
 #include <glad/glad.h>
+#include <glm/glm.hpp>
 
 // The shader for parts and build plates, in the one-plate and the all-plates
 // view. RenderModel::draw() sets the matrices, the light and the color.
@@ -13,6 +15,9 @@
 //
 // The top of a plate is also a little shiny, like satin metal: it reflects a
 // soft light, and the parts that stand on it (see PlateReflection.h).
+//
+// Seen from below, a plate is see-through, so that the bottom of the parts
+// shows (see drawSeeThroughPlate()).
 
 inline constexpr float k_plateGridSpacing = 40.0f;   // mm
 
@@ -42,6 +47,7 @@ in vec3 vMeshPos;
 in vec3 vWorldPos;
 uniform vec3 uCamPos, uLightDir, uBaseColor;
 uniform float uGhostFactor;
+uniform float uOpacity = 1.0;
 uniform float uGridSpacing;   // mm, 0 for no grid
 uniform vec3 uGridOrigin;
 uniform bool uMirrored;
@@ -118,7 +124,7 @@ void main() {
         color *= 1.0 - k_lineDarkness * gridLine();
         color = addReflections(color);
     }
-    FragColor = vec4(color, uGhostFactor);
+    FragColor = vec4(color, uGhostFactor * uOpacity);
 }
 )GLSL";
 
@@ -136,4 +142,41 @@ inline void hidePlateGrid(GLuint shader)
 {
     glUseProgram(shader);
     glUniform1f(glGetUniformLocation(shader, "uGridSpacing"), 0.0f);
+}
+
+// The top of the plates is at world Y = 0.
+inline bool isPlateSeenFromBelow(const domain::v1::RenderCameraContext& cameraContext)
+{
+    return cameraContext.camPos.y < 0.0f;
+}
+
+// Calls `draw`, which has to draw one plate, so that everything behind the
+// plate stays visible. Draw all the rest of the scene first.
+template <typename Draw>
+void drawSeeThroughPlate(GLuint shader, const domain::v1::RenderCameraContext& cameraContext, Draw draw)
+{
+    constexpr float k_opacity = 0.22f;
+    constexpr float k_fadeHeight = 40.0f;   // mm that the camera moves until the plate is this clear
+    const float opacity = glm::mix(1.0f, k_opacity, glm::smoothstep(0.0f, k_fadeHeight, -cameraContext.camPos.y));
+
+    const bool blendWasEnabled = glIsEnabled(GL_BLEND) == GL_TRUE;
+    glEnable(GL_BLEND);
+    // Leaves the alpha of the picture alone, because ImGui blends with it.
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+    glUseProgram(shader);
+    glUniform1f(glGetUniformLocation(shader, "uOpacity"), opacity);
+
+    // Depth first, then color only where the plate is nearest. Otherwise its
+    // bottom, top and sides would all be blended over each other.
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    draw();
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glDepthFunc(GL_LEQUAL);
+    draw();
+    glDepthFunc(GL_LESS);
+
+    glUseProgram(shader);
+    glUniform1f(glGetUniformLocation(shader, "uOpacity"), 1.0f);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    if (!blendWasEnabled) glDisable(GL_BLEND);
 }
