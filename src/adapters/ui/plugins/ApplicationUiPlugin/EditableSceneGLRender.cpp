@@ -53,7 +53,7 @@ void EditableSceneGLRender::ensureGl()
         glDeleteShader(vs); glDeleteShader(fs);
         m_partEdges.create();
         m_buildVolume.create();
-        m_plateLabels.create();
+        m_platePlinths.create();
         m_glInitialized = true;
         printf("[EditableSceneGLRender] GL initialised OK\n");
     }
@@ -107,9 +107,9 @@ void EditableSceneGLRender::render(uint32_t width, uint32_t height, const Camera
     m_sceneLayout.renderPartEdges(m_partEdges, cameraContext);
     m_partEdges.end();
 
-    m_plateLabels.begin(cameraContext);
-    m_sceneLayout.renderPlateLabels(m_plateLabels);
-    m_plateLabels.end();
+    m_platePlinths.begin(cameraContext);
+    m_sceneLayout.renderPlinths(m_platePlinths);
+    m_platePlinths.end();
 
     m_buildVolume.begin(width, height, cameraContext);
     m_sceneLayout.renderBuildVolume(m_buildVolume);

@@ -150,14 +150,20 @@ inline bool isPlateSeenFromBelow(const domain::v1::RenderCameraContext& cameraCo
     return cameraContext.camPos.y < 0.0f;
 }
 
+// 1 from above, and less the further the camera is below the plate.
+inline float plateOpacity(const domain::v1::RenderCameraContext& cameraContext)
+{
+    constexpr float k_opacity = 0.22f;
+    constexpr float k_fadeHeight = 40.0f;   // mm that the camera moves until the plate is this clear
+    return glm::mix(1.0f, k_opacity, glm::smoothstep(0.0f, k_fadeHeight, -cameraContext.camPos.y));
+}
+
 // Calls `draw`, which has to draw one plate, so that everything behind the
 // plate stays visible. Draw all the rest of the scene first.
 template <typename Draw>
 void drawSeeThroughPlate(GLuint shader, const domain::v1::RenderCameraContext& cameraContext, Draw draw)
 {
-    constexpr float k_opacity = 0.22f;
-    constexpr float k_fadeHeight = 40.0f;   // mm that the camera moves until the plate is this clear
-    const float opacity = glm::mix(1.0f, k_opacity, glm::smoothstep(0.0f, k_fadeHeight, -cameraContext.camPos.y));
+    const float opacity = plateOpacity(cameraContext);
 
     const bool blendWasEnabled = glIsEnabled(GL_BLEND) == GL_TRUE;
     glEnable(GL_BLEND);

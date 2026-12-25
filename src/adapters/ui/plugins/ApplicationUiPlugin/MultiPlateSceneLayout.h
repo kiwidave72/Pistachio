@@ -4,7 +4,7 @@
 #include "adapters/rendering/AnimatedModel.h"
 #include "adapters/rendering/AxisArrows.h"
 #include "adapters/rendering/BuildVolume.h"
-#include "adapters/rendering/PlateLabels.h"
+#include "adapters/rendering/PlatePlinths.h"
 #include "adapters/rendering/RenderModel.h"
 #include "domain/BuildPlate.h"
 #include "domain/ModelCache.h"
@@ -256,11 +256,11 @@ public:
             for (auto& m : p.instanceModels) m->renderEdges(edges, cameraContext, p.instanceRenderCenter);
     }
 
-    void renderPlateLabels(PlateLabels& labels)
+    void renderPlinths(PlatePlinths& plinths)
     {
         for (auto& p : m_plates)
             if (p.plateModel)
-                labels.draw(p.name, p.worldCenter, glm::vec2(p.plateMeshBounds.size()), p.ghostFactor);
+                plinths.draw(p.name, p.worldCenter, glm::vec2(p.plateMeshBounds.size()), maxPlinthWidth(), p.ghostFactor);
     }
 
     void renderBuildVolume(BuildVolume& volume)
@@ -574,16 +574,20 @@ public:
     // directions. right/up here are computed directly from yaw/pitch
     // (not via buildCameraContext(), which also needs camPos -- circular,
     // since camPos is exactly what distance determines).
-    CameraState computeOverviewCamera(float fovYRadians, float aspect) const
+    CameraState computeOverviewCamera(float fovYRadians, float aspect, PlatePlinths& plinths) const
     {
         CameraState s;
         s.yaw = m_defaultYaw;
         s.pitch = m_defaultPitch;
         s.target = m_sceneCenter;
 
-        // The front row has its names in front of it.
-        const glm::vec2 maxXZ = m_sceneMaxXZ + glm::vec2(PlateLabels::kReach, 0.0f);
-        const float fitDistance = distanceToFitGroundRect(m_sceneMinXZ, maxXZ, s, fovYRadians, aspect);
+        float fitDistance = distanceToFitGroundRect(m_sceneMinXZ, m_sceneMaxXZ, s, fovYRadians, aspect);
+        for (auto& p : m_plates)
+        {
+            if (!p.plateModel) continue;
+            const auto plinth = plinths.rect(p.name, p.worldCenter, glm::vec2(p.plateMeshBounds.size()), maxPlinthWidth());
+            fitDistance = (std::max)(fitDistance, distanceToFitGroundRect(plinth.min, plinth.max, s, fovYRadians, aspect));
+        }
 
         // Only a floor here, no ceiling. A hard upper clamp (previously
         // 3000.0f) silently overrides the fit computation above once a
@@ -613,6 +617,9 @@ public:
     }
 
 private:
+    // Leaves a gap between the plinths of two plates next to each other.
+    float maxPlinthWidth() const { return m_itemSize.y + m_padding - 10.0f; }
+
     void applyGhostFactors()
     {
         for (auto& p : m_plates)

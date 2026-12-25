@@ -14,6 +14,7 @@
 
 namespace {
     constexpr int k_border = 4;   // empty pixels around the text, so that its edges stay soft
+    constexpr int k_extraWidth = 2 * k_border + 2;   // 2 for rounding each letter to pixels
 
     std::vector<uint32_t> decodeUtf8(const std::string& text)
     {
@@ -99,6 +100,12 @@ int FontFace::measure(const std::vector<uint32_t>& characters)
     return (int)(((std::max)(right, end) - left + 63) / 64);
 }
 
+int FontFace::lineWidth(const std::string& text, int fontSize)
+{
+    if (!m_face || FT_Set_Pixel_Sizes(m_face, 0, (FT_UInt)fontSize) != 0) return 0;
+    return measure(decodeUtf8(text)) + k_extraWidth;
+}
+
 TextImage FontFace::renderLine(const std::string& text, int fontSize, int maxWidth)
 {
     TextImage image;
@@ -106,7 +113,7 @@ TextImage FontFace::renderLine(const std::string& text, int fontSize, int maxWid
     if (!m_face || characters.empty() || FT_Set_Pixel_Sizes(m_face, 0, (FT_UInt)fontSize) != 0) return image;
 
     int width = measure(characters);
-    const int room = maxWidth - 2 * k_border - 2;   // 2 for rounding each letter to pixels
+    const int room = maxWidth - k_extraWidth;
     if (width > room)
     {
         fontSize = (std::max)(1, (int)((int64_t)fontSize * room / width));
@@ -119,7 +126,7 @@ TextImage FontFace::renderLine(const std::string& text, int fontSize, int maxWid
     const int descender = (int)((-metrics.descender + 63) / 64);
 
     image.fontSize = fontSize;
-    image.width = width + 2 * k_border + 2;
+    image.width = width + k_extraWidth;
     image.height = ascender + descender + 2 * k_border;
     image.pixels.assign((size_t)image.width * image.height, 0);
 

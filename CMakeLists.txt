@@ -694,7 +694,7 @@ add_library(pistachio_application_ui SHARED
     src/adapters/rendering/FontFace.cpp
     src/adapters/rendering/MeshEdges.cpp
     src/adapters/rendering/PartEdgeRenderer.cpp
-    src/adapters/rendering/PlateLabels.cpp
+    src/adapters/rendering/PlatePlinths.cpp
     src/adapters/rendering/PlateReflection.cpp
     src/adapters/rendering/RenderModel.cpp
 )

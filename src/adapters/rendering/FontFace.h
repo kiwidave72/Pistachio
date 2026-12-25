@@ -37,6 +37,9 @@ public:
     // letters. Text that would be wider than `maxWidth` gets a smaller font.
     TextImage renderLine(const std::string& text, int fontSize, int maxWidth);
 
+    // How wide renderLine() makes the picture if there is no maximum.
+    int lineWidth(const std::string& text, int fontSize);
+
 private:
     int measure(const std::vector<uint32_t>& characters);
 

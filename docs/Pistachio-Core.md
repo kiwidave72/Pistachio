@@ -155,7 +155,7 @@ The Slice button shows why. It raises the event `run.pipeline` today, and if not
 
 `pistachio_core` and the service plugins build without ImGui or OpenGL (**done**). `CMakeLists.txt` no longer links either to the core, so using one there is a build error.
 
-- **OpenGL drawing code** is in `src/adapters/rendering`: `RenderModel`, `AnimatedModel`, `PartEdgeRenderer` (the black edge lines on parts), `AxisArrows` (the X, Y and Z arrows on the plates), `PlateLabels` (the names in front of the plates), `SceneShader` (the shader for parts and plates), `PlateReflection` (the parts mirrored in the plate), the camera, and interfaces such as `I3DViewportGLRender`. It is built into the UI plugins that use it.
+- **OpenGL drawing code** is in `src/adapters/rendering`: `RenderModel`, `AnimatedModel`, `PartEdgeRenderer` (the black edge lines on parts), `AxisArrows` (the X, Y and Z arrows on the plates), `PlatePlinths` (the strips with the plate names), `SceneShader` (the shader for parts and plates), `PlateReflection` (the parts mirrored in the plate), the camera, and interfaces such as `I3DViewportGLRender`. It is built into the UI plugins that use it.
 - **ImGui helpers** such as `ColourUtils.h` are in `src/adapters/ui`.
 - `IViewportRendererRegistry` is still in the core. It only stores pointers and needs neither library.
 
@@ -247,7 +247,7 @@ Three arrows start at position 0, 0, 0 and show where the axes point: X is red, 
 
 A glass box on every plate shows its build volume: Bed Size X by Y, and Bed Size Z high. `BuildVolume` (`src/adapters/rendering`) draws it last in both 3D views, with a thin haze that gets denser the further you look through the box, a shine on the sides and lines along the edges. Parts hide the haze behind them, so they keep their own color. The box is only drawn, so it does not get in the way of the mouse. A new height shows straight away. The toolpath view does not have the box.
 
-The name of each plate is written on the floor in front of it, in purple and in Arial, in both 3D views. "In front" is the side that is nearest in the default view. `FontFace` (`src/adapters/rendering`) reads `arial.ttf` from the Windows fonts folder with FreeType and turns the name into a picture. `PlateLabels` puts that picture on a see-through rectangle with its own shaders. The letters are 32 mm in font size and get smaller if the name is wider than the plate. The cameras leave room for the name when they zoom to fit. A computer without Arial shows no names. The toolpath view does not have them.
+Every plate has a **plinth**: a white strip on the floor in front of it, with the name of the plate in purple Arial, in both 3D views. "In front" is the side that is nearest in the default view. The plinth is as wide as the plate, and grows on both sides if the name is longer. In the all-plates view it stops just before the plinth of the next plate, and the letters get smaller instead. `FontFace` (`src/adapters/rendering`) reads `arial.ttf` from the Windows fonts folder with FreeType and turns the name into a picture. `PlatePlinths` draws the strip and puts that picture on it, with its own shaders. The cameras include the plinth when they zoom to fit. From below it is see-through, like the plate. A computer without Arial shows no plinths. The toolpath view does not have them.
 
 In the default view, X runs from front to back on the screen and Y from left to right.
 

@@ -4,7 +4,8 @@
 #include <windows.h>
 #endif
 
-#include "adapters/rendering/PlateLabels.h"
+#include "adapters/rendering/PlatePlinths.h"
+#include "adapters/rendering/SceneShader.h"
 
 #include <glm/gtc/type_ptr.hpp>
 
@@ -13,41 +14,54 @@
 #include <stdexcept>
 
 namespace {
-    constexpr int k_fontPixels = 128;        // sharp until a label nearly fills the view
+    constexpr int k_fontPixels = 128;        // sharp until a name nearly fills the view
     constexpr int k_maxTextureWidth = 4096;
 
     // In the default view, right on the screen is world -Z and towards the
     // camera is world +X.
-    const char* k_labelVS = R"GLSL(
+    const char* k_plinthVS = R"GLSL(
 #version 330 core
 uniform mat4 uViewProj;
 uniform vec2 uCenter, uSize;   // mm: center in world X and Z, size along and across the text
-out vec2 vTexCoord;
+out vec2 vPos;                 // mm from the center, right and down
 
 const vec2 kCorners[6] = vec2[6](
     vec2(0, 0), vec2(1, 0), vec2(1, 1),
     vec2(0, 0), vec2(1, 1), vec2(0, 1));
 
 void main() {
-    vTexCoord = kCorners[gl_VertexID];   // 0, 0 is the top left of the text
-    vec2 offset = (vTexCoord - 0.5) * uSize;
-    gl_Position = uViewProj * vec4(uCenter.x + offset.y, 0.0, uCenter.y - offset.x, 1.0);
+    vPos = (kCorners[gl_VertexID] - 0.5) * uSize;
+    gl_Position = uViewProj * vec4(uCenter.x + vPos.y, 0.0, uCenter.y - vPos.x, 1.0);
 }
 )GLSL";
 
-    const char* k_labelFS = R"GLSL(
+    const char* k_plinthFS = R"GLSL(
 #version 330 core
-in vec2 vTexCoord;
+in vec2 vPos;
 uniform sampler2D uText;
-uniform vec3 uColor;
+uniform vec2 uTextSize;   // mm
+uniform vec3 uColor, uTextColor;
 uniform float uOpacity;
 out vec4 FragColor;
 void main() {
+    vec2 texCoord = vPos / uTextSize + 0.5;   // 0, 0 is the top left of the text
     // A little sharper than OpenGL would choose for a surface seen at an angle.
-    float letter = texture(uText, vTexCoord, -0.5).r;
-    FragColor = vec4(uColor, letter * uOpacity);
+    float letter = texture(uText, texCoord, -0.5).r;
+    if (any(lessThan(texCoord, vec2(0.0))) || any(greaterThan(texCoord, vec2(1.0)))) letter = 0.0;
+    FragColor = vec4(mix(uColor, uTextColor, letter), uOpacity);
 }
 )GLSL";
+
+    // Plates without a name are called the same in the parts tree.
+    std::string shownName(const std::string& name)
+    {
+        return name.empty() ? "Build Plate" : name;
+    }
+
+    float plinthWidth(float textWidth, float plateWidth, float maxWidth)
+    {
+        return (std::min)((std::max)(plateWidth, textWidth + 2.0f * PlatePlinths::kSideMargin), maxWidth);
+    }
 
     GLuint compileShader(GLenum type, const char* source)
     {
@@ -61,7 +75,7 @@ void main() {
             char log[1024] = {};
             glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
             glDeleteShader(shader);
-            throw std::runtime_error(std::string("PlateLabels shader compile failed: ") + log);
+            throw std::runtime_error(std::string("PlatePlinths shader compile failed: ") + log);
         }
         return shader;
     }
@@ -87,7 +101,7 @@ void main() {
             char log[1024] = {};
             glGetProgramInfoLog(program, sizeof(log), nullptr, log);
             glDeleteProgram(program);
-            throw std::runtime_error(std::string("PlateLabels link failed: ") + log);
+            throw std::runtime_error(std::string("PlatePlinths link failed: ") + log);
         }
         return program;
     }
@@ -113,7 +127,7 @@ void main() {
     }
 }
 
-PlateLabels::~PlateLabels()
+PlatePlinths::~PlatePlinths()
 {
     for (auto& [text, label] : m_labels)
         if (label.texture) glDeleteTextures(1, &label.texture);
@@ -121,54 +135,73 @@ PlateLabels::~PlateLabels()
     if (m_program) glDeleteProgram(m_program);
 }
 
-void PlateLabels::create()
+void PlatePlinths::create()
 {
-    if (!m_program) m_program = buildProgram(k_labelVS, k_labelFS);
+    if (!m_program) m_program = buildProgram(k_plinthVS, k_plinthFS);
     if (!m_vao) glGenVertexArrays(1, &m_vao);
-    if (!m_hasFont)
-    {
-        const std::string path = FontFace::arialPath();
-        m_hasFont = m_font.load(path);
-        if (!m_hasFont) printf("[PlateLabels] cannot read %s, plates will not show their names\n", path.c_str());
-    }
+    ensureFont();
 }
 
-void PlateLabels::begin(const domain::v1::RenderCameraContext& cameraContext)
+bool PlatePlinths::ensureFont()
+{
+    if (!m_triedFont)
+    {
+        m_triedFont = true;
+        const std::string path = FontFace::arialPath();
+        m_hasFont = m_font.load(path);
+        if (!m_hasFont) printf("[PlatePlinths] cannot read %s, plates will not show their names\n", path.c_str());
+    }
+    return m_hasFont;
+}
+
+PlatePlinths::Rect PlatePlinths::rect(const std::string& name, glm::vec2 center, glm::vec2 size, float maxWidth)
+{
+    const float textWidth = ensureFont()
+        ? m_font.lineWidth(shownName(name), k_fontPixels) * (kFontSize / (float)k_fontPixels) : 0.0f;
+    const float halfWidth = 0.5f * plinthWidth(textWidth, size.y, maxWidth);
+    const float front = center.x + size.x * 0.5f;
+    return { glm::vec2(front, center.y - halfWidth), glm::vec2(front + kDepth, center.y + halfWidth) };
+}
+
+void PlatePlinths::begin(const domain::v1::RenderCameraContext& cameraContext)
 {
     const glm::mat4 viewProj = cameraContext.proj * cameraContext.view;
     glUseProgram(m_program);
     glUniformMatrix4fv(glGetUniformLocation(m_program, "uViewProj"), 1, GL_FALSE, glm::value_ptr(viewProj));
     glUniform3fv(glGetUniformLocation(m_program, "uColor"), 1, glm::value_ptr(kColor));
+    glUniform3fv(glGetUniformLocation(m_program, "uTextColor"), 1, glm::value_ptr(kTextColor));
     glUniform1i(glGetUniformLocation(m_program, "uText"), 0);
 
     m_blendWasEnabled = glIsEnabled(GL_BLEND) == GL_TRUE;
     glEnable(GL_BLEND);
     // Leaves the alpha of the picture alone, because ImGui blends with it.
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
-    glDepthMask(GL_FALSE);
+
+    // See-through from below, so that it does not hide the parts.
+    m_viewOpacity = plateOpacity(cameraContext);
+    glDepthMask(m_viewOpacity < 1.0f ? GL_FALSE : GL_TRUE);
     glActiveTexture(GL_TEXTURE0);
     glBindVertexArray(m_vao);
 }
 
-void PlateLabels::draw(const std::string& name, glm::vec2 center, glm::vec2 size, float opacity)
+void PlatePlinths::draw(const std::string& name, glm::vec2 center, glm::vec2 size, float maxWidth, float opacity)
 {
     if (!m_hasFont) return;
-
-    // Plates without a name are called the same in the parts tree.
-    const Label& label = labelFor(name.empty() ? "Build Plate" : name);
+    const Label& label = labelFor(shownName(name));
     if (!label.texture || opacity <= 0.0f) return;
 
-    const glm::vec2 labelSize = label.size * (std::min)(1.0f, size.y / label.size.x);
-    const float centerX = center.x + size.x * 0.5f + kGap + labelSize.y * 0.5f;
+    const glm::vec2 plinthSize(plinthWidth(label.size.x, size.y, maxWidth), kDepth);
+    const glm::vec2 textSize = label.size * (std::min)(1.0f, (plinthSize.x - 2.0f * kSideMargin) / label.size.x);
 
     glBindTexture(GL_TEXTURE_2D, label.texture);
-    glUniform2f(glGetUniformLocation(m_program, "uCenter"), centerX, center.y);
-    glUniform2fv(glGetUniformLocation(m_program, "uSize"), 1, glm::value_ptr(labelSize));
-    glUniform1f(glGetUniformLocation(m_program, "uOpacity"), opacity);
+    glUniform2f(glGetUniformLocation(m_program, "uCenter"), center.x + (size.x + kDepth) * 0.5f, center.y);
+    glUniform2fv(glGetUniformLocation(m_program, "uSize"), 1, glm::value_ptr(plinthSize));
+    glUniform2fv(glGetUniformLocation(m_program, "uTextSize"), 1, glm::value_ptr(textSize));
+    glUniform1f(glGetUniformLocation(m_program, "uOpacity"), opacity * m_viewOpacity);
     glDrawArrays(GL_TRIANGLES, 0, 6);
 }
 
-void PlateLabels::end()
+void PlatePlinths::end()
 {
     glBindTexture(GL_TEXTURE_2D, 0);
     glBindVertexArray(0);
@@ -185,7 +218,7 @@ void PlateLabels::end()
     }
 }
 
-const PlateLabels::Label& PlateLabels::labelFor(const std::string& text)
+const PlatePlinths::Label& PlatePlinths::labelFor(const std::string& text)
 {
     auto [it, isNew] = m_labels.try_emplace(text);
     Label& label = it->second;

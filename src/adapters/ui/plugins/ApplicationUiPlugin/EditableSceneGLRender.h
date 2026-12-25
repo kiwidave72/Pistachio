@@ -3,7 +3,7 @@
 #include "adapters/rendering/I3DViewportGLRender.h"
 #include "adapters/rendering/BuildVolume.h"
 #include "adapters/rendering/PartEdgeRenderer.h"
-#include "adapters/rendering/PlateLabels.h"
+#include "adapters/rendering/PlatePlinths.h"
 #include "adapters/rendering/PlateReflection.h"
 #include "EditableSceneLayout.h"
 
@@ -16,6 +16,7 @@ public:
     RaycastHit raycast(const glm::vec3& rayOrigin, const glm::vec3& rayDirection, const CameraState&) override;
 
     EditableSceneLayout& sceneLayout() { return m_sceneLayout; }
+    PlatePlinths::Rect plinthRect() { return m_sceneLayout.plinthRect(m_platePlinths); }
 
 private:
     void ensureGl();
@@ -28,7 +29,7 @@ private:
     PartEdgeRenderer m_partEdges;
     PlateReflection m_plateReflection;
     BuildVolume m_buildVolume;
-    PlateLabels m_plateLabels;
+    PlatePlinths m_platePlinths;
 
     EditableSceneLayout m_sceneLayout;
 };
