@@ -246,14 +246,21 @@ void WorkspaceService::addParts(domain::v1::WorkspaceStore& store, const std::st
         model->label = path;
         m_cache.models[result.file.fileHash] = model;
 
-        auto asset = m_cache.assets.find(result.file.fileHash);
-        if (asset == m_cache.assets.end() || !asset->second)
+        // By path first: a copy in another folder has the same hash, but can
+        // have another name and quantity.
+        const domain::v1::ImportedAsset* asset = nullptr;
+        if (auto byPath = m_cache.assetsByPath.find(path); byPath != m_cache.assetsByPath.end())
+            asset = byPath->second;
+        else if (auto byHash = m_cache.assets.find(result.file.fileHash); byHash != m_cache.assets.end())
+            asset = byHash->second;
+
+        if (!asset || asset->Id != result.file.fileHash)
         {
             printf("[WorkspaceService] %s is not in the STL library, skipping\n", path.c_str());
             continue;
         }
 
-        auto instances = factory.createFromFileMeta(*asset->second, model->mesh.get());
+        auto instances = factory.createFromFileMeta(*asset, model->mesh.get());
         std::move(instances.begin(), instances.end(), std::back_inserter(added));
     }
 

@@ -159,7 +159,8 @@ namespace domain::v1 {
     class ModelCache
     {
     public:
-        std::unordered_map<std::string, ImportedAsset*> assets;
+        std::unordered_map<std::string, ImportedAsset*> assets;         // by file hash
+        std::unordered_map<std::string, ImportedAsset*> assetsByPath;   // identical files share a hash
         std::unordered_map<std::string, std::shared_ptr<Model>> models;
         std::unordered_map<std::string, std::shared_ptr<Mesh>> meshes;
 

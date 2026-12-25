@@ -6,6 +6,7 @@
 
 #include <string>
 #include <unordered_set>
+#include <vector>
 
 // Plates, parts and the STL library (the source for dragging parts onto a
 // plate). Toggled from the ribbon, and off until it is first opened. After that
@@ -28,13 +29,25 @@ private:
     void renderBuildPlates(domain::v1::BuildPlate* plate);
     void renderFolder(const domain::v1::ProjectFolder& folder);
     void renderAsset(const domain::v1::ImportedAsset& asset);
+    void selectOnly(const domain::v1::ImportedAsset& asset);
+    void handleAssetClick(const domain::v1::ImportedAsset& asset);
+    std::vector<domain::v1::ImportedAsset*> selectedAssets() const;
+    void collectSelected(const domain::v1::ProjectFolder& folder,
+        std::vector<domain::v1::ImportedAsset*>& found) const;
     void renderProperties();
     void renderPreview();
 
     ApplicationContext& m_ctx;
     IGuiHost& m_host;
     bool m_open;
+
+    // By file path, because identical files in two folders share an asset Id.
     std::unordered_set<std::string> m_selectedAssets;
+    std::string m_rangeStart;   // where a Shift+click range starts
+
+    // Only valid while the tree is being drawn.
+    std::vector<const domain::v1::ImportedAsset*> m_shownAssets;   // top to bottom
+    const domain::v1::ImportedAsset* m_clickedAsset = nullptr;
 
     float m_treeHeight = 800.0f;
     float m_previewHeight = 180.0f;
