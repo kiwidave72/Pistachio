@@ -41,6 +41,8 @@ public:
     void addParts(const std::vector<std::string>& stlPaths);
     // Adds them as chosen in the dialog, then shows all plates.
     void distributeParts(const std::vector<std::string>& stlPaths, const DistributePartsDialog::Choice& choice);
+    void setPartVisible(const std::string& instanceId, bool visible);
+    // Leaves out hidden parts. Only shows a notice if all parts are hidden.
     void slice();
 
     std::optional<std::string> browseStlFolder();

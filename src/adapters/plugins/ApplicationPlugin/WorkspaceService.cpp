@@ -423,6 +423,23 @@ ports::ArrangeResult WorkspaceService::arrange(domain::v1::WorkspaceStore& store
     return result;
 }
 
+void WorkspaceService::setPartVisible(domain::v1::WorkspaceStore& store, const std::string& instanceId, bool visible)
+{
+    store.commit([&](domain::v1::Workspace& ws)
+        {
+            for (auto* project : ws.projects)
+            {
+                if (!project) continue;
+                for (auto* plate : project->buildPlates)
+                {
+                    if (!plate) continue;
+                    for (auto& instance : plate->modelInstances)
+                        if (instance && instance->id == instanceId) instance->visible = visible;
+                }
+            }
+        });
+}
+
 bool WorkspaceService::updateBedSize(domain::v1::WorkspaceStore& store)
 {
     const glm::vec2 size = ports::bedSize(m_config);

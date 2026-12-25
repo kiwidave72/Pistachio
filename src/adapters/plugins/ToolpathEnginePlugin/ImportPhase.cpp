@@ -23,7 +23,7 @@ namespace kinetica {
 
         for (auto& instance : buildPlate->modelInstances)
         {
-            if (!instance) continue;
+            if (!instance || !instance->visible) continue;
 
             auto model = m_modelCache.getModel(instance->modelHash);
             if (!model || !model->mesh)

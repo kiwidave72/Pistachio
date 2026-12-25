@@ -48,7 +48,7 @@ namespace {
             : ctx(app)
             , views(ctx)
             , actions(ctx, views, splash, window)
-            , parts(ctx, host)
+            , parts(ctx, actions, host)
             , viewport(ctx, views, actions, registry)
             , cycler(ctx, views)
         {

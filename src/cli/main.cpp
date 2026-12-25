@@ -20,6 +20,7 @@
 #include "ports/IStlLibrary.h"
 #include "ports/IWorkspaceService.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <exception>
@@ -48,7 +49,7 @@ namespace {
         "  --arrange            Arrange the plate. Parts that do not fit move to the other\n"
         "                       plates, or to new ones\n"
         "  --save <file>        Save the workspace, for example after arranging\n"
-        "  --slice              Slice the plate\n"
+        "  --slice              Slice the plate, without the hidden parts\n"
         "  --toolpath <file>    Save the toolpath, as JSON if the name ends in .json,\n"
         "                       otherwise in Pistachio's binary format. Implies --slice\n"
         "  --library <folder>   STL folder to use instead of the one in the settings\n"
@@ -173,6 +174,7 @@ namespace {
         std::string missing;
         for (const auto& part : plate.modelInstances)
         {
+            if (!part->visible) continue;
             const auto model = cache.getModel(part->modelHash);
             if (!model || !model->mesh) missing += "\n  " + part->name;
         }
@@ -224,6 +226,10 @@ namespace {
         const domain::v1::BuildPlate& plate = selectPlate(store, options.plate, out);
 
         if (options.arrange || options.slice) checkParts(plate, cache);
+
+        const auto& parts = plate.modelInstances;
+        if (options.slice && std::none_of(parts.begin(), parts.end(), [](const auto& part) { return part->visible; }))
+            throw std::runtime_error("every part on " + plate.name + " is hidden, there is nothing to slice");
 
         if (options.arrange)
         {

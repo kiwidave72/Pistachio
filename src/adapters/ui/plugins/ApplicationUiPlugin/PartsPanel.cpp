@@ -203,13 +203,21 @@ void PartsPanel::renderBuildPlates(domain::v1::BuildPlate* plate)
 
     auto& selection = m_ctx.navigation().selection();
 
+    const domain::v1::ModelInstance* toggled = nullptr;
+
     ImGui::Indent();
     for (auto& instance : plate->modelInstances)
     {
         if (!instance) continue;
 
         ImGui::PushID(instance->id.c_str());
+
+        if (renderVisibleTickbox(instance->visible)) toggled = instance.get();
+        ImGui::SameLine();
+
         const std::string partLabel = (instance->name.empty() ? std::string("Part") : instance->name) + "###part";
+        ImGui::PushStyleColor(ImGuiCol_Text,
+            ImGui::GetStyleColorVec4(instance->visible ? ImGuiCol_Text : ImGuiCol_TextDisabled));
         if (ImGui::Selectable(partLabel.c_str(), selection.isSelected(instance->id)))
         {
             // Switching plates clears the selection, so do that first.
@@ -218,11 +226,28 @@ void PartsPanel::renderBuildPlates(domain::v1::BuildPlate* plate)
             if (ImGui::GetIO().KeyCtrl) selection.toggle(instance->id);
             else                        selection.select(instance->id, false);
         }
+        ImGui::PopStyleColor();
         ImGui::PopID();
     }
     ImGui::Unindent();
 
     ImGui::PopID();
+
+    // After the loop, because it changes the workspace.
+    if (toggled) m_actions.setPartVisible(toggled->id, !toggled->visible);
+}
+
+// As high as a line of text, so that the rows stay close together. Returns
+// whether it was clicked.
+bool PartsPanel::renderVisibleTickbox(bool visible)
+{
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
+    const bool clicked = ImGui::Checkbox("##visible", &visible);
+    ImGui::PopStyleVar();
+
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip(visible ? "Hide this part and leave it out of slicing" : "Show this part and slice it");
+    return clicked;
 }
 
 void PartsPanel::renderFolder(const ProjectFolder& folder)
