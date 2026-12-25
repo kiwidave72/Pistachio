@@ -242,8 +242,9 @@ void StartupSplash::render(const State& state, const Actions& actions)
     // The app itself can still be minimized and closed.
     ImGui::SetWindowHitTestHole(ImGui::GetCurrentWindow(),
         ImVec2(vp->Pos.x + vp->Size.x - k_windowButtons.x, vp->Pos.y), k_windowButtons);
-    // Keeps the keyboard here too, windows that appear take the focus.
-    if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows))
+    // Keeps the keyboard here too, windows that appear take the focus. Not
+    // during a click on the minimize or close button, it would cancel it.
+    if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive())
         ImGui::SetWindowFocus();
 
     // Shadow
