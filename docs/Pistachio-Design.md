@@ -22,7 +22,7 @@ The first goal is small on purpose: a simple planar 3D slicer inside a solid cor
 | --- | --- |
 | Pistachio-Design (this one) | Purpose, structure, order of work, open questions |
 | [Pistachio-Core](Pistachio-Core.md) | Services, events and plugins, the Rootstock framework, the `SlicerCorePlugin` split, the command line program, several open workspaces, the mesh cache, crash handling, and the July 2026 refactoring plan |
-| [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica, phases 0 to 9, from importing a mesh to machine output: what is built, what is planned, and the settings each phase uses. Proposed: preparing parts as soon as they are placed, and sharing the result between copies |
+| [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica, phases 0 to 9, from importing a mesh to machine output: what is built, what is planned, and the settings each phase uses. Proposed: preparing parts as soon as they are placed, and sharing the result between copies. Also which phases carry over to non-planar and multi-axis printing |
 | [Pistachio-CAD](Pistachio-CAD.md) | Sketching, constraints, features and the original CAD roadmap |
 | [Pistachio-Automation](Pistachio-Automation.md) | Proposed: automatic tests with the command line program, an MCP server in the app, and querying several running apps |
 | [AI rules](../ai_rules.md) | Rules for AI tools working on this code |
@@ -93,6 +93,8 @@ We build the planar slicer first, without designing these out:
 | 5-axis | That the nozzle always points straight down |
 | Twin gantry | That only one tool moves at a time. Two gantries need shared timing and collision checks |
 | Git library | That a file's hash is the part's identity. When a file changes the hash changes, but it is still the same part |
+
+Which slicer phases already carry over is in [Pistachio-Slicer](Pistachio-Slicer.md#non-planar-and-multi-axis).
 
 ## Order of work (Proposed)
 

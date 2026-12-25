@@ -1,4 +1,5 @@
 ﻿#include "adapters/plugins/ToolpathEnginePlugin/AccelerationPhase.h"
+#include "adapters/plugins/ToolpathEnginePlugin/LayerHeights.h"
 
 #include <cstdio>
 #include <cmath>
@@ -73,7 +74,7 @@ namespace kinetica {
         std::vector<AcceleratedGeometry> result;
         result.reserve(input.size());
 
-        float layerHeight = ports::getConfig<float>(m_config, "slicer.Settings", "slicer.layerHeight");
+        float layerHeight = readLayerHeights(m_config).other;
 
         for (auto& v : input)
         {

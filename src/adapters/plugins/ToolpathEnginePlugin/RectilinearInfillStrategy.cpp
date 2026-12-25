@@ -254,6 +254,7 @@ namespace kinetica {
     std::vector<domain::v1::ToolpathSegment> RectilinearInfillStrategy::generate(
         const domain::v1::InfillRegion& region,
         const domain::v1::WallGenerationResult& wallResult,
+        int layerIndex,
         float z,
         const ports::IConfigPort& config)
     {
@@ -276,6 +277,9 @@ namespace kinetica {
             regionPaths.push_back(contourToPath(poly));
 
         Clipper2Lib::Rect64 bounds = Clipper2Lib::GetBounds(regionPaths);
+
+        // Every other layer is turned, so the lines cross the ones below.
+        if (layerIndex % 2 != 0) angleDeg += 90.0f;
 
         float angleRad = glm::radians(angleDeg);
         glm::vec2 dir(std::cos(angleRad), std::sin(angleRad));
