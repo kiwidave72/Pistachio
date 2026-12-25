@@ -78,6 +78,10 @@ public:
     {
         m_plates.clear();
 
+        // The others are laid out as if the hidden plates were not there.
+        buildPlates.erase(std::remove_if(buildPlates.begin(), buildPlates.end(),
+            [](const domain::v1::BuildPlate* plate) { return plate && !plate->visible; }), buildPlates.end());
+
         int nItems = (int)buildPlates.size();
         int cols = 1, rows = 1;
         if (nItems > 0) bestGrid(nItems, 3, 1, cols, rows);
@@ -99,8 +103,7 @@ public:
         int i = 0;
         for (auto* plate : buildPlates)
         {
-            // Hidden plates leave a gap, so that the others stay where they are.
-            if (!plate || !plate->visible) { i++; continue; }
+            if (!plate) { i++; continue; }
 
             int col = i % cols;
             int row = i / cols;
