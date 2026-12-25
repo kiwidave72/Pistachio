@@ -697,7 +697,7 @@ namespace core {
         m_config.registerNamespace(NamespaceInfo(ns + ".generalSettings", ns, "General Settings"));
 
         m_config.registerSetting(SettingInfo(
-            ns +".generalSettings", "nozzle.size", "Nozzle Size", "Nozzle Size(0.2cm, 0.4cm, 0.5cm) - Description", "Tool Head "+ std::to_string(index) +" Nozzle", SettingType::Float, 0.2, "",false
+            ns +".generalSettings", "nozzle.size", "Nozzle Size", "Nozzle Size (0.2 mm, 0.4 mm, 0.5 mm) - Description", "Tool Head "+ std::to_string(index) +" Nozzle", SettingType::Float, 0.2, "",false
         ));
         m_config.registerSetting(SettingInfo(
             ns+".generalSettings", "hotEndMaxTemp", "HotEnd Max Temp C", "HotEnd Max Temp C - Description", "Tool Head " + std::to_string(index) + " HotEnd", SettingType::Int, 250, "", false

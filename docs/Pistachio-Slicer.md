@@ -136,7 +136,7 @@ So nine phases run today, 0 to 6b. The order of 6c, 6d and 6e is **proposed**.
 | 0 Import | The mesh, and the part's position, rotation and scale |
 | 1 Validation | Nothing else |
 | 2 Acceleration | Layer height |
-| 3 Slicing | Layer height, first layer height |
+| 3 Slicing | Layer height, first layer height. Both must be at least 0.01 mm, or slicing stops with a message |
 | 4, 5, 5R | Nothing else |
 | 6a Walls | Wall count, nozzle size, extrusion width |
 | 6b Infill | The walls, nozzle size, extrusion width, infill density, infill angle |
@@ -152,10 +152,7 @@ Phases 0 to 5R never look at the nozzle. [Preparing parts early](#preparing-part
 ## Known gaps in the built phases
 
 - **Top and bottom layers:** the settings exist, but no phase reads them.
-- **Infill direction:** the angle setting says it turns by 90° on each layer. The code uses the same angle on every layer.
 - **Infill choice:** the setting for the infill type is not read. Rectilinear is always used.
-- **Nozzle size description:** it says cm (0.2cm, 0.4cm, 0.5cm) and should say mm.
-- **Zero layer height:** nothing rejects it, and phase 3 would then never finish.
 
 ---
 
@@ -439,7 +436,7 @@ Convert geometry into machine-independent motion.
 | Step | Status |
 | --- | --- |
 | 6a Walls: draw lines inside each outline and around each hole, once for each wall | Built |
-| 6b Infill: fill the space inside the innermost wall with straight lines | Built |
+| 6b Infill: fill the space inside the innermost wall with straight lines, turned 90° on every other layer | Built |
 | 6c Solid top and bottom layers: compare each layer with the ones above and below to find surfaces, and fill those completely | Planned |
 | 6d Supports: find overhangs and build removable material under them | Planned |
 | 6e Skirt or brim: draw loops around the first layer | Planned |
@@ -814,7 +811,6 @@ It does not change how the parts themselves are drawn.
 
 - **Safe access to plates and meshes.** Phase 0 reads the plate on a background thread through a plain pointer, and undo or load can replace the plate meanwhile. Preparing must work from its own copy of the part's details. The mesh cache needs the locking described in [Pistachio-Core](Pistachio-Core.md#mesh-cache-and-folder-scanner).
 - **A signal when settings change.** Workspace changes raise `workspace.changed`, but settings changes raise nothing.
-- **A check on layer height**, so that zero is refused. Otherwise typing a zero could start background work that never ends.
 - **An interface for the prepared result.** Arrange and the build plate view are in other plugins, and plugins do not depend on each other.
 - **A limit on memory.** Release a result when no open workspace uses it, perhaps after a delay.
 

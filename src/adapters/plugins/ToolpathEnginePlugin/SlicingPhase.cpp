@@ -1,4 +1,5 @@
 #include "adapters/plugins/ToolpathEnginePlugin/SlicingPhase.h"
+#include "adapters/plugins/ToolpathEnginePlugin/LayerHeights.h"
 
 #include <cstdio>
 #include <cmath>
@@ -112,12 +113,11 @@ namespace kinetica {
         std::vector<SlicedGeometry> result;
         result.reserve(input.size());
 
-        float firstLayerHeight = ports::getConfig<float>(m_config, "slicer.Settings", "slicer.firstLayerHeight");
-        float layerHeight = ports::getConfig<float>(m_config, "slicer.Settings", "slicer.layerHeight");
+        const LayerHeights heights = readLayerHeights(m_config);
 
         for (auto& accGeom : input)
         {
-            auto sliceResult = sliceInstance(accGeom, firstLayerHeight, layerHeight);
+            auto sliceResult = sliceInstance(accGeom, heights.first, heights.other);
 
             size_t totalSegments = 0;
             for (auto& l : sliceResult.layers)

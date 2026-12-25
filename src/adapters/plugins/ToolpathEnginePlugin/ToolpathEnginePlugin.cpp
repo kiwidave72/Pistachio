@@ -15,6 +15,7 @@
 #include "ports/IEventBus.h"
 #include "ports/EventSubscriptions.h"
 #include "adapters/plugins/ToolpathEnginePlugin/ImportPhase.h"
+#include "adapters/plugins/ToolpathEnginePlugin/LayerHeights.h"
 #include "adapters/plugins/ToolpathEnginePlugin/ValidationPhase.h"
 #include "adapters/plugins/ToolpathEnginePlugin/AccelerationPhase.h"
 #include "adapters/plugins/ToolpathEnginePlugin/SlicingPhase.h"
@@ -39,6 +40,7 @@
 #include <algorithm>
 #include <memory>
 #include <atomic>
+#include <exception>
 
 // -----------------------------------------------------------------------
 // ToolpathEnginePlugin
@@ -182,6 +184,19 @@ private:
             .stopOnFailure(true)
             .step("Import Phase", [this, plate, ctx](std::shared_ptr<TaskProgress> progress)
                 {
+                    // Checked before any work, so that the reason can be shown.
+                    try
+                    {
+                        (void)kinetica::readLayerHeights(*m_config);
+                    }
+                    catch (const std::exception& e)
+                    {
+                        printf("[ToolpathEngine] can't slice: %s\n", e.what());
+                        progress->setMessage(e.what());
+                        progress->failed = true;
+                        return;
+                    }
+
                     kinetica::ImportPhase importPhase(*m_modelCache, *m_config);
                     ctx->geometry = importPhase.run(plate);
                     printf("[ToolpathEngine] P0 produced %zu UnifiedGeometry objects\n", ctx->geometry.size());
@@ -351,7 +366,7 @@ private:
                                 tpLayer.segments = wallResult.segments;
 
                                 auto infillRegion = kinetica::InfillRegionPhase::run(wallResult);
-                                auto infillSegments = rectilinearInfill.generate(infillRegion, wallResult, topoLayer.z, *m_config);
+                                auto infillSegments = rectilinearInfill.generate(infillRegion, wallResult, topoLayer.layerIndex, topoLayer.z, *m_config);
                                 tpLayer.segments.insert(tpLayer.segments.end(), infillSegments.begin(), infillSegments.end());
 
                                 instanceLayers[item.instIdx][item.layerIdx] = std::move(tpLayer);   // indexed write, unique per work item � safe, no shared mutable state
