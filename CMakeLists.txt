@@ -730,6 +730,26 @@ foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
 endforeach()
 
 # -------------------------
+# pistachio_cli (runs without a window)
+# Must not link imgui or OpenGL. Finds the service plugins next to itself.
+# -------------------------
+add_executable(pistachio_cli
+    src/cli/main.cpp
+    src/adapters/plugins/ServiceModuleLoader.cpp
+    src/adapters/plugins/ServiceModuleRegistry.cpp
+)
+
+target_link_libraries(pistachio_cli PRIVATE
+    pistachio_core
+)
+
+# Loaded at run time, so CMake does not see that they are needed.
+add_dependencies(pistachio_cli pistachio_application pistachio_kinetica)
+
+set_target_properties(pistachio_cli PROPERTIES
+    VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+
+# -------------------------
 # Switch between real and stub UI plugin
 # cmake -DUSE_STUB_UI=ON to test hot-reload with the stub
 # -------------------------

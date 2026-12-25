@@ -57,6 +57,7 @@ namespace core {
 
         void attachTaskProgressReporter(std::unique_ptr<ports::ITaskProgressReporter> reporter);
 
+        // Works without a UI adapter, for the command line.
         bool initialize();
         void run();
         void shutdown();
@@ -90,8 +91,6 @@ namespace core {
         std::unique_ptr<TaskRunner> taskRunner = std::make_unique<TaskRunner>();
         
         ServiceRegistry& services() override { return m_services; }
-        void registerCoreServices();
-
         std::unique_ptr<adapters::EventBus> m_eventBus;
         std::unique_ptr<domain::v1::WorkspaceStore> m_workspaceStore;
         std::unique_ptr<domain::v1::ToolpathStore> m_toolpathStore;
@@ -132,6 +131,7 @@ namespace core {
         void loadFileThreaded(const std::string& filepath);
         void meshLoadFileThreaded(const std::string& filepath);
 
+        void registerCoreServices();
         void initializeConfig();
         void initializeConfigToolhead(int index);
         void initializeConfigFilament(int index,std::string name);

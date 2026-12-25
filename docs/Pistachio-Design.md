@@ -21,7 +21,7 @@ The first goal is small on purpose: a simple planar 3D slicer inside a solid cor
 | Document | Covers |
 | --- | --- |
 | Pistachio-Design (this one) | Purpose, structure, order of work, open questions |
-| [Pistachio-Core](Pistachio-Core.md) | Services, events and plugins, the separate framework goal, the `SlicerCorePlugin` split, the command line goal, several open workspaces, the mesh cache, crash handling, and the July 2026 refactoring plan |
+| [Pistachio-Core](Pistachio-Core.md) | Services, events and plugins, the separate framework goal, the `SlicerCorePlugin` split, the command line program, several open workspaces, the mesh cache, crash handling, and the July 2026 refactoring plan |
 | [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica, phases 0 to 9, from importing a mesh to machine output |
 | [Pistachio-CAD](Pistachio-CAD.md) | Sketching, constraints, features and the original CAD roadmap |
 | [AI rules](../ai_rules.md) | Rules for AI tools working on this code |
