@@ -1,6 +1,7 @@
 #pragma once
 #include "core/IEasedTransition.h"
 #include "adapters/rendering/IDrawable.h"
+#include "adapters/rendering/PartEdgeRenderer.h"
 #include "adapters/rendering/RenderModel.h"
 #include "adapters/rendering/RaycastHit.h"
 #include <memory>
@@ -44,6 +45,14 @@ public:
         Transform t = lerpTransform(m_transformFrom, m_transformTarget, m_transformTransition->progress());
         RenderDrawState ds{ lerpColor(m_colorFrom, m_colorTarget, m_colorTransition->progress()), m_ghostFactor };
         m_drawable->draw(*m_strategy, ds, cameraContext, t, shader, center);
+    }
+
+    // Draws the edges over what render() drew. Between edges.begin() and end().
+    void renderEdges(PartEdgeRenderer& edges, const domain::v1::RenderCameraContext& cameraContext, glm::vec2 center) const
+    {
+        auto* rm = dynamic_cast<RenderModel*>(m_drawable.get());
+        if (!rm || !rm->model) return;
+        edges.draw(rm->model->mesh, m_strategy->computeModelMatrix(currentTransform(), center), cameraContext, m_ghostFactor);
     }
 
     // Raycasts against the underlying RenderModel using this animated

@@ -78,6 +78,7 @@ void EditableSceneGLRender::ensureGl()
         unsigned int fs = compileShader(GL_FRAGMENT_SHADER, k_fs);
         m_shader = linkProgram(vs, fs);
         glDeleteShader(vs); glDeleteShader(fs);
+        m_partEdges.create();
         m_glInitialized = true;
         printf("[EditableSceneGLRender] GL initialised OK\n");
     }
@@ -115,7 +116,15 @@ void EditableSceneGLRender::render(uint32_t width, uint32_t height, const Camera
     float aspect = (float)width / (float)height;
     auto cameraContext = domain::v1::buildCameraContext(camera, aspect);
 
+    m_partEdges.beginSurfaces();
     m_sceneLayout.render(m_shader, cameraContext);
+    m_partEdges.endSurfaces();
+
+    // After all parts, so that a part further away cannot cover the outline
+    // of one in front of it.
+    m_partEdges.begin(width, height);
+    m_sceneLayout.renderPartEdges(m_partEdges, cameraContext);
+    m_partEdges.end();
 
     glDisable(GL_DEPTH_TEST);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
