@@ -135,6 +135,7 @@ public:
         for (auto& instance : plate->modelInstances)
         {
             if (!instance) { skippedNullInstance++; continue; }
+            if (!instance->visible) continue;
 
             auto model = cache.getModel(instance->modelHash);
             if (!model)

@@ -77,6 +77,10 @@ namespace ports {
         // empty plate stay with this one, placed next to it.
         virtual ArrangeResult arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId) = 0;
 
+        // Shows or hides a part. A hidden part is not drawn and not sliced, but
+        // keeps its place on the plate, also when arranging.
+        virtual void setPartVisible(domain::v1::WorkspaceStore& store, const std::string& instanceId, bool visible) = 0;
+
         // Makes all plates the size that is in the settings now. New and loaded
         // plates have it already, so this is for when the settings change.
         // Parts keep their distance to the front left corner of the plate.

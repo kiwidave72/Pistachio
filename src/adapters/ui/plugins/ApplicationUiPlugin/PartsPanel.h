@@ -3,6 +3,7 @@
 #include "adapters/ui/IGuiHost.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/StlPreviewRenderer.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
 
 #include <string>
 #include <unordered_set>
@@ -14,8 +15,8 @@
 class PartsPanel
 {
 public:
-    PartsPanel(ApplicationContext& ctx, IGuiHost& host)
-        : m_ctx(ctx), m_host(host), m_open(host.wasWindowOpen(k_title, false)) {}
+    PartsPanel(ApplicationContext& ctx, WorkspaceActions& actions, IGuiHost& host)
+        : m_ctx(ctx), m_actions(actions), m_host(host), m_open(host.wasWindowOpen(k_title, false)) {}
 
     void toggle() { m_open = !m_open; }
     void render();
@@ -27,6 +28,7 @@ private:
     void renderSplitView();
     void renderTree();
     void renderBuildPlates(domain::v1::BuildPlate* plate);
+    bool renderVisibleTickbox(bool visible);
     void renderFolder(const domain::v1::ProjectFolder& folder);
     void renderAsset(const domain::v1::ImportedAsset& asset);
     void selectOnly(const domain::v1::ImportedAsset& asset);
@@ -38,6 +40,7 @@ private:
     void renderPreview();
 
     ApplicationContext& m_ctx;
+    WorkspaceActions& m_actions;
     IGuiHost& m_host;
     bool m_open;
 

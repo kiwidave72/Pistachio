@@ -6,6 +6,7 @@
 #include <GLFW/glfw3.h>
 #include <GLFW/glfw3native.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <system_error>
 
@@ -205,10 +206,26 @@ void WorkspaceActions::addUnreadableToNotice(const std::vector<std::string>& fil
     m_notice += "Not added, because Pistachio could not read a model from:" + listed(fileNames);
 }
 
+void WorkspaceActions::setPartVisible(const std::string& instanceId, bool visible)
+{
+    dismissNotice();
+    // Scenes are refreshed by k_workspaceHistoryChanged.
+    m_ctx.history()->execute(*m_ctx.workspace, visible ? "Show Part" : "Hide Part",
+        [&]() { m_ctx.workspaces()->setPartVisible(*m_ctx.workspace, instanceId, visible); });
+}
+
 void WorkspaceActions::slice()
 {
     auto* buildPlate = m_ctx.navigation().currentBuildPlate();
     if (!buildPlate) return;
+
+    const auto& parts = buildPlate->modelInstances;
+    if (!parts.empty() && std::none_of(parts.begin(), parts.end(),
+        [](const auto& part) { return part && part->visible; }))
+    {
+        showNotice("Nothing to slice, because every part on this plate is hidden");
+        return;
+    }
 
     printf("[ApplicationUi] publishing run.pipeline for plate %s\n", buildPlate->Id.c_str());
     m_ctx.eventBus->publish("run.pipeline", buildPlate->Id);

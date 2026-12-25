@@ -150,7 +150,7 @@ public:
 
             for (auto& instance : plate->modelInstances)
             {
-                if (!instance) continue;
+                if (!instance || !instance->visible) continue;
 
                 auto model = cache.getModel(instance->modelHash);
                 if (!model || !model->mesh) continue;
