@@ -55,7 +55,10 @@ public:
     float aspect() const { return m_aspect; }
 
 private:
+    // Shows the whole active plate. Its far plane is not applied by
+    // animateTo(), see makeRoomFor().
     CameraState editableSceneDefaultCamera() const;
+    void makeRoomFor(const CameraState& camera);
     void animateToAllPlates();
 
     ApplicationContext& m_ctx;

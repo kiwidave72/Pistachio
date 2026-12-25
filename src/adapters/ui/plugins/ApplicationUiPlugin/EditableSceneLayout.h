@@ -24,6 +24,10 @@ public:
     // has no plate of its own to pass) hands off to this view.
     domain::v1::BuildPlate* getActivePlate() const { return m_activePlate; }
 
+    // Half the width and depth of the active plate, which is centered at the
+    // world origin. A 350 mm bed when there is no plate mesh to measure.
+    glm::vec2 plateHalfSize() const { return m_plateHalfSize; }
+
     void setActiveBuildPlate(domain::v1::BuildPlate* plate, domain::v1::ModelCache& cache)
     {
         m_instanceModels.clear();
@@ -32,6 +36,7 @@ public:
         m_activePlate = plate;
         m_plateOffset = glm::vec2(0.0f);
         m_instanceOffset = glm::vec2(0.0f);
+        m_plateHalfSize = kDefaultPlateHalfSize;
         if (!plate) return;
 
         // Both PlateModelRenderStrategy and StandardModelRenderStrategy
@@ -81,6 +86,7 @@ public:
             auto offsets = domain::v1::computePlateOffsets(b);
             m_plateOffset = offsets.plateOffset;
             m_instanceOffset = offsets.instanceOffset;
+            m_plateHalfSize = glm::vec2(b.max.x - b.min.x, b.max.y - b.min.y) * 0.5f;
 
             // Drop the plate down by its own thickness (mesh's local max
             // Z) so its top surface lands at world Y=0, matching where
@@ -243,6 +249,9 @@ private:
     // offset reused.
     glm::vec2 m_plateOffset{ 0.0f };      // centers the plate mesh's own (rotated) vertices at world origin
     glm::vec2 m_instanceOffset{ 0.0f };   // converts instances' corner-origin placement coords -> bed-centered world coords
+
+    static inline const glm::vec2 kDefaultPlateHalfSize{ 175.0f };
+    glm::vec2 m_plateHalfSize = kDefaultPlateHalfSize;
 
     std::shared_ptr<IModelRenderStrategy> m_standardStrategy = std::make_shared<StandardModelRenderStrategy>();
     std::shared_ptr<PlateModelRenderStrategy> m_plateStrategy = std::make_shared<PlateModelRenderStrategy>();

@@ -1,5 +1,8 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
 
+#include "adapters/rendering/CameraFit.h"
+
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -231,6 +234,7 @@ void BuildPlateViews::switchToEditable(domain::v1::BuildPlate* targetPlate)
     if (!keepPlateId.empty() && m_multiPlateScene->sceneLayout().tryGetPlateWorldCenter(keepPlateId, plateCenter))
         midFadeCamera.target = glm::vec3(plateCenter.x, 0.0f, plateCenter.y);
 
+    makeRoomFor(midFadeCamera);
     m_controller.animateTo(midFadeCamera, 0.6f);
     m_pendingSwitchToEditable = true;
 }
@@ -246,19 +250,32 @@ void BuildPlateViews::showPlateNow(domain::v1::BuildPlate* plate)
     if (!plate || !ready()) return;
     m_ctx.navigation().setBuildPlate(plate->Id);
     m_editableScene->sceneLayout().setActiveBuildPlate(plate, *m_ctx.modelCache);
-    m_controller.setCameraImmediate(editableSceneDefaultCamera());
+    const CameraState camera = editableSceneDefaultCamera();
+    makeRoomFor(camera);
+    m_controller.setCameraImmediate(camera);
 }
 
 // editable_scene always re-centers whichever plate is active at world
 // origin, so its own default*() camera hooks are always the right
-// "come back to the single-plate view" target -- shared by the
+// "come back to the single-plate view" target. The distance is the one that
+// fits the whole plate in the viewport -- shared by the
 // toggle button and the multi-plate double-click handoff below.
 CameraState BuildPlateViews::editableSceneDefaultCamera() const
 {
     CameraState c;
     c.target = m_editableScene->defaultTarget();
-    c.distance = m_editableScene->defaultDistance();
     c.yaw = m_editableScene->defaultYaw();
     c.pitch = m_editableScene->defaultPitch();
+
+    const glm::vec2 half = m_editableScene->sceneLayout().plateHalfSize();
+    c.distance = distanceToFitGroundRect(-half, half, c, m_controller.camera().fovYRadians, m_aspect);
+    c.farPlane = (c.distance + 2.0f * glm::length(half)) * 1.25f;
     return c;
+}
+
+// The far plane only grows here: the other plates are still on screen while
+// they fade out.
+void BuildPlateViews::makeRoomFor(const CameraState& camera)
+{
+    m_controller.setFarPlane((std::max)(m_controller.camera().farPlane, camera.farPlane));
 }
