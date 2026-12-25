@@ -1,0 +1,108 @@
+# Pistachio Design
+
+Start here. This document says what Pistachio is for, how the parts fit together, and which document covers each part.
+
+Sections marked **Proposed** are not decided yet.
+
+## What Pistachio is
+
+Pistachio is a framework for building a new kind of slicer, one that can grow to handle non-planar printing, 5-axis printing and twin gantry machines. It has three areas on one shared core:
+
+| Area | What it is for | Status |
+| --- | --- | --- |
+| Slicer | Our own slicing engine, Kinetica, and a way to compare it with other slicers | Basic slicer and toolpath viewer work. No G-code yet |
+| Library | The source of truth for STL files that come from git repositories: file changes, and several copies of the same model | Scans one folder. No git support yet |
+| CAD | Sketches, constraints and feature-based modelling | Early sketch tools exist, but the app does not load their UI |
+
+The first goal is small on purpose: a simple planar 3D slicer inside a solid core, tested side by side (A/B) against an external slicer such as PrusaSlicer.
+
+## Documents
+
+| Document | Covers |
+| --- | --- |
+| Pistachio-Design (this one) | Purpose, structure, order of work, open questions |
+| [Pistachio-Core](Pistachio-Core.md) | Services, events, plugin loading and the refactoring plan. Written July 2026 as the service architecture refactor |
+| [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica, phases 0 to 9, from importing a mesh to machine output |
+| [Pistachio-CAD](Pistachio-CAD.md) | Sketching, constraints, features and the original CAD roadmap |
+| [AI rules](../ai_rules.md) | Rules for AI tools working on this code |
+| [README](../README.md) | How to build and run |
+
+Not written yet:
+
+| Document | Will cover |
+| --- | --- |
+| Pistachio-Library | STL files from git repositories, versions and duplicates |
+| Pistachio-Toolpath | The toolpath format shared by every slicer and the viewer, and the G-code parser |
+| Pistachio-Prusa | The external PrusaSlicer plugin |
+
+New documents go in `docs/` and are named `Pistachio-<Area>.md`. If two documents disagree, this one wins until the other is updated.
+
+## Structure
+
+Pistachio uses a hexagonal structure with hot-swappable plugins.
+
+```text
+              UI plugins
+                  |
+                  v
+   +-----------------------------+
+   |            Core             |
+   |  projects, plates, parts,   |
+   |  toolpaths, services        |
+   +-----------------------------+
+        |          |          |
+        v          v          v
+     slicing     library     file
+     engines     sources     formats
+```
+
+- The core owns the data and every interface.
+- UI plugins call the core. The core calls slicing engines and other plugins through interfaces.
+- Plugins do not depend on each other.
+- Plugins can be replaced while the app runs. Today this works for UI plugins only.
+
+The code does not fully follow this yet. Much of the core logic still sits in the `SlicerCorePlugin` UI plugin.
+
+## How A/B testing fits together (Proposed)
+
+Every slicer returns the same thing, a toolpath. One viewer can then show and compare them all.
+
+```text
+                 +--> Kinetica ------------------------------+
+                 |                                           v
+ build plate ----+                                       Toolpath --> viewer
+ and settings    |                                           ^        and comparison
+                 +--> PrusaSlicer --> G-code --> parser -----+
+```
+
+- The PrusaSlicer plugin runs its command line and reads the G-code file it writes.
+- The G-code parser is separate from the PrusaSlicer plugin, so any other slicer's G-code can use it.
+- Opening the file in Prusa's own G-code viewer can be an extra option. It cannot compare against our toolpath.
+
+## Rules that keep the future open (Proposed)
+
+We build the planar slicer first, without designing these out:
+
+| Future need | What the toolpath and interfaces must not assume |
+| --- | --- |
+| Non-planar | That a layer has a single height |
+| 5-axis | That the nozzle always points straight down |
+| Twin gantry | That only one tool moves at a time. Two gantries need shared timing and collision checks |
+| Git library | That a file's hash is the part's identity. When a file changes the hash changes, but it is still the same part |
+
+## Order of work (Proposed)
+
+1. **Core:** define the slicing engine interface and move the current engine behind it.
+2. **Toolpath and G-code parser:** load a G-code file into the existing viewer.
+3. **PrusaSlicer plugin:** slice the same plate with both and compare them.
+4. **Kinetica:** finish the planar slicer, including G-code output, using the comparison to check it.
+5. **Library:** git repositories, changed files and duplicates.
+6. **Later:** non-planar, 5-axis, twin gantry, CAD.
+
+## Open questions
+
+- Are external slicers the main path or a comparison tool? The AI rules and Pistachio-CAD say all slicing goes through command-line tools. Pistachio-Slicer describes our own engine. This document assumes our own engine, with external slicers for comparison.
+- Which settings must match for a fair A/B test? A starting set could be layer height, first layer height, nozzle size, extrusion width, wall count and infill.
+- What do we compare? For example print time, filament used, travel distance and the toolpath seen layer by layer.
+- Does the default slicer ship as a plugin, or is it built in?
+- Code comments in the slicing engine refer to a more detailed "design doc" that is not in this repository. Should it be added here?

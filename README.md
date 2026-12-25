@@ -9,6 +9,10 @@ This document describes **current behavior, architectural intent, and near-term 
 
 ---
 
+For the design, start at [Pistachio-Design](docs/Pistachio-Design.md). It links to the other documents.
+
+---
+
 ## Building
 
 Windows only. You need:
