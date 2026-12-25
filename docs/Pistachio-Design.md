@@ -22,7 +22,7 @@ The first goal is small on purpose: a simple planar 3D slicer inside a solid cor
 | --- | --- |
 | Pistachio-Design (this one) | Purpose, structure, order of work, open questions |
 | [Pistachio-Core](Pistachio-Core.md) | Services, events and plugins, the Rootstock framework, the `SlicerCorePlugin` split, the command line program, several open workspaces, the mesh cache, crash handling, and the July 2026 refactoring plan |
-| [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica, phases 0 to 9, from importing a mesh to machine output |
+| [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica, phases 0 to 9, from importing a mesh to machine output: what is built, what is planned, and the settings each phase uses. Proposed: preparing parts as soon as they are placed, and sharing the result between copies |
 | [Pistachio-CAD](Pistachio-CAD.md) | Sketching, constraints, features and the original CAD roadmap |
 | [Pistachio-Automation](Pistachio-Automation.md) | Proposed: automatic tests with the command line program, an MCP server in the app, and querying several running apps |
 | [AI rules](../ai_rules.md) | Rules for AI tools working on this code |
@@ -99,11 +99,13 @@ We build the planar slicer first, without designing these out:
 1. **Core:** split `SlicerCorePlugin` into a service plugin and a UI plugin (done), with interfaces that work with more than one workspace. Prove it with a small command line that runs without the UI. Then define the slicing engine interface and move the current engine behind it. The steps are in [Pistachio-Core](Pistachio-Core.md#splitting-slicercoreplugin).
 2. **Toolpath and G-code parser:** load a G-code file into the existing viewer.
 3. **PrusaSlicer plugin:** slice the same plate with both and compare them.
-4. **Kinetica:** finish the planar slicer, including G-code output, using the comparison to check it.
+4. **Kinetica:** finish the planar slicer, including G-code output, using the comparison to check it. The missing phases are listed in [Pistachio-Slicer](Pistachio-Slicer.md#pipeline-overview).
 5. **Library:** git repositories, changed files and duplicates.
 6. **Later:** non-planar, 5-axis, twin gantry, CAD.
 
 Automatic tests, an MCP server and a hub for several machines have their own order of work in [Pistachio-Automation](Pistachio-Automation.md#order-of-work). Where they fit in this list is not decided.
+
+Preparing parts early, tighter arranging and the extra build plate views also have their own order of work, in [Pistachio-Slicer](Pistachio-Slicer.md#preparing-parts-early). Where they fit in this list is not decided.
 
 ## Open questions
 
