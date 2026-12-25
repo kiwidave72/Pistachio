@@ -252,9 +252,9 @@ Validation Report
 Acceleration Structure
 ```
 
-## Initial Implementation
+## Built: Z-Buckets
 
-### Z-Buckets
+Triangles are filed by height, in buckets one layer height tall. A flat layer only looks in one bucket.
 
 Each bucket contains:
 
@@ -268,11 +268,35 @@ Bucket
 }
 ```
 
-## Future
+## Planned: BVH
 
-### BVH
+**From Dave:** a bounding volume hierarchy (BVH) replaces the Z-buckets. The details below are **proposed**.
 
-Bounding Volume Hierarchy.
+A BVH is a tree of boxes inside boxes. The outer box holds the whole model, and each box is split into two smaller ones until only a few triangles are left. A search skips every box that the layer does not touch.
+
+| | Z-buckets | BVH |
+| --- | --- | --- |
+| Works for | Flat layers | Flat, tilted and curved layers |
+| Depends on | Layer height, and the part's rotation and scale | The shape of the model only |
+| Built | For every part, on every slice | Once for each file |
+| Speed for flat layers | Very fast, one lookup | Probably a little slower. To be measured |
+
+It can also help with checking whether the nozzle or toolhead hits a part, clicking on parts in the 3D view, and finding overhangs that need support.
+
+### Sharing it between copies
+
+The BVH is built from the model as it is in the file, before it is moved, turned or scaled. For each part, the layer plane is moved into the model's own space to find the triangles it might cut. This works for any rotation, and for scaling, because a flat plane stays flat.
+
+The cut itself should still use the part's real position on the plate, as it does today. The numbers then come out the same as with the Z-buckets.
+
+Today phase 0 moves every vertex to its place on the plate before phase 2 runs, so phase 2 never sees the original model. It has to be built from the mesh in the mesh cache instead. The triangle numbers are the same in both.
+
+### Replacing the Z-buckets
+
+1. Build the BVH inside the acceleration phase, next to the Z-buckets.
+2. Slice the Voron parts with both, and check that the segments are identical. Sort the triangles found into file order first: phase 4 starts each loop from the first segment in the list, so a different order can give different loops.
+3. Compare the speed.
+4. Remove the Z-buckets.
 
 ## Deliverables
 
@@ -778,7 +802,9 @@ Position is left out, because the result is saved relative to the part. Rotation
 
 Reusing walls and infill needs each part's finished paths to be saved before they are combined into one toolpath. Today they are not.
 
-Layer height is the awkward one. People often change it together with the nozzle, and then every part has to be prepared again. We start with the current setting and redo the work in the background when it changes.
+Layer height is the awkward one. People often change it together with the nozzle, and then every part has to be prepared again. We start with the current setting and redo the work in the background when it changes. See [The compute nozzle](#the-compute-nozzle).
+
+Once the [BVH](#planned-bvh) replaces the Z-buckets, phase 2 only has to run again when the file changes.
 
 ## What we gain
 
@@ -814,18 +840,74 @@ It does not change how the parts themselves are drawn.
 - **An interface for the prepared result.** Arrange and the build plate view are in other plugins, and plugins do not depend on each other.
 - **A limit on memory.** Release a result when no open workspace uses it, perhaps after a delay.
 
+## The compute nozzle
+
+**The idea, from Dave:** a stand-in nozzle, used only to build the cached result. Once the user picks a toolhead, the real settings take over for walls and infill.
+
+The details are **proposed**. Phases 0 to 5R only use the layer height and first layer height, so those are the settings of the compute nozzle that matter.
+
+| What happens | What runs |
+| --- | --- |
+| A part is placed | 0 to 5R, with the compute nozzle's layer heights |
+| A toolhead is picked, with the same layer heights | Walls and infill |
+| A toolhead is picked, with other layer heights | 0 to 5R again for each different part, then walls and infill |
+
+- The compute nozzle starts with the layer heights in the slicer settings, so a full recompute should be rare.
+- It can have a nozzle size as well. The build plate could then show rough walls and infill before a toolhead is picked.
+- Each toolhead gets its own layer heights, and uses the shared ones if they are not set. Today there is only one layer height, for the whole slicer.
+
+**Different layer heights on one plate** need a change to how parts are combined. Today layers are matched by number: layer 10 of every part goes into one layer, with the height of the first part. With different layer heights they must be matched by height instead.
+
 ## Order of work
 
 1. Split the slicing run into "prepare part" and "slice plate", and save the prepared result for each part.
-2. Prepare parts in the background when they are added, and share the result between copies.
+2. Prepare parts in the background when they are added, with the compute nozzle, and share the result between copies.
 3. Save each part's walls and infill, so that only changed parts run again. Add the shortcuts for sliding and turning after that.
 4. Show outlines and warnings on the build plate.
 5. Write the tighter packing method.
+
+The [BVH](#planned-bvh) can be done before or after these steps. Giving each toolhead its own layer heights can wait until parts can be assigned to a toolhead.
 
 ## Open questions
 
 - Which nozzle applies when there are several toolheads? A part does not say which toolhead prints it.
 - Should prepared results be saved to disk, so that opening a workspace is fast too? The proposal is to start in memory only.
+
+---
+
+# Non-Planar and Multi-Axis
+
+Do the phases we have carry over? Partly. The start of the pipeline does, but from slicing onwards most of it assumes flat layers.
+
+| Phase | Carries over? |
+| --- | --- |
+| 0 Import, 1 Validation | Yes, as they are |
+| 2 Acceleration | Not with Z-buckets. Yes with a [BVH](#planned-bvh) |
+| 3 Slicing | No. It only cuts at a fixed height, so it needs a new version |
+| 4 Extraction | Mostly. It already joins segments in 3D |
+| 5 Topology, 5R Topology repair | Partly. They ignore height and look at each layer from above. That can work for gently curved layers, but not for steep or tilted ones |
+| 6a Walls, 6b Infill | No. They work in flat 2D and give the whole layer one height |
+| Toolpath format | No. Each layer has one height, and points have no tool direction, which 5-axis needs |
+
+## Ways to get there (Proposed)
+
+**Bend, slice flat, bend back.** Bend the model so that the curved layers become flat, slice it with the flat phases, then bend the paths back. Published slicers work this way, for example [CurviSlicer](https://cims.nyu.edu/gcl/papers/2019-CurviSlicer.pdf) for curved layers, and [Neural Slicer](https://arxiv.org/html/2404.15061v2) for multi-axis.
+
+- It reuses nearly every phase, and the prepared parts too. The bend becomes part of what makes two parts duplicates.
+- It adds a bend step before slicing, and an unbend step after infill that also adjusts the flow and sets the tool direction.
+- Long triangles and long path lines must be split into short pieces first, or they stay straight instead of bending.
+- A bent model has a different shape, so it needs its own BVH.
+- Finding a good bend is the hard part.
+
+**Split into sections.** For multi-axis, cut the part into sections and slice each one flat, in its own direction. This is simpler, but does not give curved layers.
+
+Both still need collision checks, in phase 8.
+
+## What to do now (Proposed)
+
+- Finish the flat slicer first.
+- Give toolpath points a tool direction early, because it gets harder to change once more code uses the format.
+- Replace the Z-buckets with a BVH.
 
 ---
 
