@@ -28,7 +28,7 @@ private:
     void renderSplitView();
     void renderTree();
     void renderBuildPlates(domain::v1::BuildPlate* plate);
-    bool renderVisibleTickbox(bool visible);
+    bool renderVisibleTickbox(bool visible, const char* hideTip, const char* showTip);
     void renderFolder(const domain::v1::ProjectFolder& folder);
     void renderAsset(const domain::v1::ImportedAsset& asset);
     void selectOnly(const domain::v1::ImportedAsset& asset);

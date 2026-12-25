@@ -22,6 +22,7 @@ public:
 private:
     void renderView(bool inputEnabled);
     void renderLayerControls(ImVec2 viewportTopLeft, ImVec2 avail, float minimapHeight);
+    void renderHiddenPlateMessage(ImVec2 viewportTopLeft, ImVec2 avail);
     void renderNotice(ImVec2 viewportTopLeft, ImVec2 avail);
 
     // The ray through a pixel of the viewport.

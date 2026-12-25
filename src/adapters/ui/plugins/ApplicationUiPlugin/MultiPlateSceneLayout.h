@@ -99,7 +99,8 @@ public:
         int i = 0;
         for (auto* plate : buildPlates)
         {
-            if (!plate) { i++; continue; }
+            // Hidden plates leave a gap, so that the others stay where they are.
+            if (!plate || !plate->visible) { i++; continue; }
 
             int col = i % cols;
             int row = i / cols;

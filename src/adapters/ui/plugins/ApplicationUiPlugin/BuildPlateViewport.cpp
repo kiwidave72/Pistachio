@@ -106,6 +106,7 @@ void BuildPlateViewport::renderView(bool inputEnabled)
         minimapHeight = renderMultiPlateMinimap(*layout, controller.camera(), m_views.aspect(), viewportTopLeft, avail);
 
     renderLayerControls(viewportTopLeft, avail, minimapHeight);
+    renderHiddenPlateMessage(viewportTopLeft, avail);
     renderNotice(viewportTopLeft, avail);
 
     // Everything that can visually sit on top of the viewport this
@@ -206,6 +207,26 @@ BuildPlateViewport::Ray BuildPlateViewport::mouseRay(ImVec2 viewportTopLeft, uin
     glm::vec3 rayWorld = glm::normalize(glm::vec3(glm::inverse(camCtx.view) * rayEye));
 
     return { camCtx.camPos, rayWorld };
+}
+
+// Says why the one-plate view is empty, with a button to show the plate again.
+void BuildPlateViewport::renderHiddenPlateMessage(ImVec2 viewportTopLeft, ImVec2 avail)
+{
+    if (!m_views.isEditableActive()) return;
+
+    const auto* plate = m_ctx.navigation().currentBuildPlate();
+    if (!plate || plate->visible) return;
+
+    const std::string text = (plate->name.empty() ? std::string("This plate") : plate->name) + " is hidden";
+    const char* button = "Show plate";
+    const ImVec2 textSize = ImGui::CalcTextSize(text.c_str());
+    const float buttonWidth = ImGui::CalcTextSize(button).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+    const ImVec2 center(viewportTopLeft.x + avail.x * 0.5f, viewportTopLeft.y + avail.y * 0.5f);
+
+    ImGui::GetWindowDrawList()->AddText(ImVec2(center.x - textSize.x * 0.5f, center.y - textSize.y - 4.0f),
+        ImGui::GetColorU32(ImGuiCol_Text), text.c_str());
+    ImGui::SetCursorScreenPos(ImVec2(center.x - buttonWidth * 0.5f, center.y + 4.0f));
+    if (ImGui::Button(button)) m_actions.setPlateVisible(plate->Id, true);
 }
 
 // What the last arrange did to other plates, bottom centre, with an X.

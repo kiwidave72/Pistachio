@@ -21,6 +21,10 @@ namespace domain::v1 {
         std::string Id;
         std::string name;
         std::string label;
+
+        // A hidden plate is not drawn and not sliced, and neither are its parts,
+        // whatever their own `visible` says.
+        bool visible = true;
        
         std::vector<std::unique_ptr<ModelInstance>> modelInstances;
         std::shared_ptr<domain::v1::Model> buildPlateModel;
@@ -32,6 +36,8 @@ namespace domain::v1 {
         j["Id"] = b.Id;
         j["name"] = b.name;
         j["label"] = b.label;
+        if (!b.visible)
+            j["visible"] = false;
 
 
         // Serialize models pointer array safely
@@ -61,6 +67,8 @@ namespace domain::v1 {
         if (j.contains("label") && j["label"].is_string()) {
             j["label"].get_to(b.label);
         }
+        // Only saved for hidden plates.
+        b.visible = j.value("visible", true);
 
         // Deserialize models pointer array safely
        

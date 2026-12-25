@@ -189,7 +189,7 @@ ports::ArrangeResult arrangeBuildPlate(domain::v1::Project& project, domain::v1:
     if (overflow == Overflow::AnyPlate)
     {
         for (auto* other : project.buildPlates)
-            if (other && other != &plate && hasMesh(*other)) spaces.push_back(spaceAround(*other, cache));
+            if (other && other != &plate && other->visible && hasMesh(*other)) spaces.push_back(spaceAround(*other, cache));
     }
 
     struct Part

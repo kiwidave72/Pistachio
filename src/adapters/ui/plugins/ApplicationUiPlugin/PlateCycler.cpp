@@ -75,8 +75,18 @@ void PlateCycler::update()
 
     if (ImGui::IsKeyPressed(ImGuiKey_Q, false))
     {
-        m_index = (m_index + 1) % (int)project->buildPlates.size();
-        m_views.showPlateNow(project->buildPlates[m_index]);
+        // To the next plate that is not hidden, if there is one.
+        const int count = (int)project->buildPlates.size();
+        for (int step = 1; step < count; step++)
+        {
+            const int next = (m_index + step) % count;
+            auto* plate = project->buildPlates[next];
+            if (!plate || !plate->visible) continue;
+
+            m_index = next;
+            m_views.showPlateNow(plate);
+            break;
+        }
     }
 
     renderOverlay(project->buildPlates);
@@ -110,6 +120,10 @@ void PlateCycler::renderOverlay(const std::vector<domain::v1::BuildPlate*>& buil
                 ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.35f, 0.60f, 0.95f, 1.0f));
                 ImGui::Text("> %s", label.c_str());
                 ImGui::PopStyleColor();
+            }
+            else if (!p->visible)
+            {
+                ImGui::TextDisabled("   %s", label.c_str());
             }
             else
             {

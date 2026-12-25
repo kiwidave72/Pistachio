@@ -214,10 +214,24 @@ void WorkspaceActions::setPartVisible(const std::string& instanceId, bool visibl
         [&]() { m_ctx.workspaces()->setPartVisible(*m_ctx.workspace, instanceId, visible); });
 }
 
+void WorkspaceActions::setPlateVisible(const std::string& buildPlateId, bool visible)
+{
+    dismissNotice();
+    // Scenes are refreshed by k_workspaceHistoryChanged.
+    m_ctx.history()->execute(*m_ctx.workspace, visible ? "Show Plate" : "Hide Plate",
+        [&]() { m_ctx.workspaces()->setPlateVisible(*m_ctx.workspace, buildPlateId, visible); });
+}
+
 void WorkspaceActions::slice()
 {
     auto* buildPlate = m_ctx.navigation().currentBuildPlate();
     if (!buildPlate) return;
+
+    if (!buildPlate->visible)
+    {
+        showNotice("Nothing to slice, because this plate is hidden");
+        return;
+    }
 
     const auto& parts = buildPlate->modelInstances;
     if (!parts.empty() && std::none_of(parts.begin(), parts.end(),
