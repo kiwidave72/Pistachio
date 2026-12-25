@@ -626,6 +626,7 @@ add_library(pistachio_application SHARED
     src/adapters/plugins/ApplicationPlugin/BuildPlateModels.cpp
     src/adapters/plugins/ApplicationPlugin/ModelInstanceFactory.cpp
     src/adapters/plugins/ApplicationPlugin/NavigationManager.cpp
+    src/adapters/plugins/ApplicationPlugin/PlateArranger.cpp
     src/adapters/plugins/ApplicationPlugin/RecentWorkspaces.cpp
     src/adapters/plugins/ApplicationPlugin/SelectionManager.cpp
     src/adapters/plugins/ApplicationPlugin/StlLibrary.cpp

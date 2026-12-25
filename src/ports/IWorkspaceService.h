@@ -23,6 +23,15 @@
 
 namespace ports {
 
+    struct ArrangeResult
+    {
+        int movedToOtherPlates = 0;
+        int platesAdded = 0;
+
+        // Names of the parts that are bigger than an empty plate.
+        std::vector<std::string> tooBig;
+    };
+
     class IWorkspaceService
     {
     public:
@@ -44,9 +53,12 @@ namespace ports {
         virtual void addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
             const std::vector<std::string>& stlPaths) = 0;
 
-        // Lays the plate's parts out from the centre, largest first. Returns
-        // how many did not fit, those are placed next to the plate.
-        virtual int arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId) = 0;
+        // Lays the plate's parts out from the centre, largest first. A part
+        // that does not fit moves to the first other plate of the project
+        // with room for it, or else to a new plate added at the end. The parts
+        // already on other plates stay where they are. Parts bigger than an
+        // empty plate stay with this one, placed next to it.
+        virtual ArrangeResult arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId) = 0;
     };
 
 } // namespace ports

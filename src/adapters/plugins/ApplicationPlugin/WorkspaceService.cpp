@@ -2,25 +2,21 @@
 
 #include "adapters/loaders/StlLoaderAdapter.h"
 #include "adapters/plugins/ApplicationPlugin/BuildPlateModels.h"
+#include "adapters/plugins/ApplicationPlugin/MeshPlacement.h"
 #include "adapters/plugins/ApplicationPlugin/ModelInstanceFactory.h"
+#include "adapters/plugins/ApplicationPlugin/PlateArranger.h"
 #include "adapters/scanning/FolderScanner.h"
 #include "core/GuidUtils.h"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
-#include <chrono>
-#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <memory>
 #include <utility>
-
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
-#endif
 
 namespace {
 
@@ -33,14 +29,6 @@ namespace {
                 if (plate && plate->Id == id) return plate;
         }
         return nullptr;
-    }
-
-    // The height that puts the lowest point of a mesh on the plate. A mesh's
-    // own origin can be anywhere, for example at the top of the part. Ignores
-    // rotation and scale, as arrange does.
-    float restingHeight(const Mesh& mesh)
-    {
-        return -mesh.bounds.min.z;
     }
 
 }
@@ -276,176 +264,22 @@ void WorkspaceService::addParts(domain::v1::WorkspaceStore& store, const std::st
         });
 }
 
-int WorkspaceService::arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId)
+ports::ArrangeResult WorkspaceService::arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId)
 {
-    int failed = 0;
+    ports::ArrangeResult result;
     store.commit([&](domain::v1::Workspace& ws)
         {
-            if (auto* plate = findBuildPlate(ws, buildPlateId))
-                failed = arrangePlate(*plate);
-            else
-                printf("[WorkspaceService] arrange: no build plate %s\n", buildPlateId.c_str());
-        });
-    return failed;
-}
-
-int WorkspaceService::arrangePlate(domain::v1::BuildPlate& plate)
-{
-
-    auto startTime = std::chrono::high_resolution_clock::now();
-
-    if (!plate.buildPlateModel || !plate.buildPlateModel->mesh) {
-        std::cout << "[ARRANGE] Error: the build plate has no mesh.\n";
-        return 0;
-    }
-
-    auto bpBounds = plate.buildPlateModel->mesh->bounds;
-
-    float halfPlateW = (bpBounds.max.x - bpBounds.min.x) * 0.5f;
-    float halfPlateD = (bpBounds.max.y - bpBounds.min.y) * 0.5f;
-
-    // bpCenter is the center of the *logical* placement space instances
-    // live in -- front-left corner = local (0,0), back-right corner =
-    // local (bedSize, bedSize) -- not the plate mesh's own local/CAD
-    // coordinates (bpBounds above, which is a separate, unrelated frame).
-    // For a 350mm bed that logical space's center is (175, 175), i.e.
-    // exactly (halfPlateW, halfPlateD): the bed's half-size, not (0,0).
-    glm::vec2 bpCenter(halfPlateW, halfPlateD);
-
-    // Sort instances by resolved mesh footprint area, largest first
-    std::sort(plate.modelInstances.begin(), plate.modelInstances.end(),
-        [this](const std::unique_ptr<ModelInstance>& a, const std::unique_ptr<ModelInstance>& b) {
-            auto modelA = m_cache.getModel(a->modelHash);
-            auto modelB = m_cache.getModel(b->modelHash);
-            if (!modelA || !modelB || !modelA->mesh || !modelB->mesh) return false;
-            float areaA = (modelA->mesh->bounds.max.x - modelA->mesh->bounds.min.x) * (modelA->mesh->bounds.max.y - modelA->mesh->bounds.min.y);
-            float areaB = (modelB->mesh->bounds.max.x - modelB->mesh->bounds.min.x) * (modelB->mesh->bounds.max.y - modelB->mesh->bounds.min.y);
-            return areaA > areaB;
-        });
-
-    struct PlacedRect { float cx, cy, halfW, halfD; };
-    std::vector<PlacedRect> placedRects;
-    placedRects.reserve(plate.modelInstances.size());
-
-    float padding = 10.0f; // mm
-    int placedCount = 0;
-    int failedCount = 0;
-    long long totalPositionsTested = 0;
-
-    for (auto& instance : plate.modelInstances) {
-
-        auto model = m_cache.getModel(instance->modelHash);
-        if (!model || !model->mesh) {
-            std::cout << "[ARRANGE] Skipped \"" << instance->name << "\": no local bounds.\n";
-            continue;
-        }
-
-        auto modelStart = std::chrono::high_resolution_clock::now();
-
-        float halfW = (model->mesh->bounds.max.x - model->mesh->bounds.min.x) * 0.5f;
-        float halfD = (model->mesh->bounds.max.y - model->mesh->bounds.min.y) * 0.5f;
-        float maxRadius = std::sqrt(halfPlateW * halfPlateW + halfPlateD * halfPlateD);
-
-        // The packing search below (testX +/- halfW etc.) works in terms of
-        // the part's FOOTPRINT CENTER -- but StandardModelRenderStrategy::
-        // computeModelMatrix() places transform.position at the mesh's own
-        // LOCAL ORIGIN point, not its footprint center. Those only coincide
-        // if a mesh happens to be modeled with its local origin exactly at
-        // its own center; our test cube's local origin is at a *corner*
-        // (bounds 0..30), so every part placed here has been landing
-        // offset from its intended footprint position by this amount --
-        // small enough on a 30-unit cube against a 350mm bed to go
-        // unnoticed, obvious on something larger like a skirt. This
-        // converts a footprint-center placement into the correct
-        // local-origin placement before it's written to transform.position
-        // below, so the two conventions stay consistent regardless of
-        // where a given mesh's own local origin happens to sit.
-        glm::vec2 localCenterOffset(
-            (model->mesh->bounds.min.x + model->mesh->bounds.max.x) * 0.5f,
-            (model->mesh->bounds.min.y + model->mesh->bounds.max.y) * 0.5f);
-
-        bool placed = false;
-        glm::vec2 bestPos(0.0f);
-        long long positionsTested = 0;
-
-        for (float r = 0; r < maxRadius; r += 2.0f) {
-            int steps = (r == 0.0f) ? 1 : static_cast<int>(2.0f * M_PI * r / 4.0f);
-            bool foundAtThisRadius = false;
-
-            for (int i = 0; i < steps; ++i) {
-                float angle = (r == 0.0f) ? 0.0f : (2.0f * M_PI * i / steps);
-                float testX = bpCenter.x + r * std::cos(angle);
-                float testY = bpCenter.y + r * std::sin(angle);
-                positionsTested++;
-
-                // Boundary check is relative to bpCenter, not a hardcoded
-                // (0,0)-centered plate -- otherwise this still bounds
-                // candidates against the *old* search origin even though
-                // bpCenter has moved, which is what pulled placement off
-                // to one side instead of landing exactly on bpCenter for
-                // a lone part.
-                if ((testX - halfW) < (bpCenter.x - halfPlateW) || (testX + halfW) > (bpCenter.x + halfPlateW) ||
-                    (testY - halfD) < (bpCenter.y - halfPlateD) || (testY + halfD) > (bpCenter.y + halfPlateD)) {
-                    continue;
-                }
-
-                bool overlaps = false;
-                for (const auto& rect : placedRects) {
-                    if (std::abs(testX - rect.cx) < (halfW + rect.halfW + padding) &&
-                        std::abs(testY - rect.cy) < (halfD + rect.halfD + padding)) {
-                        overlaps = true;
-                        break;
-                    }
-                }
-
-                if (!overlaps) {
-                    bestPos = glm::vec2(testX, testY);
-                    placed = true;
-                    foundAtThisRadius = true;
-                    break;
+            for (auto* project : ws.projects)
+            {
+                if (!project) continue;
+                for (auto* plate : project->buildPlates)
+                {
+                    if (!plate || plate->Id != buildPlateId) continue;
+                    result = arrangeBuildPlate(*project, *plate, m_cache);
+                    return;   // arranging can add plates, so don't go on with this loop
                 }
             }
-            if (foundAtThisRadius) break;
-        }
-
-        auto modelEnd = std::chrono::high_resolution_clock::now();
-        double modelMs = std::chrono::duration<double, std::milli>(modelEnd - modelStart).count();
-        totalPositionsTested += positionsTested;
-
-        if (placed) {
-            // bestPos is the footprint CENTER (see localCenterOffset
-            // comment above); subtracting the mesh's own local-origin-to-
-            // center offset here converts it to the correct local-origin
-            // placement the renderer actually expects.
-            instance->transform.position.x = bestPos.x - localCenterOffset.x;
-            instance->transform.position.y = bestPos.y - localCenterOffset.y;
-            instance->transform.position.z = restingHeight(*model->mesh);
-            placedRects.push_back({ bestPos.x, bestPos.y, halfW, halfD });
-            placedCount++;
-
-            std::cout << "[ARRANGE] Placed \"" << instance->name << "\" at (" << bestPos.x << ", " << bestPos.y << ")"
-                << " | positionsTested=" << positionsTested << " | time=" << modelMs << " ms\n";
-        }
-        else {
-            failedCount++;
-            // Past the back-right corner of the logical placement space
-            // (bpCenter + half-size), not bpBounds.max -- that's the
-            // plate mesh's own local/CAD coordinates, a different frame.
-            // Same local-origin-vs-footprint-center conversion as the
-            // placed branch above.
-            instance->transform.position.x = ((bpCenter.x + halfPlateW) + 20) - localCenterOffset.x;
-            instance->transform.position.y = ((bpCenter.y + halfPlateD) + 20) - localCenterOffset.y;
-            instance->transform.position.z = restingHeight(*model->mesh);
-
-            std::cout << "[ARRANGE] FAILED to place \"" << instance->name << "\""
-                << " | positionsTested=" << positionsTested << " | time=" << modelMs << " ms\n";
-        }
-    }
-
-    auto endTime = std::chrono::high_resolution_clock::now();
-    double totalMs = std::chrono::duration<double, std::milli>(endTime - startTime).count();
-
-    std::cout << "[ARRANGE] Done in " << totalMs << " ms | placed=" << placedCount << " failed=" << failedCount
-        << " | totalPositionsTested=" << totalPositionsTested << "\n";
-    return failedCount;
+            printf("[WorkspaceService] arrange: no build plate %s\n", buildPlateId.c_str());
+        });
+    return result;
 }

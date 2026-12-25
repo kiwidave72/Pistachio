@@ -165,7 +165,7 @@ The app should build and work after every step.
 
 `pistachio_application` is in `src/adapters/plugins/ApplicationPlugin`. It provides these services, which `pistachio_application_ui` calls:
 
-- `ports::IWorkspaceService`: create, load, save, add parts and arrange.
+- `ports::IWorkspaceService`: create, load, save, add parts and arrange. Arranging a plate moves the parts that do not fit to the other plates of the project, and adds a plate when none has room.
 - `ports::IWorkspaceHistory`: undo and redo, with a separate history for each workspace. It publishes `workspace.history.changed` after every change.
 - `ports::INavigationService`: the current project, build plate and selected parts of each workspace.
 - `ports::IStlLibrary`: the STL folder setting, the background scan and the files found. It publishes `library.scan.finished` when a scan ends.
@@ -209,7 +209,7 @@ build\bin\Release\pistachio_cli.exe example-workspace.json --plate "Plate 1" --a
 - Run it from the repository folder, like the app. The settings and the build plate model are found there. `--help` lists the options.
 - It scans the STL library first, because a workspace finds its parts there by file hash. `--library` uses another folder for that run.
 - It never changes `pistachio.config.json`. It does update the scan results in `.cache`.
-- Results go to stdout and errors to stderr. The exit code is 0 if everything worked, 1 if something failed, and 2 for a wrong command line. It stops with an error if a part is missing or does not fit on the plate.
+- Results go to stdout and errors to stderr. The exit code is 0 if everything worked, 1 if something failed, and 2 for a wrong command line. It stops with an error if a part is missing or is bigger than the plate.
 - The toolpath is saved in Pistachio's own binary format, or as JSON if the file name ends in `.json`. JSON is only practical for small parts: plate 1 of the example workspace gives a 572 MB file.
 - It cannot write G-code until that slicer phase exists.
 

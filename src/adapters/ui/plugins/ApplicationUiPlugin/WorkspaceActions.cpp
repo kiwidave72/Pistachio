@@ -13,10 +13,40 @@ namespace {
 
     constexpr const char* k_savePath = "c:\\temp\\workspace.json";
 
+    std::string partCount(size_t count)
+    {
+        return std::to_string(count) + (count == 1 ? " part" : " parts");
+    }
+
+    // One line for each thing worth knowing, or empty.
+    std::string describe(const ports::ArrangeResult& result)
+    {
+        constexpr size_t k_maxNames = 5;
+
+        std::string text;
+        if (result.movedToOtherPlates > 0)
+        {
+            text = partCount(result.movedToOtherPlates) + " did not fit and moved to other plates";
+            if (result.platesAdded > 0)
+                text += " (" + std::to_string(result.platesAdded) + " added)";
+        }
+        if (!result.tooBig.empty())
+        {
+            if (!text.empty()) text += "\n";
+            text += partCount(result.tooBig.size()) + " bigger than the build plate, left beside it:";
+            for (size_t i = 0; i < result.tooBig.size() && i < k_maxNames; ++i)
+                text += "\n  " + result.tooBig[i];
+            if (result.tooBig.size() > k_maxNames)
+                text += "\n  and " + std::to_string(result.tooBig.size() - k_maxNames) + " more";
+        }
+        return text;
+    }
+
 }
 
 void WorkspaceActions::newWorkspace()
 {
+    dismissNotice();
     m_ctx.history()->execute(*m_ctx.workspace, "New Workspace",
         [this]() { m_ctx.workspaces()->createNew(*m_ctx.workspace); });
 }
@@ -67,7 +97,7 @@ bool WorkspaceActions::openWorkspace(const std::filesystem::path& filePath)
             // Scenes are refreshed by k_workspaceHistoryChanged.
             loaded = m_ctx.workspaces()->load(*m_ctx.workspace, filePath);
             if (loaded)
-                arrange();
+                arrangeWithoutUndo();
         });
 
     if (loaded)
@@ -86,13 +116,20 @@ void WorkspaceActions::save()
     m_ctx.workspaces()->save(*m_ctx.workspace, k_savePath);
 }
 
-void WorkspaceActions::undo() { m_ctx.history()->undo(*m_ctx.workspace); }
-void WorkspaceActions::redo() { m_ctx.history()->redo(*m_ctx.workspace); }
+void WorkspaceActions::undo() { dismissNotice(); m_ctx.history()->undo(*m_ctx.workspace); }
+void WorkspaceActions::redo() { dismissNotice(); m_ctx.history()->redo(*m_ctx.workspace); }
 
 void WorkspaceActions::arrange()
 {
+    // Scenes are refreshed by k_workspaceHistoryChanged.
+    m_ctx.history()->execute(*m_ctx.workspace, "Arrange", [this]() { arrangeWithoutUndo(); });
+}
+
+void WorkspaceActions::arrangeWithoutUndo()
+{
+    dismissNotice();
     if (auto* buildPlate = m_ctx.navigation().currentBuildPlate())
-        m_ctx.workspaces()->arrange(*m_ctx.workspace, buildPlate->Id);
+        m_notice = describe(m_ctx.workspaces()->arrange(*m_ctx.workspace, buildPlate->Id));
 }
 
 void WorkspaceActions::addParts(const std::vector<std::string>& stlPaths)
@@ -105,9 +142,8 @@ void WorkspaceActions::addParts(const std::vector<std::string>& stlPaths)
             if (!buildPlate) return;
 
             // Scenes are refreshed by k_workspaceHistoryChanged.
-            const std::string plateId = buildPlate->Id;
-            m_ctx.workspaces()->addParts(*m_ctx.workspace, plateId, stlPaths);
-            m_ctx.workspaces()->arrange(*m_ctx.workspace, plateId);
+            m_ctx.workspaces()->addParts(*m_ctx.workspace, buildPlate->Id, stlPaths);
+            arrangeWithoutUndo();
             save();
         });
 }

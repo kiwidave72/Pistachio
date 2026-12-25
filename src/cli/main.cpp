@@ -45,7 +45,8 @@ namespace {
         "folder, because the settings and the build plate model are found there.\n"
         "\n"
         "  --plate <name>       Plate to work on, by name, label or id (default: the first)\n"
-        "  --arrange            Arrange the plate\n"
+        "  --arrange            Arrange the plate. Parts that do not fit move to the other\n"
+        "                       plates, or to new ones\n"
         "  --save <file>        Save the workspace, for example after arranging\n"
         "  --slice              Slice the plate\n"
         "  --toolpath <file>    Save the toolpath, as JSON if the name ends in .json,\n"
@@ -229,14 +230,25 @@ namespace {
             if (!plate.buildPlateModel)
                 throw std::runtime_error("could not load the build plate model, run this from the Pistachio folder");
 
-            const int failed = workspaces.arrange(store, plate.Id);
-            if (failed > 0)
-                throw std::runtime_error(std::to_string(failed) + " part(s) do not fit on " + plate.name);
+            const ports::ArrangeResult arranged = workspaces.arrange(store, plate.Id);
+            if (!arranged.tooBig.empty())
+            {
+                std::string names;
+                for (const std::string& name : arranged.tooBig) names += "\n  " + name;
+                throw std::runtime_error("these parts are bigger than the build plate:" + names);
+            }
 
             fprintf(out, "Arranged %s\n", plate.name.c_str());
             for (const auto& part : plate.modelInstances)
                 fprintf(out, "  %s at %.1f, %.1f\n", part->name.c_str(),
                     part->transform.position.x, part->transform.position.y);
+
+            if (arranged.movedToOtherPlates > 0)
+            {
+                fprintf(out, "%d part(s) did not fit and moved to other plates, %d plate(s) added. Now:\n",
+                    arranged.movedToOtherPlates, arranged.platesAdded);
+                selectPlate(store, plate.Id, out);
+            }
         }
 
         if (!options.saveAs.empty())
