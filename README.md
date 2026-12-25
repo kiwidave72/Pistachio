@@ -9,7 +9,7 @@ The design documents are in the [docs](docs) folder. Start with [Pistachio-Desig
 | Document | Covers |
 | --- | --- |
 | [Pistachio-Design](docs/Pistachio-Design.md) | Purpose, structure, order of work, open questions |
-| [Pistachio-Core](docs/Pistachio-Core.md) | Services, events, plugin loading and the refactoring plan |
+| [Pistachio-Core](docs/Pistachio-Core.md) | Services, events, plugins, documents and the refactoring plan |
 | [Pistachio-Slicer](docs/Pistachio-Slicer.md) | The Kinetica slicing engine |
 | [Pistachio-CAD](docs/Pistachio-CAD.md) | Sketching, constraints, features and the CAD roadmap |
 | [AI rules](ai_rules.md) | Rules for AI tools working on this code |
