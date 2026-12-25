@@ -491,6 +491,8 @@ namespace adapters {
 
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 
+        loadIniSettings();
+
         ImGui::StyleColorsDark();
 
         ImFontConfig fontConfig;
@@ -610,6 +612,57 @@ namespace adapters {
             std::printf("[ImGuiHost] <<< initialize()\n");
 
         return true;
+    }
+
+    // Adds our own sections to imgui.ini, for example:
+    //
+    //   [WindowOpen][Slicer]
+    //   Open=1
+    //
+    // ImGui would read the file in the first NewFrame(), which is after the
+    // plugins load. Reading it here lets them ask for their state in onLoad.
+    void ImGuiHost::loadIniSettings()
+    {
+        using States = std::map<std::string, bool>;
+
+        ImGuiSettingsHandler handler;
+        handler.TypeName = "WindowOpen";
+        handler.TypeHash = ImHashStr(handler.TypeName);
+        handler.UserData = &m_windowOpen;
+
+        handler.ClearAllFn = [](ImGuiContext*, ImGuiSettingsHandler* h) {
+            static_cast<States*>(h->UserData)->clear();
+            };
+        handler.ReadOpenFn = [](ImGuiContext*, ImGuiSettingsHandler* h, const char* title) -> void* {
+            return &(*static_cast<States*>(h->UserData))[title];
+            };
+        handler.ReadLineFn = [](ImGuiContext*, ImGuiSettingsHandler*, void* entry, const char* line) {
+            int open = 0;
+            if (std::sscanf(line, "Open=%d", &open) == 1)
+                *static_cast<bool*>(entry) = open != 0;
+            };
+        handler.WriteAllFn = [](ImGuiContext*, ImGuiSettingsHandler* h, ImGuiTextBuffer* out) {
+            for (const auto& [title, open] : *static_cast<States*>(h->UserData))
+                out->appendf("[%s][%s]\nOpen=%d\n\n", h->TypeName, title.c_str(), open ? 1 : 0);
+            };
+
+        ImGui::GetCurrentContext()->SettingsHandlers.push_back(handler);
+        ImGui::LoadIniSettingsFromDisk(ImGui::GetIO().IniFilename);
+    }
+
+    bool ImGuiHost::wasWindowOpen(const char* title, bool fallback) const
+    {
+        const auto it = m_windowOpen.find(title);
+        return it == m_windowOpen.end() ? fallback : it->second;
+    }
+
+    void ImGuiHost::rememberWindowOpen(const char* title, bool open)
+    {
+        const auto [it, added] = m_windowOpen.try_emplace(title, open);
+        if (!added && it->second == open) return;
+
+        it->second = open;
+        ImGui::MarkIniSettingsDirty();
     }
 
     void ImGuiHost::shutdown()

@@ -41,14 +41,20 @@ namespace {
 
 void PartsPanel::render()
 {
-    if (!m_open) return;
+    if (m_open) renderWindow();
 
+    // Reported last, so that closing it with the X counts too.
+    m_host.rememberWindowOpen(k_title, m_open);
+}
+
+void PartsPanel::renderWindow()
+{
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar |
         ImGuiWindowFlags_NoScrollWithMouse;
 
     ImGui::SetNextWindowSize(ImVec2(360, 700), ImGuiCond_FirstUseEver);
 
-    if (!ImGui::Begin("Slicer", &m_open, flags))
+    if (!ImGui::Begin(k_title, &m_open, flags))
     {
         ImGui::End();
         return;

@@ -36,11 +36,11 @@ namespace {
     // The parts refer to each other, so the order matters.
     struct Ui
     {
-        Ui(core::IApplication& app, adapters::ContributionRegistry* registry, GLFWwindow* window)
+        Ui(core::IApplication& app, adapters::ContributionRegistry* registry, GLFWwindow* window, IGuiHost& host)
             : ctx(app)
             , views(ctx)
             , actions(ctx, views, splash, window)
-            , parts(ctx)
+            , parts(ctx, host)
             , viewport(ctx, views, registry)
             , cycler(ctx, views)
         {
@@ -72,7 +72,7 @@ public:
 
         m_registry = static_cast<adapters::ContributionRegistry*>(svc.registry);
         m_taskReporter = svc.application->services().resolve<ports::ITaskProgressReporter>();
-        m_ui = std::make_unique<Ui>(*svc.application, m_registry, static_cast<GLFWwindow*>(svc.window));
+        m_ui = std::make_unique<Ui>(*svc.application, m_registry, static_cast<GLFWwindow*>(svc.window), *svc.guiHost);
         auto& ctx = m_ui->ctx;
 
         // Keeps what is open if this plugin is reloaded.

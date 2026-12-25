@@ -22,4 +22,11 @@ struct IGuiHost
         ImTextureID close,
         ImVec2 size
     ) = 0;
+
+    // Whether a window is open, kept in imgui.ini next to its position and size.
+    // The host stores only the title and the state, so nothing here points into a
+    // plugin that has been unloaded. Use the title passed to ImGui::Begin().
+    // Read the state in onLoad, and report it every frame.
+    virtual bool wasWindowOpen(const char* title, bool fallback) const = 0;
+    virtual void rememberWindowOpen(const char* title, bool open) = 0;
 };

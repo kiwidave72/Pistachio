@@ -4,7 +4,9 @@
 
 #include <functional>
 #include "ports/IUIPort.h"
+#include <map>
 #include <memory>
+#include <string>
 #include <vector>
 #include "imgui.h" 
 
@@ -59,6 +61,8 @@ public:
         ImTextureID close,
         ImVec2 size
     ) override;
+    bool wasWindowOpen(const char* title, bool fallback) const override;
+    void rememberWindowOpen(const char* title, bool open) override;
 
     bool m_initialized = false;
 
@@ -77,6 +81,8 @@ private:
  
     // beginFrame helpers — each responsible for one logical section
     adapters::ContributionRegistry m_registry;
+
+    void loadIniSettings();
 
     void beginFrame_PollAndNewFrame();
     void beginFrame_RenderTitlebar();
@@ -101,6 +107,9 @@ private:
     
 
     GLFWwindow* m_window = nullptr;
+
+    // Window title -> open. Saved in the [WindowOpen] sections of imgui.ini.
+    std::map<std::string, bool> m_windowOpen;
 
    
     std::function<void()> m_menubarCallback;
