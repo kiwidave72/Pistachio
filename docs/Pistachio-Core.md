@@ -49,7 +49,9 @@ This split is not finished:
 
 Menus are cleaned up on unload, but other registrations are not always:
 
-- **Events:** the slicer, toolpath viewer and `SlicerCorePlugin` never unsubscribe. The event bus keeps functions that point into an unloaded DLL. This may be the cause of the crash on exit, but that has not been tested.
+- **Events:** the event bus outlives the plugins, so a handler left behind points into an unloaded DLL. This caused the crash on exit. Plugins now keep their handlers in `ports::EventSubscriptions` and call `clear()` in `onUnload()`.
+- **Tasks:** a background task is also code inside a plugin. `TaskRunner::shutdown()` waits for running tasks and drops the finished ones before the plugins unload at exit. A hot reload does not do this yet.
+- **Shared data:** objects that stay in the core after a plugin unloads must be created by the core. For models, use `domain::v1::createModel()` instead of `std::make_shared`.
 - **3D views:** the toolpath viewer removes one of its three renderers, and `SlicerCorePlugin` removes neither of its two.
 
 **Proposed:** use the menu pattern for everything a plugin registers: menus, events, services and 3D views. The host stores each registration under the plugin's ID and removes it on unload, so a plugin cannot forget.
@@ -530,7 +532,7 @@ buffer time specifically for this step, not the mechanical moves.
 ## Open items unrelated to this refactor (tracked separately)
 
 Carried over from other sessions, not part of this doc's scope:
-- Shutdown crash (`0xc0000005`) on plugin unload
+- Shutdown crash (`0xc0000005`) on plugin unload. Fixed in December 2026
 - Workspace JSON load not repopulating `ModelCache` (blank render on load)
 - `.gitignore`: `!_deps/` currently un-ignores `_deps/` — likely should be
   `_deps/` (no `!`) if the intent is to actually ignore it
