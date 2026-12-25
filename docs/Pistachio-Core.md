@@ -122,6 +122,8 @@ The Slice button shows why. It raises the event `run.pipeline` today, and if not
 
 The app should build and work after every step.
 
+The two new plugins exist and load, but are empty so far. `pistachio_application` is in `src/adapters/plugins/ApplicationPlugin` and `pistachio_application_ui` is in `src/adapters/ui/plugins/ApplicationUiPlugin`.
+
 1. **Move the services** into `pistachio_application`, behind interfaces in `pistachio_core`. The interfaces take a workspace from the start, as described in [Several workspaces at once](#several-workspaces-at-once).
 2. **Clean the core** so that `pistachio_core` and the service plugins build without ImGui or OpenGL.
 3. **Build `pistachio_cli`**, starting with opening `example-workspace.json` and arranging a plate. It has to scan the STL library first, because that workspace uses the Voron cube from the Voron-2 repository. A small test part in this repository would remove that need. Slicing a plate comes next.

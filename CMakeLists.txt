@@ -676,6 +676,58 @@ foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
 endforeach()
 
 # -------------------------
+# pistachio_application (ApplicationPlugin, IServiceModule)
+# Business logic. Must not link imgui or OpenGL directly. It still gets them
+# through pistachio_core until the core itself is free of them.
+# -------------------------
+add_library(pistachio_application SHARED
+    src/adapters/plugins/ApplicationPlugin/ApplicationPlugin.cpp
+)
+
+target_include_directories(pistachio_application PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_link_libraries(pistachio_application PRIVATE
+    pistachio_core
+)
+
+# Service plugins are loaded from "services", UI plugins from "plugins".
+foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
+    string(TOUPPER "${cfg}" CFGU)
+    set_target_properties(pistachio_application PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/services"
+        LIBRARY_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/services"
+        ARCHIVE_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/lib/${cfg}"
+    )
+endforeach()
+
+# -------------------------
+# pistachio_application_ui (ApplicationUiPlugin, IUiModule)
+# -------------------------
+add_library(pistachio_application_ui SHARED
+    src/adapters/ui/plugins/ApplicationUiPlugin/ApplicationUiPlugin.cpp
+)
+
+target_include_directories(pistachio_application_ui PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_link_libraries(pistachio_application_ui PRIVATE
+    pistachio_core
+    imgui
+)
+
+foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
+    string(TOUPPER "${cfg}" CFGU)
+    set_target_properties(pistachio_application_ui PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/plugins"
+        LIBRARY_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/plugins"
+        ARCHIVE_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/lib/${cfg}"
+    )
+endforeach()
+
+# -------------------------
 # Switch between real and stub UI plugin
 # cmake -DUSE_STUB_UI=ON to test hot-reload with the stub
 # -------------------------
