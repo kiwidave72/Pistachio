@@ -111,6 +111,9 @@ private:
     // Window title -> open. Saved in the [WindowOpen] sections of imgui.ini.
     std::map<std::string, bool> m_windowOpen;
 
+    // Files dropped on the window since the last frame: UTF-8 paths, one per line.
+    std::string m_droppedFiles;
+
    
     std::function<void()> m_menubarCallback;
     std::function<void()> m_ribbonbarCallback;

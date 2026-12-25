@@ -202,7 +202,7 @@ This replaces steps 5 to 7 of the July plan below, and its names `pistachio_slic
 
 ## Dropping several models
 
-Dropping one STL file from the parts panel adds it to the current plate. Dropping more than one opens a dialog first (`DistributePartsDialog`), which asks how to spread them over the build plates:
+Models can be dragged onto the build plate from the parts panel or from Windows Explorer, see [Files from Windows Explorer](#files-from-windows-explorer). Dropping one STL file adds it to the current plate. Dropping more than one opens a dialog first (`DistributePartsDialog`), which asks how to spread them over the build plates:
 
 - **Fit to any plate** (the default) adds them to the current plate and arranges it. What does not fit goes to the other plates, and a new plate is added when none has room.
 - **One plate for each folder** makes a plate for every folder that directly holds some of the dropped files, nested folders included. A plate only gets parts from its own folder.
@@ -217,6 +217,17 @@ The dialog only asks. `WorkspaceActions::distributeParts()` acts on the answer, 
 
 **Current limit:** the app has one workspace open at a time, so a new workspace replaces the open one. Undo brings it back until the app closes. Every drop also saves to `c:\temp\workspace.json`, so the new workspace overwrites what was saved there. This changes with [Several workspaces at once](#several-workspaces-at-once).
 
+### Files from Windows Explorer
+
+STL files can be dragged from Windows Explorer onto the build plate. They do not have to be in the STL library folder. One file is added to the current plate, and more than one opens the dialog above.
+
+- `ImGuiHost` gets the files from GLFW and hands them to `ContributionRegistry` for one frame. `BuildPlateViewport` takes them if the mouse is over the 3D view, and `ApplicationUiPlugin::dropFiles()` keeps the STL files. A drop anywhere else, or while the splash screen or the dialog is open, does nothing.
+- Dropped folders and other kinds of files are ignored. If nothing else was dropped, a notice says that only STL files work. Files that no model can be read from are listed in the notice too.
+- A part whose file is not in the STL library keeps the path of the file in the workspace, as `fileLocation`. Opening the workspace looks in the library first and then at that path. The file has to be unchanged, because a part is identified by the hash of its file. If it was moved or changed, the part stays in the workspace but is not shown.
+- The number of copies comes from the file name, as for library files: `clip_x2.stl` adds two. A number after a digit is a size, so `bracket_20x40.stl` adds one.
+
+Windows blocks drops from Explorer onto a program that runs as administrator, for example when it is started from a Visual Studio that runs as administrator.
+
 ## Command line
 
 `pistachio_cli` runs Pistachio without a window. It uses `pistachio_core` and the service plugins, and loads no UI plugins, ImGui or OpenGL. It opens a workspace, arranges and slices one plate, and saves the workspace or the toolpath. The code is in `src/cli/main.cpp`.
@@ -226,7 +237,7 @@ build\bin\Release\pistachio_cli.exe example-workspace.json --plate "Plate 1" --a
 ```
 
 - Run it from the repository folder, like the app. The settings and the build plate model are found there. `--help` lists the options.
-- It scans the STL library first, because a workspace finds its parts there by file hash. `--library` uses another folder for that run.
+- It scans the STL library first, because a workspace finds its parts there by file hash. Parts from elsewhere are found by the path saved with them. `--library` uses another folder for that run.
 - It never changes `pistachio.config.json`. It does update the scan results in `.cache`.
 - Results go to stdout and errors to stderr. The exit code is 0 if everything worked, 1 if something failed, and 2 for a wrong command line. It stops with an error if a part is missing or is bigger than the plate.
 - The toolpath is saved in Pistachio's own binary format, or as JSON if the file name ends in `.json`. JSON is only practical for small parts: plate 1 of the example workspace gives a 572 MB file.

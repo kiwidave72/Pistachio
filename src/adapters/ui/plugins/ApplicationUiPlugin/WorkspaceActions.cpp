@@ -18,11 +18,22 @@ namespace {
         return std::to_string(count) + (count == 1 ? " part" : " parts");
     }
 
-    // One line for each thing worth knowing, or empty.
-    std::string describe(const ports::ArrangeResult& result)
+    // One indented line for each name, up to a few.
+    std::string listed(const std::vector<std::string>& names)
     {
         constexpr size_t k_maxNames = 5;
 
+        std::string text;
+        for (size_t i = 0; i < names.size() && i < k_maxNames; ++i)
+            text += "\n  " + names[i];
+        if (names.size() > k_maxNames)
+            text += "\n  and " + std::to_string(names.size() - k_maxNames) + " more";
+        return text;
+    }
+
+    // One line for each thing worth knowing, or empty.
+    std::string describe(const ports::ArrangeResult& result)
+    {
         std::string text;
         if (result.movedToOtherPlates > 0)
         {
@@ -33,11 +44,8 @@ namespace {
         if (!result.tooBig.empty())
         {
             if (!text.empty()) text += "\n";
-            text += partCount(result.tooBig.size()) + " bigger than the build plate, left beside it:";
-            for (size_t i = 0; i < result.tooBig.size() && i < k_maxNames; ++i)
-                text += "\n  " + result.tooBig[i];
-            if (result.tooBig.size() > k_maxNames)
-                text += "\n  and " + std::to_string(result.tooBig.size() - k_maxNames) + " more";
+            text += partCount(result.tooBig.size()) + " bigger than the build plate, left beside it:"
+                + listed(result.tooBig);
         }
         return text;
     }
@@ -142,8 +150,9 @@ void WorkspaceActions::addParts(const std::vector<std::string>& stlPaths)
             if (!buildPlate) return;
 
             // Scenes are refreshed by k_workspaceHistoryChanged.
-            m_ctx.workspaces()->addParts(*m_ctx.workspace, buildPlate->Id, stlPaths);
+            const auto unreadable = m_ctx.workspaces()->addParts(*m_ctx.workspace, buildPlate->Id, stlPaths);
             arrangeWithoutUndo();
+            addUnreadableToNotice(unreadable);
             save();
         });
 }
@@ -165,17 +174,28 @@ void WorkspaceActions::distributeParts(const std::vector<std::string>& stlPaths,
             if (choice.platePerFolder)
             {
                 dismissNotice();
-                m_notice = describe(m_ctx.workspaces()->addPartsByFolder(*m_ctx.workspace, buildPlate->Id, stlPaths));
+                const auto result = m_ctx.workspaces()->addPartsByFolder(*m_ctx.workspace, buildPlate->Id, stlPaths);
+                m_notice = describe(result);
+                addUnreadableToNotice(result.unreadable);
             }
             else
             {
-                m_ctx.workspaces()->addParts(*m_ctx.workspace, buildPlate->Id, stlPaths);
+                const auto unreadable = m_ctx.workspaces()->addParts(*m_ctx.workspace, buildPlate->Id, stlPaths);
                 arrangeWithoutUndo();
+                addUnreadableToNotice(unreadable);
             }
             save();
         });
 
     m_views.showAllPlates();
+}
+
+void WorkspaceActions::addUnreadableToNotice(const std::vector<std::string>& fileNames)
+{
+    if (fileNames.empty()) return;
+
+    if (!m_notice.empty()) m_notice += "\n";
+    m_notice += "Not added, because Pistachio could not read a model from:" + listed(fileNames);
 }
 
 void WorkspaceActions::slice()

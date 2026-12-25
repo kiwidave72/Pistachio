@@ -1,5 +1,6 @@
 #pragma once
 
+#include "adapters/scanning/FolderScanner.h"
 #include "domain/ModelCache.h"
 #include "ports/IWorkspaceService.h"
 
@@ -15,15 +16,24 @@ public:
     void createNew(domain::v1::WorkspaceStore& store) override;
     bool load(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) override;
     bool save(const domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) override;
-    void addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
+    std::vector<std::string> addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
         const std::vector<std::string>& stlPaths) override;
     ports::ArrangeResult addPartsByFolder(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
         const std::vector<std::string>& stlPaths) override;
     ports::ArrangeResult arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId) override;
 
 private:
-    // As many of each as its file name asks for. Skips files that can't be used.
-    std::vector<std::unique_ptr<domain::v1::ModelInstance>> createParts(const std::vector<std::string>& stlPaths);
+    // As many of each as its file name asks for. The names of files that can't
+    // be used are added to unreadable.
+    std::vector<std::unique_ptr<domain::v1::ModelInstance>> createParts(const std::vector<std::string>& stlPaths,
+        std::vector<std::string>& unreadable);
+
+    // Puts the model in the cache, with the mesh it has there already if the
+    // contents are the same. Null if the file can't be read.
+    std::shared_ptr<domain::v1::Model> loadModel(const adapters::scanning::ScanFile& file);
+
+    // For a part that was not added from the STL library.
+    bool loadFromOwnLocation(const domain::v1::ModelInstance& instance);
 
     domain::v1::ModelCache& m_cache;
 };

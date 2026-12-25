@@ -19,6 +19,12 @@ bool StlLoaderAdapter::loadBinaryStl(const std::string& path, std::vector<RawTri
     f.read(reinterpret_cast<char*>(&triCount), 4);
     if (!f || triCount == 0) return false;
 
+    // Also catches files that are not STL at all, such as a saved web page.
+    f.seekg(0, std::ios::end);
+    const uint64_t triBytes = static_cast<uint64_t>(f.tellg()) - 84;
+    if (triBytes / 50 < triCount) return false;
+    f.seekg(84);
+
     out.reserve(triCount);
     for (uint32_t i = 0; i < triCount; ++i)
     {
@@ -101,9 +107,9 @@ bool StlLoaderAdapter::load(const std::string& filePath)
 
 
     std::vector<RawTriangle> rawTris;
-    bool ok = isAsciiStl(filePath)
-        ? loadAsciiStl(filePath, rawTris)
-        : loadBinaryStl(filePath, rawTris);
+    // Some programs start their binary files with "solid" too.
+    bool ok = (isAsciiStl(filePath) && loadAsciiStl(filePath, rawTris))
+        || loadBinaryStl(filePath, rawTris);
 
     if (!ok || rawTris.empty()) return false;
 

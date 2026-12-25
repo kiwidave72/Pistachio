@@ -51,7 +51,7 @@ So the real app still has to be clicked. Problems such as missed clicks, the Par
 | New command | Uses | Notes |
 | --- | --- | --- |
 | Create a workspace | `IWorkspaceService::createNew()` | Today a workspace file is always required |
-| Add parts | `IWorkspaceService::addParts()` | Files that are not in the STL library are skipped, so the command must report them |
+| Add parts | `IWorkspaceService::addParts()` | It returns the names of files that no model could be read from, so the command must report them |
 | Add parts with a plate for each folder | `IWorkspaceService::addPartsByFolder()` | The same as [dropping several models](Pistachio-Core.md#dropping-several-models) |
 | Undo and redo | `IWorkspaceHistory` | See below |
 | Print the state as JSON | `WorkspaceStore`, `INavigationService` | New code. Plates, parts, positions, selection, and parts with no mesh |

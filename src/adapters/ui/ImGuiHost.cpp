@@ -583,6 +583,16 @@ namespace adapters {
                 ImGui::GetIO().AddMouseButtonEvent(button, action == GLFW_PRESS);
             });
 
+        // Files dragged from Windows Explorer. GLFW calls this while polling, so
+        // they are kept until the frame has started.
+        glfwSetWindowUserPointer(m_window, this);
+        glfwSetDropCallback(m_window, [](GLFWwindow* window, int count, const char** paths) {
+            auto* host = static_cast<ImGuiHost*>(glfwGetWindowUserPointer(window));
+            for (int i = 0; i < count; ++i)
+                host->m_droppedFiles += std::string(paths[i]) + "\n";
+            glfwFocusWindow(window);   // so that a dialog gets the keyboard
+            });
+
         ImGui_ImplGlfw_InitForOpenGL(m_window, false); // Don't install callbacks, we did it manually
         ImGui_ImplOpenGL3_Init("#version 330");
 
@@ -951,6 +961,9 @@ namespace adapters {
     {
         glfwMakeContextCurrent(m_window);
         glfwPollEvents();
+
+        m_registry.setDroppedFiles(std::move(m_droppedFiles));
+        m_droppedFiles.clear();
 
         ImGuiIO& io = ImGui::GetIO();
 

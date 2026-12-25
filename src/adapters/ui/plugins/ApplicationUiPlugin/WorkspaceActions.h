@@ -44,9 +44,11 @@ public:
 
     std::optional<std::string> browseStlFolder();
 
-    // What the last arrange did beyond the current plate, empty if nothing.
+    // What the last arrange did beyond the current plate, or what went wrong
+    // with a drop. Empty if nothing.
     // Shown over the viewport until dismissed or the next action.
     const std::string& notice() const { return m_notice; }
+    void showNotice(const std::string& text) { m_notice = text; }
     void dismissNotice() { m_notice.clear(); }
 
     // Fills File > Recent Files. Called every frame while it is open.
@@ -55,6 +57,7 @@ public:
 private:
     bool openWorkspace(const std::filesystem::path& filePath);
     bool viewsReady() const;
+    void addUnreadableToNotice(const std::vector<std::string>& fileNames);
 
     ApplicationContext& m_ctx;
     BuildPlateViews& m_views;
