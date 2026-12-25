@@ -15,6 +15,7 @@
 #include "adapters/ui/ContributionRegistry.h"
 #include "ports/Contributions.h"
 #include "NavigationManager.h"
+#include "RecentWorkspaces.h"
 
 #include "adapters/ui/ImGuiHost.h"
 #include "core/TaskRunner.h"
@@ -789,6 +790,8 @@ public:
             const nlohmann::json configured = m_config->get("slicer.library", "folder");
             if (configured.is_string() && !configured.get<std::string>().empty())
                 libraryFolder = configured.get<std::string>();
+
+            m_recentWorkspaces.fromJson(m_config->get(k_recentNs, k_recentKey));
         }
 
         taskRunner->group("Startup Load")
@@ -902,6 +905,16 @@ public:
 
 
 
+            // File > Recent Files
+            m_registry->contributeMenu(k_pluginId, "File", 100)->addSubMenu(
+                "recent_workspaces", "Recent Files", 10,
+                [this](ports::MenuContribution& menu) { populateRecentMenu(menu); },
+                nullptr,
+                [this]() {
+                    // Not scenesReady(): that logs, and this runs every frame.
+                    return m_editableScene && m_multiPlateScene && !m_recentWorkspaces.paths().empty();
+                });
+
             // add menu items
             m_menuContrib = m_registry->contributeMenu(k_pluginId, "Slicer", 300);
             m_menuContrib->addItem(
@@ -1010,18 +1023,7 @@ public:
                     return; // user cancelled the dialog
                 }
 
-                std::filesystem::path filePath(*selectedPath);
-
-                auto cmd = std::make_unique<SnapshotCommand>(
-                    *m_workspaceStore, "Load Workspace",
-                    [this, filePath]() {
-                        // Scenes are refreshed by OnHistoryChanged.
-                        if (m_workspaceService->loadWorkspace(
-                            filePath.parent_path().string(),
-                            filePath.filename().string()))
-                            arrangeActivePlate();
-                    });
-                m_cmdHistory.Execute(std::move(cmd));
+                openWorkspace(std::filesystem::path(*selectedPath));
                 });
 
             m_ribbonContrib->addButton("saveWorkspace", "Save", ICON_FA_FILE, 30, [this]() {
@@ -1244,6 +1246,12 @@ public:
 
 private:
     static constexpr const char* k_pluginId = "pistachio.slicer_core";
+
+    // Where the recent list lives in pistachio.config.json. Not registered as
+    // a setting, since the config window has no editor for lists.
+    static constexpr const char* k_recentNs = "slicer.workspace";
+    static constexpr const char* k_recentKey = "recentFiles";
+    RecentWorkspaces m_recentWorkspaces;
 
     core::commands::CommandHistory m_cmdHistory;
 
@@ -2453,6 +2461,69 @@ private:
         if (m_editableScene && m_multiPlateScene) return true;
         printf("[SlicerCore] still scanning the STL library, try again when it has finished\n");
         return false;
+    }
+
+    // Shared by the Load button and File > Recent Files.
+    void openWorkspace(const std::filesystem::path& filePath)
+    {
+        if (!scenesReady()) return;
+
+        // Set by the action, which SnapshotCommand runs once, inside Execute()
+        // (redo restores the snapshot instead).
+        bool loaded = false;
+
+        auto cmd = std::make_unique<SnapshotCommand>(
+            *m_workspaceStore, "Load Workspace",
+            [this, filePath, &loaded]() {
+                // Scenes are refreshed by OnHistoryChanged.
+                loaded = m_workspaceService->loadWorkspace(
+                    filePath.parent_path().string(),
+                    filePath.filename().string());
+                if (loaded)
+                    arrangeActivePlate();
+            });
+        m_cmdHistory.Execute(std::move(cmd));
+
+        if (loaded)
+        {
+            m_recentWorkspaces.add(filePath.u8string());
+            saveRecentWorkspaces();
+        }
+    }
+
+    // Written straight away, so the list survives a crash or a killed process.
+    void saveRecentWorkspaces()
+    {
+        if (!m_config) return;
+        m_config->set(k_recentNs, k_recentKey, m_recentWorkspaces.toJson());
+        if (m_app) m_app->saveConfigNow();
+    }
+
+    // Called every frame while the submenu is open.
+    void populateRecentMenu(ports::MenuContribution& menu)
+    {
+        int priority = 0;
+        for (const std::string& path : m_recentWorkspaces.paths())
+        {
+            const std::filesystem::path filePath = std::filesystem::u8path(path);
+
+            // The folder goes in the dimmed shortcut column, to tell apart
+            // files with the same name.
+            menu.addItem(
+                path, filePath.filename().u8string(), priority++,
+                [this, path, filePath]() {
+                    std::error_code ec;
+                    if (!std::filesystem::exists(filePath, ec) && !ec)
+                    {
+                        printf("[SlicerCore] %s no longer exists, removed from Recent Files\n", path.c_str());
+                        m_recentWorkspaces.remove(path);
+                        saveRecentWorkspaces();
+                        return;
+                    }
+                    openWorkspace(filePath);
+                },
+                filePath.parent_path().u8string());
+        }
     }
 
     void arrangeActivePlate()

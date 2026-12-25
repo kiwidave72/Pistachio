@@ -52,6 +52,7 @@ For Visual Studio 2022, use `-G "Visual Studio 17 2022"`.
 - Start the app from the repo root. It finds `Assets` and `pistachio.config.json` relative to the current folder.
 - The STL library defaults to `../Voron-2/STLs`, so clone [Voron-2](https://github.com/VoronDesign/Voron-2) next to this repo, or change `slicer.library` / `folder` in `pistachio.config.json`. The app also runs without one.
 - `example-workspace.json` is a workspace to try with **Load**. It uses a part from Voron-2.
+- **File > Recent Files** reopens any of the last 10 workspaces loaded. The list is kept in `pistachio.config.json`.
 
 ### Third-party code
 
