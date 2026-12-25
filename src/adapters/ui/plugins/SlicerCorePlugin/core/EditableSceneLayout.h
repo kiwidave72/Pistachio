@@ -1,4 +1,6 @@
 #pragma once
+#include <string>
+#include <unordered_set>
 #include "domain/AnimatedModel.h"
 #include "domain/RenderModel.h"
 #include "domain/BuildPlate.h"
@@ -25,6 +27,7 @@ public:
     void setActiveBuildPlate(domain::v1::BuildPlate* plate, domain::v1::ModelCache& cache)
     {
         m_instanceModels.clear();
+        m_instanceInfo.clear();
         m_plateModel.reset();
         m_activePlate = plate;
         m_plateOffset = glm::vec2(0.0f);
@@ -148,8 +151,9 @@ public:
             auto anim = std::make_shared<AnimatedModel>(rm, m_standardStrategy,
                 std::make_unique<core::CubicEasedTransition>(), std::make_unique<core::CubicEasedTransition>());
             anim->setImmediateTransform(instance->transform);
-            anim->setImmediateColor(instance->color);
+            anim->setImmediateColor(m_selectedIds.count(instance->id) ? kSelectedPartColor : instance->color);
             m_instanceModels.push_back(anim);
+            m_instanceInfo.push_back({ instance->id, instance->color });
             added++;
 
             printf("[EditableSceneLayout]   instance %s: added (local pos=%.2f,%.2f,%.2f mesh verts=%zu)\n",
@@ -160,6 +164,20 @@ public:
         printf("[EditableSceneLayout] setActiveBuildPlate: added=%d, skipped(nullInstance=%d, noModel=%d, noMesh=%d, createFailed=%d)\n",
             added, skippedNullInstance, skippedNoModel, skippedNoMesh, skippedCreateFailed);
     }
+
+    // Tints the parts whose instance ids are in `ids`. Cheap to call every
+    // frame: does nothing unless the selection has changed.
+    void setSelectedInstances(const std::unordered_set<std::string>& ids)
+    {
+        if (ids == m_selectedIds) return;
+        m_selectedIds = ids;
+
+        for (size_t i = 0; i < m_instanceModels.size(); ++i)
+            m_instanceModels[i]->animateColorTo(
+                ids.count(m_instanceInfo[i].id) ? kSelectedPartColor : m_instanceInfo[i].color, 0.15f);
+    }
+
+    static inline const glm::vec3 kSelectedPartColor{ 1.0f, 0.6f, 0.15f };
 
     void tick(float dt)
     {
@@ -209,6 +227,10 @@ private:
     domain::v1::BuildPlate* m_activePlate = nullptr;
     std::shared_ptr<AnimatedModel> m_plateModel;
     std::vector<std::shared_ptr<AnimatedModel>> m_instanceModels;
+
+    struct InstanceInfo { std::string id; glm::vec3 color; };
+    std::vector<InstanceInfo> m_instanceInfo;        // parallel to m_instanceModels
+    std::unordered_set<std::string> m_selectedIds;
 
     // See the long comment in setActiveBuildPlate() -- these are
     // deliberately different values for different reasons, not the same

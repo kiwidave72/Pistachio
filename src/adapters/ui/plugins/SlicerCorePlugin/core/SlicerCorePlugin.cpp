@@ -30,6 +30,7 @@
 #include "StlPreviewRenderer.h"
 #include "BuildPLateRenderer.h"
 
+#include <filesystem>
 #include <map>
 #include <unordered_map>
 #include <unordered_set>
@@ -190,80 +191,133 @@ WorkspaceService::~WorkspaceService()
 {
 }
 
+// The plate mesh is never serialized, so every freshly deserialized workspace
+// (Load, but also Undo/Redo, which restore a JSON snapshot) needs it attached
+// again before a plate can be arranged or drawn.
+static void attachBuildPlateModels(const domain::v1::Workspace& ws, ModelCache& cache)
+{
+    // Relative to the working directory, like the icon fonts.
+    const std::string path = "Assets/STL/BuildPlate.stl";
+
+    std::shared_ptr<domain::v1::Model> plateModel;
+
+    for (auto* project : ws.projects)
+    {
+        if (!project) continue;
+
+        for (auto* buildPlate : project->buildPlates)
+        {
+            if (!buildPlate) continue;
+            if (buildPlate->buildPlateModel && buildPlate->buildPlateModel->mesh) continue;
+
+            if (!plateModel)
+            {
+                StlLoaderAdapter loader(cache);
+                if (!loader.load(path))
+                {
+                    printf("[SlicerCore] could not load build plate mesh: %s\n", path.c_str());
+                    return;
+                }
+
+                plateModel = std::make_shared<domain::v1::Model>();
+                plateModel->mesh = loader.getMesh();
+                plateModel->Id = FolderScanner().scanFile(path).file.fileHash;
+            }
+
+            buildPlate->buildPlateModel = plateModel;
+        }
+    }
+}
+
 bool WorkspaceService::loadWorkspace(std::string path, std::string fileName) {
-    std::ifstream file(path + "\\" + fileName);
+    const std::string fullPath = path + "\\" + fileName;
 
-    if (!file) return false;
+    std::ifstream file(fullPath);
+    if (!file)
+    {
+        printf("[WorkspaceService] loadWorkspace: could not open %s\n", fullPath.c_str());
+        return false;
+    }
 
-    std::string tok;
-    bool loadedOk = true;
+    // Parse into a temporary first, so a bad file leaves the current
+    // workspace untouched.
+    domain::v1::Workspace loaded;
+    try {
+        nlohmann::json j;
+        file >> j;
+        j.get_to(loaded);
+    }
+    catch (const nlohmann::json::exception& e) {
+        printf("[WorkspaceService] loadWorkspace: failed to parse %s: %s\n",
+            fullPath.c_str(), e.what());
+        return false;
+    }
 
+    const bool hasProject = std::any_of(loaded.projects.begin(), loaded.projects.end(),
+        [](const domain::v1::Project* p) { return p != nullptr; });
+    if (!hasProject)
+    {
+        printf("[WorkspaceService] loadWorkspace: no projects in %s, is it a workspace file?\n",
+            fullPath.c_str());
+        return false;
+    }
+
+    attachBuildPlateModels(loaded, m_cache);
+
+    int missing = 0;
+    for (auto* project : loaded.projects)
+    {
+        if (!project) continue;
+
+        for (auto* buildPlate : project->buildPlates)
+        {
+            if (!buildPlate) continue;
+
+            for (auto& instance : buildPlate->modelInstances)
+            {
+                if (!instance || m_cache.getModel(instance->modelHash)) continue;
+
+                // Parts that can't be resolved stay in the workspace (so
+                // saving doesn't lose them) but are skipped by arrange/render.
+                auto asset = m_cache.assets.find(instance->modelHash);
+                if (asset == m_cache.assets.end() || !asset->second)
+                {
+                    printf("[WorkspaceService] part \"%s\" (hash %s) is not in the STL library, skipping\n",
+                        instance->name.c_str(), instance->modelHash.c_str());
+                    ++missing;
+                    continue;
+                }
+
+                StlLoaderAdapter loader(m_cache);
+                if (!loader.load(asset->second->fileLocation))
+                {
+                    printf("[WorkspaceService] could not load %s, skipping\n",
+                        asset->second->fileLocation.c_str());
+                    ++missing;
+                    continue;
+                }
+
+                auto m = std::make_shared<domain::v1::Model>();
+                m->mesh = loader.getMesh();
+                m->Id = instance->modelHash;
+                m->fileName = asset->second->fileName;
+                m->fileLocation = asset->second->fileLocation;
+                m->label = asset->second->label;
+                m->name = asset->second->name;
+                m_cache.models[instance->modelHash] = m;
+            }
+        }
+    }
+
+    // The previous projects end up in `loaded` and are freed with it.
     m_workspaceStore->commit([&](domain::v1::Workspace& ws)
         {
-            nlohmann::json j;
-            file >> j;
-
-            try {
-                j.get_to(ws);
-
-            }
-            catch (const nlohmann::json::exception& e) {
-                printf("[WorkspaceService] loadWorkspace: failed to parse %s: %s\n",
-                    (path + "\\" + fileName).c_str(), e.what());
-                loadedOk = false;
-                return;
-            }
-            loadedOk = true;
-            FolderScanner scanner = FolderScanner();
-
-            for each(domain::v1::Project * project in ws.projects)
-            {
-                for each(domain::v1::BuildPlate * buildPlate in project->buildPlates)
-                {
-
-
-                    std::string path = "C:\\github\\Pistachio-config\\Assets\\STL\\BuildPlate.stl";
-
-                    StlLoaderAdapter loader = StlLoaderAdapter(m_cache);
-                    loader.load(path);
-
-                    std::shared_ptr<domain::v1::Model> buildPlateModel = std::make_shared<domain::v1::Model>();
-
-                    buildPlateModel->mesh = loader.getMesh();
-                    buildPlateModel->Id = scanner.scanFile(path).file.fileHash.c_str();
-
-                    buildPlate->buildPlateModel = buildPlateModel;
-
-                    ModelInstanceFactory factory;
-
-                    for each(auto& instance in buildPlate->modelInstances)
-                    {
-                        auto asset = m_cache.assets.find(instance->modelHash);
-
-                        StlLoaderAdapter loader = StlLoaderAdapter(m_cache);
-                        loader.load(asset->second->fileLocation);
-
-
-                        std::shared_ptr<domain::v1::Model> m = std::make_shared<domain::v1::Model>();
-                        m->mesh = loader.getMesh();
-                        m->Id = instance->modelHash;
-                        m->fileName = asset->second->fileName;
-                        m->fileLocation = asset->second->fileLocation;
-                        m->label = path.c_str();
-                        m->name = asset->second->name;
-                        m_cache.models[instance->modelHash] = m;
-
-                    }
-
-
-
-                }
-            }
+            std::swap(ws.projects, loaded.projects);
+            std::swap(ws.repositories, loaded.repositories);
         });
 
-
-    return loadedOk;
-
+    printf("[WorkspaceService] loaded %s (%d part(s) skipped)\n", fullPath.c_str(), missing);
+    return true;
 }
 void WorkspaceService::saveWorkspace(std::string path, std::string fileName) {
 
@@ -348,7 +402,7 @@ void SlicerService::arrangeBuildPlate(domain::v1::BuildPlate* selectedBuildPlate
 
     auto startTime = std::chrono::high_resolution_clock::now();
 
-    if (!selectedBuildPlate || !selectedBuildPlate->buildPlateModel) {
+    if (!selectedBuildPlate || !selectedBuildPlate->buildPlateModel || !selectedBuildPlate->buildPlateModel->mesh) {
         std::cout << "[ARRANGE] Error: Selected BuildPlate or its bounds are null.\n";
         return;
     }
@@ -504,6 +558,10 @@ void SlicerService::arrangeBuildPlate(domain::v1::BuildPlate* selectedBuildPlate
 }
 bool SlicerService::saveWorkspaceToFile(const std::string& filePath) {
     try {
+        const std::filesystem::path parent = std::filesystem::path(filePath).parent_path();
+        if (!parent.empty())
+            std::filesystem::create_directories(parent);
+
         std::ofstream file(filePath);
         if (!file.is_open()) {
             std::cerr << "Error: Could not open file for writing: " << filePath << std::endl;
@@ -517,6 +575,13 @@ bool SlicerService::saveWorkspaceToFile(const std::string& filePath) {
                 file << j.dump(4);
             });
 
+        file.close();
+        if (!file) {
+            std::cerr << "Error: Could not write file: " << filePath << std::endl;
+            return false;
+        }
+
+        printf("[SlicerCore] saved workspace to %s\n", filePath.c_str());
         return true;
     }
     catch (const std::exception& e) {
@@ -547,13 +612,15 @@ void SlicerService::addModel(domain::v1::BuildPlate* selectedBuildPlate, const v
 
             // load mesh and add to build plate
             StlLoaderAdapter loader = StlLoaderAdapter(m_cache);
-            loader.load(path);
-
+            if (!loader.load(path)) {
+                printf("[SlicerCore] could not load %s, skipping\n", path.c_str());
+                continue;
+            }
 
             ScanFileResult result = folderScanner.scanFile(path);
             if (!result.success) {
-                // errored
-                return;
+                printf("[SlicerCore] %s, skipping\n", result.errorMessage.c_str());
+                continue;
             }
 
             std::shared_ptr<domain::v1::Model> m = std::make_shared<domain::v1::Model>();
@@ -572,7 +639,8 @@ void SlicerService::addModel(domain::v1::BuildPlate* selectedBuildPlate, const v
             auto it = this->m_cache.assets.find(result.file.fileHash);
             if (it == m_cache.assets.end() || !it->second)
             {
-                return;
+                printf("[SlicerCore] %s is not in the STL library, skipping\n", path.c_str());
+                continue;
             }
 
             domain::v1::ImportedAsset& asset = *it->second;
@@ -613,7 +681,7 @@ void SlicerService::loadWorkspace() {
     project->name = "Test Project";
     project->label = "Test Project";
 
-    std::string path = "C:\\github\\Pistachio-config\\Assets\\STL\\BuildPlate.stl";
+    std::string path = "Assets/STL/BuildPlate.stl";
 
 
     StlLoaderAdapter loader = StlLoaderAdapter(m_cache);
@@ -706,12 +774,29 @@ public:
 
 
 
+        // Folder scanned for the asset library. Editable in the config window
+        // or pistachio.config.json; read once, at startup. The default expects
+        // the Voron-2 repo cloned next to this one.
+        std::string libraryFolder = "../Voron-2/STLs";
+        if (m_config)
+        {
+            m_config->registerNamespace(ports::NamespaceInfo("slicer.library", "slicer", "STL Library"));
+            m_config->registerSetting(ports::SettingInfo(
+                "slicer.library", "folder", "STL Folder",
+                "Folder scanned for STL files at startup (restart to apply)",
+                "Library", ports::SettingType::String, libraryFolder, "", false));
+
+            const nlohmann::json configured = m_config->get("slicer.library", "folder");
+            if (configured.is_string() && !configured.get<std::string>().empty())
+                libraryFolder = configured.get<std::string>();
+        }
+
         taskRunner->group("Startup Load")
             .sequential()
             .stopOnFailure(true)
-            .step("Scanning asset library", [this](std::shared_ptr<TaskProgress> progress)
+            .step("Scanning asset library", [this, libraryFolder](std::shared_ptr<TaskProgress> progress)
                 {
-                    progress->setMessage("Scanning  Voron-2 STLs");
+                    progress->setMessage("Scanning " + libraryFolder);
 
                     auto tempproject = std::make_shared<domain::v1::Project>();
 
@@ -721,7 +806,7 @@ public:
                     opts.includeHidden = false;
                     opts.maxDepth = 10;
 
-                    ScanResult result = scanner.scan("e:\\github\\Voron-2\\STLs", opts);
+                    ScanResult result = scanner.scan(libraryFolder, opts);
                     // optional 3rd/4th args: scanner.scan(path, opts, ".cache", /*fresh=*/false)
 
                     if (!result.success)
@@ -749,7 +834,12 @@ public:
 
 
 
-                    if (success)
+                    if (!success)
+                        printf("[SlicerCore] no STL library: check slicer.library / folder in pistachio.config.json\n");
+
+                    // The scenes are needed whether or not the scan found
+                    // anything -- without them Load, Arrange and the viewport
+                    // have nothing to draw into.
                     {
 
                         m_editableScene = std::make_unique<EditableSceneGLRender>();
@@ -768,16 +858,9 @@ public:
 
                         // m_viewportController->setTarget(glm::vec3(177.0f, 177.0f, 0.4f));
 
-                         // now update the UI.
-                        auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
-                        auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project);
-
-                        m_slicerService->arrangeBuildPlate(buildPlate);
-
-                        //m_buildPlateRenderer->updateViewModel(project->buildPlates);
-
-                        m_editableScene->sceneLayout().setActiveBuildPlate(buildPlate, *m_modelCache);
-                        m_multiPlateScene->sceneLayout().createLayout(project->buildPlates, *m_modelCache);
+                        // now update the UI.
+                        arrangeActivePlate();
+                        refreshScenes();
 
                     }
                 })
@@ -798,13 +881,9 @@ public:
 
         m_cmdHistory.OnHistoryChanged = [this]()
             {
-                auto* project = m_navigation->resolveProject(*m_workspaceStore);
-                auto* buildPlate = m_navigation->resolveBuildPlate(project);
-
-                //if (!buildPlate)
-                //    m_navigation->setBuildPlate("");
-
-                //m_buildPlateRenderer->updateViewModel(project ? project->buildPlates : std::vector<domain::v1::BuildPlate*>{});
+                // Fires after every Execute/Undo/Redo. Each of those can replace
+                // the plates the scenes hold raw pointers to.
+                refreshScenes();
             };
 
         //if (buildPlate)
@@ -879,23 +958,21 @@ public:
                 auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
                 auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project);
 
+                if (!buildPlate) return;
+
                 printf("[SlicerCore] publishing run.pipeline for plate %s\n", buildPlate->Id.c_str());
                 m_eventBus->publish("run.pipeline", buildPlate->Id);
 
                 });
-            /*m_ribbonContrib->addToggle("slicer_panel", "Panel", 90, &m_panelOpen);*/
+            m_ribbonContrib->addButton("project_panel", "Parts", "", 95, [this]() { m_projectPanelOpen = !m_projectPanelOpen; });
             m_ribbonContrib->addSeparator(20);
             /* m_ribbonContrib->addButton("refresh_view", "Refresh", "", 20, [this, project]() {
                  this->m_buildPlateRenderer->updateViewModel(project->buildPlates);  });*/
 
             m_ribbonContrib->addButton("arrange_build_plate", "Arrange", ICON_FA_TH, 20, [this]() {
 
-                auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
-                auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project);
-
-                m_slicerService->arrangeBuildPlate(buildPlate);
-                m_editableScene->sceneLayout().setActiveBuildPlate(buildPlate, *m_modelCache);
-                m_multiPlateScene->sceneLayout().createLayout(project->buildPlates, *m_modelCache);
+                arrangeActivePlate();
+                refreshScenes();
                 });
             m_ribbonContrib->addSeparator(30);
 
@@ -920,6 +997,8 @@ public:
 
             m_ribbonContrib->addButton("load_workspace", "Load", ICON_FA_FOLDER_OPEN, 30, [this]() {
 
+                if (!scenesReady()) return;
+
                 HWND ownerHwnd = m_guiHost ? glfwGetWin32Window(m_guiHost->window()) : nullptr;
 
                 auto selectedPath = core::showOpenFileDialog(
@@ -936,25 +1015,17 @@ public:
                 auto cmd = std::make_unique<SnapshotCommand>(
                     *m_workspaceStore, "Load Workspace",
                     [this, filePath]() {
-                        m_workspaceService->loadWorkspace(
+                        // Scenes are refreshed by OnHistoryChanged.
+                        if (m_workspaceService->loadWorkspace(
                             filePath.parent_path().string(),
-                            filePath.filename().string());
-                        auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
-                        auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project);
-                        m_slicerService->arrangeBuildPlate(buildPlate);
-                        m_editableScene->sceneLayout().setActiveBuildPlate(buildPlate, *m_modelCache);
-                        m_multiPlateScene->sceneLayout().createLayout(project->buildPlates, *m_modelCache);
+                            filePath.filename().string()))
+                            arrangeActivePlate();
                     });
                 m_cmdHistory.Execute(std::move(cmd));
                 });
 
             m_ribbonContrib->addButton("saveWorkspace", "Save", ICON_FA_FILE, 30, [this]() {
-                auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
-                auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project);
-
-                const std::string fileName = "c:\\temp\\workspace.json";
-                m_slicerService->saveWorkspaceToFile(fileName);
-                m_buildPlateRenderer->updateViewModel(project->buildPlates);
+                m_slicerService->saveWorkspaceToFile("c:\\temp\\workspace.json");
                 });
             m_ribbonContrib->addSeparator(40);
 
@@ -1043,6 +1114,7 @@ public:
 
             m_dragDropContrib->onDrop = [this](const void* data, size_t size)
                 {
+                    if (!data || size == 0 || !scenesReady()) return;
 
                     auto cmd = std::make_unique<SnapshotCommand>(
                         *m_workspaceStore, "Drop Models",
@@ -1051,12 +1123,12 @@ public:
                             auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
                             auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project);
 
+                            if (!buildPlate) return;
+
+                            // Scenes are refreshed by OnHistoryChanged.
                             m_slicerService->addModel(buildPlate, data, size);
                             m_slicerService->arrangeBuildPlate(buildPlate);
-
-                            const std::string fileName = "c:\\temp\\workspace.json";
-                            m_slicerService->saveWorkspaceToFile(fileName);
-                            m_buildPlateRenderer->updateViewModel(project->buildPlates);
+                            m_slicerService->saveWorkspaceToFile("c:\\temp\\workspace.json");
 
                         });
                     m_cmdHistory.Execute(std::move(cmd));
@@ -1148,7 +1220,7 @@ public:
 
         auto afterTaskRunner = std::chrono::high_resolution_clock::now();
 
-        //renderSlicerPanel();
+        renderSlicerPanel();
         auto afterSlicer = std::chrono::high_resolution_clock::now();
 
         renderBuildPlatePanel();
@@ -1270,16 +1342,20 @@ private:
     // -----------------------------------------------------------------------
     // Main panel
     // -----------------------------------------------------------------------
+    // Plates, parts and the STL library (the source for dragging parts onto a
+    // plate). Off by default; toggled from the ribbon.
+    bool m_projectPanelOpen = false;
+
     void renderSlicerPanel()
     {
-        if (!m_panelOpen) return;
+        if (!m_projectPanelOpen) return;
 
         ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar |
             ImGuiWindowFlags_NoScrollWithMouse;
 
         ImGui::SetNextWindowSize(ImVec2(360, 700), ImGuiCond_FirstUseEver);
 
-        if (!ImGui::Begin("Slicer", &m_panelOpen, flags))
+        if (!ImGui::Begin("Slicer", &m_projectPanelOpen, flags))
         {
             ImGui::End();
             return;
@@ -1450,44 +1526,63 @@ private:
         if (rootOpen)
         {
 
-            bool rootOpen = ImGui::TreeNodeEx("##Build_plates", rootFlags);
+            bool platesOpen = ImGui::TreeNodeEx("##Build_plates", rootFlags);
             ImGui::SameLine();
             ImGui::TextUnformatted("Build Plates");
 
-            for (auto& plate : project->buildPlates)
+            if (platesOpen)
             {
-                renderBuildPlates(plate);
+                for (auto& plate : project->buildPlates)
+                {
+                    if (plate) renderBuildPlates(plate);
+                }
+                ImGui::TreePop();
             }
-            ImGui::TreePop();
 
-
-            for (auto& folder : project->projectFolders)
-                renderFolder(folder);
-
+            // The scanned STL library is separate from the workspace's own
+            // project. m_scannedProject is written by the scan thread; the
+            // scenes only exist once that has finished, on this thread.
+            if (m_editableScene && m_scannedProject)
+            {
+                for (auto& folder : m_scannedProject->projectFolders)
+                    renderFolder(folder);
+            }
 
             ImGui::TreePop();
         }
     }
     void renderBuildPlates(domain::v1::BuildPlate* plate)
     {
-        ImGuiTreeNodeFlags flags =
-            ImGuiTreeNodeFlags_DefaultOpen |
-            ImGuiTreeNodeFlags_OpenOnArrow |
-            ImGuiTreeNodeFlags_SpanAvailWidth;
-
         ImGui::PushID(plate->Id.c_str());
 
-        bool selected = (m_selectedPlateId > -1);
+        const bool isCurrent = (m_navigation->currentBuildPlateId() == plate->Id);
+        const std::string label = (plate->name.empty() ? std::string("Build Plate") : plate->name)
+            + "  (" + std::to_string(plate->modelInstances.size()) + ")###plate";
 
-        std::string label = plate->name.c_str();
+        // renderBuildPlate() points the 3D view at whichever plate is current.
+        if (ImGui::Selectable(label.c_str(), isCurrent, ImGuiSelectableFlags_SpanAllColumns))
+            m_navigation->setBuildPlate(plate->Id);
 
+        auto& selection = m_navigation->selection();
 
-        if (ImGui::Selectable(label.c_str(), selected,
-            ImGuiSelectableFlags_SpanAllColumns))
+        ImGui::Indent();
+        for (auto& instance : plate->modelInstances)
         {
-            //find and render build plate
+            if (!instance) continue;
 
+            ImGui::PushID(instance->id.c_str());
+            const std::string partLabel = (instance->name.empty() ? std::string("Part") : instance->name) + "###part";
+            if (ImGui::Selectable(partLabel.c_str(), selection.isSelected(instance->id)))
+            {
+                // Switching plates clears the selection, so do that first.
+                m_navigation->setBuildPlate(plate->Id);
+
+                if (ImGui::GetIO().KeyCtrl) selection.toggle(instance->id);
+                else                        selection.select(instance->id, false);
+            }
+            ImGui::PopID();
         }
+        ImGui::Unindent();
 
         ImGui::PopID();
     }
@@ -1511,16 +1606,16 @@ private:
             label += "  (" + std::to_string(total) + ")";
         ImGui::TextUnformatted(label.c_str());
 
-        //if (open)
-        //{
-        for (auto& asset : folder.importedAssets)
-            renderAsset(*asset);
+        if (open)
+        {
+            for (auto& asset : folder.importedAssets)
+                renderAsset(*asset);
 
-        for (auto& sub : folder.folders)
-            renderFolder(sub);
+            for (auto& sub : folder.folders)
+                renderFolder(sub);
 
-        ImGui::TreePop();
-        //}
+            ImGui::TreePop();
+        }
 
         ImGui::PopID();
     }
@@ -1594,6 +1689,13 @@ private:
 
         if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None))
         {
+            // Dragging a part that isn't selected drags just that part.
+            if (s_selected.count(asset.Id) == 0)
+            {
+                s_selected.clear();
+                s_selected.insert(asset.Id);
+            }
+
             std::vector<std::string> draggedAssetPointers;// = std::vector<std::shared_ptr<ImportedAsset>>;
             draggedAssetPointers.reserve(s_selected.size());
             std::string flattenedPayload = "";
@@ -2345,10 +2447,41 @@ private:
         m_pendingSwitchToEditable = true;
     }
 
+    // False until the startup library scan has finished.
+    bool scenesReady() const
+    {
+        if (m_editableScene && m_multiPlateScene) return true;
+        printf("[SlicerCore] still scanning the STL library, try again when it has finished\n");
+        return false;
+    }
+
+    void arrangeActivePlate()
+    {
+        auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
+        m_slicerService->arrangeBuildPlate(m_navigation->resolveOrDefaultBuildPlate(project));
+    }
+
+    // Point both 3D scenes at the current workspace. Call after anything that
+    // changes or replaces its projects, plates or parts.
+    void refreshScenes()
+    {
+        if (!m_editableScene || !m_multiPlateScene) return;
+
+        m_workspaceStore->read([this](const domain::v1::Workspace& ws)
+            {
+                attachBuildPlateModels(ws, *m_modelCache);
+            });
+
+        auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
+        auto* buildPlate = m_navigation->resolveOrDefaultBuildPlate(project);
+
+        m_editableScene->sceneLayout().setActiveBuildPlate(buildPlate, *m_modelCache);
+        m_multiPlateScene->sceneLayout().createLayout(
+            project ? project->buildPlates : std::vector<domain::v1::BuildPlate*>{}, *m_modelCache);
+    }
+
     void renderBuildPlate()
     {
-        m_buildPlateRenderer->tick(ImGui::GetIO().DeltaTime);
-
         // Debug: log the camera the instant an animateTo() transition
         // settles -- confirms whether it truly converges to what was
         // requested (see the FROM/TO log in beginSwitchToMultiPlate()),
@@ -2365,6 +2498,24 @@ private:
                     c.target.x, c.target.y, c.target.z, c.distance, c.yaw, c.pitch, m_viewportController->activeId().c_str());
             }
             m_wasCameraAnimating = animatingNow;
+        }
+
+        // The project panel and the viewport only change NavigationManager; this is what
+        // makes the 3D scenes follow it. Leaves the camera where it is.
+        if (m_multiPlateScene && m_editableScene)
+        {
+            auto* activePlate = m_editableScene->sceneLayout().getActivePlate();
+            if (!activePlate || activePlate->Id != m_navigation->currentBuildPlateId())
+            {
+                auto* project = m_navigation->resolveOrDefaultProject(*m_workspaceStore);
+                auto* wanted = m_navigation->resolveOrDefaultBuildPlate(project);
+                if (wanted != activePlate)
+                    m_editableScene->sceneLayout().setActiveBuildPlate(wanted, *m_modelCache);
+            }
+
+            const auto& selectedIds = m_navigation->selection().getSelectedIds();
+            m_editableScene->sceneLayout().setSelectedInstances(selectedIds);
+            m_multiPlateScene->sceneLayout().setSelectedInstances(selectedIds);
         }
 
         // Keep the multi-plate view's active-plate highlight in sync
@@ -2420,7 +2571,13 @@ private:
         // scene upside down instead, disproving that theory. Reverted;
         // the raycast bug is still unexplained, don't reintroduce this
         // without visual confirmation it's actually needed.
-        if (tex) ImGui::Image((ImTextureID)(intptr_t)tex, avail);
+        if (tex)
+        {
+            ImGui::Image((ImTextureID)(intptr_t)tex, avail);
+
+            // Uses the rect of the last item, so this must directly follow Image().
+            if (m_registry) m_registry->renderDragDropTargets("ASSET_PATHS");
+        }
 
         // ImGui::Image() registers with id=0, so IsItemHovered() on it
         // does NOT defer to items drawn on top of it later this frame
@@ -2623,6 +2780,22 @@ private:
             {
                 m_vpOrbitArmed = !(haveClickHit && clickHit.hit && !clickHit.isPlateHit);   // hit a part -> don't arm orbit
                 m_vpOrbiting = true;
+
+                // In the overview, clicking a plate (or a part on one) makes it
+                // current. Switching plates clears the selection, so do it first.
+                if (haveClickHit && clickHit.hit && !clickHit.buildPlateId.empty())
+                    m_navigation->setBuildPlate(clickHit.buildPlateId);
+
+                auto& selection = m_navigation->selection();
+                if (haveClickHit && clickHit.hit && !clickHit.isPlateHit && !clickHit.instanceId.empty())
+                {
+                    if (ImGui::GetIO().KeyCtrl) selection.toggle(clickHit.instanceId);
+                    else                        selection.select(clickHit.instanceId, false);
+                }
+                else if (!ImGui::GetIO().KeyCtrl)
+                {
+                    selection.clear();
+                }
             }
             if (rightClicked)
                 m_vpPanning = true;

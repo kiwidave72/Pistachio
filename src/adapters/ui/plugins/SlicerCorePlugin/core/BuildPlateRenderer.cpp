@@ -887,9 +887,9 @@ GLuint LoadTexture(const std::string& filename)
         //printf("[BuildPlateRenderer] after preRender()\n");
 
         m_buildPlates = project->buildPlates;
-        m_singleIcon = LoadTexture("C:\\github\\Pistachio-config\\Assets\\Icons\\buildplate_single.png");
+        m_singleIcon = LoadTexture("Assets/Icons/buildplate_single.png");
         //printf("[BuildPlateRenderer] after LoadTexture single, handle=%u\n", m_singleIcon);
-        m_multiIcon = LoadTexture("C:\\github\\Pistachio-config\\Assets\\Icons\\buildplate_multi.png");
+        m_multiIcon = LoadTexture("Assets/Icons/buildplate_multi.png");
         //printf("[BuildPlateRenderer] after LoadTexture multi, handle=%u\n", m_multiIcon);
 
         m_isLoaded = true;

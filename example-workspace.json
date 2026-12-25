@@ -1,0 +1,141 @@
+{
+    "projects": [
+        {
+            "Id": "4c0c0054-1d09-590c-b668-25638b7fda23",
+            "name": "Example Project",
+            "label": "Example Project",
+            "buildPlates": [
+                {
+                    "Id": "259f99a4-a074-596f-aee9-b36abbe873df",
+                    "name": "Plate 1",
+                    "label": "Four cubes",
+                    "instances": [
+                        {
+                            "id": "98d3dec0-6b9d-537b-9588-281da37ac3c2",
+                            "name": "Voron_Design_Cube_v7[0]",
+                            "modelHash": "fd0d5d3656e5b8a7",
+                            "transform": {
+                                "position": [
+                                    120.0,
+                                    120.0,
+                                    0.0
+                                ],
+                                "rotation": [
+                                    0.0,
+                                    0.0,
+                                    0
+                                ],
+                                "scale": [
+                                    1.0,
+                                    1.0,
+                                    1.0
+                                ]
+                            }
+                        },
+                        {
+                            "id": "d3459b02-d71d-5003-b4e1-f511062372ee",
+                            "name": "Voron_Design_Cube_v7[1]",
+                            "modelHash": "fd0d5d3656e5b8a7",
+                            "transform": {
+                                "position": [
+                                    165.0,
+                                    120.0,
+                                    0.0
+                                ],
+                                "rotation": [
+                                    0.0,
+                                    0.0,
+                                    0
+                                ],
+                                "scale": [
+                                    1.0,
+                                    1.0,
+                                    1.0
+                                ]
+                            }
+                        },
+                        {
+                            "id": "86b4f17c-1355-536b-bf60-9a5a8e9e92eb",
+                            "name": "Voron_Design_Cube_v7[2]",
+                            "modelHash": "fd0d5d3656e5b8a7",
+                            "transform": {
+                                "position": [
+                                    120.0,
+                                    165.0,
+                                    0.0
+                                ],
+                                "rotation": [
+                                    0.0,
+                                    0.0,
+                                    0
+                                ],
+                                "scale": [
+                                    1.0,
+                                    1.0,
+                                    1.0
+                                ]
+                            }
+                        },
+                        {
+                            "id": "23ad9311-dd12-58f5-9371-0a16da4db19e",
+                            "name": "Voron_Design_Cube_v7[3]",
+                            "modelHash": "fd0d5d3656e5b8a7",
+                            "transform": {
+                                "position": [
+                                    165.0,
+                                    165.0,
+                                    0.0
+                                ],
+                                "rotation": [
+                                    0.0,
+                                    0.0,
+                                    0
+                                ],
+                                "scale": [
+                                    1.0,
+                                    1.0,
+                                    1.0
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "Id": "db5fc135-5089-546c-91bc-cc8c50f12c46",
+                    "name": "Plate 2",
+                    "label": "One cube",
+                    "instances": [
+                        {
+                            "id": "f34a56af-0980-5dd1-8449-96641beb34c2",
+                            "name": "Voron_Design_Cube_v7[0]",
+                            "modelHash": "fd0d5d3656e5b8a7",
+                            "transform": {
+                                "position": [
+                                    160.0,
+                                    160.0,
+                                    0.0
+                                ],
+                                "rotation": [
+                                    0.0,
+                                    0.0,
+                                    0
+                                ],
+                                "scale": [
+                                    1.0,
+                                    1.0,
+                                    1.0
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "Id": "0386a8bf-f6f8-529e-a643-1550862a1a9d",
+                    "name": "Plate 3",
+                    "label": "Empty plate",
+                    "instances": []
+                }
+            ]
+        }
+    ]
+}

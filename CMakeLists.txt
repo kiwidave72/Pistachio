@@ -1,5 +1,5 @@
 ﻿cmake_minimum_required(VERSION 3.15)
-project(Pistachio VERSION 1.0.0 LANGUAGES CXX)
+project(Pistachio VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -90,10 +90,11 @@ find_package(Threads REQUIRED)
 ## GLAD (OpenGL loader)
 # We keep OpenGL 3.x symbols/defines available on Windows by using GLAD.
 # Expected layout (generated GLAD files):
-#   external/glad/include/glad/glad.h
-#   external/glad/include/KHR/khrplatform.h
-#   external/glad/src/glad.c
-set(GLAD_DIR ${CMAKE_SOURCE_DIR}/external/glad)
+#   external/glad-generated/include/glad/glad.h
+#   external/glad-generated/include/KHR/khrplatform.h
+#   external/glad-generated/src/glad.c
+# The external/glad submodule is only the generator; the generated files are kept here.
+set(GLAD_DIR ${CMAKE_SOURCE_DIR}/external/glad-generated)
 if (EXISTS ${GLAD_DIR}/include/glad/glad.h AND EXISTS ${GLAD_DIR}/src/glad.c)
     add_library(glad STATIC ${GLAD_DIR}/src/glad.c)
     target_include_directories(glad PUBLIC ${GLAD_DIR}/include)
@@ -104,11 +105,11 @@ else()
 "
         "Expected:
 "
-        "  external/glad/include/glad/glad.h
+        "  external/glad-generated/include/glad/glad.h
 "
-        "  external/glad/src/glad.c
+        "  external/glad-generated/src/glad.c
 "
-        "Add GLAD as a submodule (or folder) under external/glad and generate GLAD files for OpenGL 3.3 core.
+        "Generate GLAD 1 files for OpenGL 3.3 core into external/glad-generated.
 ")
 endif()
 
@@ -450,6 +451,12 @@ if(WIN32)
     target_link_libraries(${PROJECT_NAME} PRIVATE opengl32)
 endif()
 
+# Assets and pistachio.config.json are found relative to the working directory,
+# so F5 in Visual Studio has to start the app from the repo root.
+set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT ${PROJECT_NAME})
+set_target_properties(${PROJECT_NAME} PROPERTIES
+    VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+
 # -------------------------
 # pistachio_config plugin
 # -------------------------
@@ -492,7 +499,7 @@ add_library(pistachio_slicer_core SHARED
     
     src/adapters/ui/plugins/SlicerCorePlugin/domain/Project.cpp
 
-    src/adapters/ui/plugins/SlicerCorePlugin/core/BuildPLateRenderer.cpp
+    src/adapters/ui/plugins/SlicerCorePlugin/core/BuildPlateRenderer.cpp
     src/adapters/ui/plugins/SlicerCorePlugin/domain/BoundaryBox.h
     src/adapters/ui/plugins/SlicerCorePlugin/domain/BoundaryBox.cpp
  
@@ -523,7 +530,6 @@ target_link_libraries(pistachio_slicer_core PRIVATE
     imgui
     nlohmann_json
     Clipper2
-    freetype          
 )
 
 foreach(cfg Debug Release RelWithDebInfo MinSizeRel)

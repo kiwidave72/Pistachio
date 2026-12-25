@@ -5,7 +5,7 @@
 #include <nlohmann/json.hpp> // Include the nlohmann/json library
 
 #include "ProjectFolder.h"
-#include "C:\github\Pistachio-config\src\adapters\ui\plugins\SlicerCorePlugin\core\FolderScanner.h"
+#include "adapters/ui/plugins/SlicerCorePlugin/core/FolderScanner.h"
 
 namespace domain::v1
 {

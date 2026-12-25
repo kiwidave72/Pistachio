@@ -1,4 +1,6 @@
 #pragma once
+#include <string>
+#include <unordered_set>
 #include "domain/AnimatedModel.h"
 #include "domain/RenderModel.h"
 #include "domain/BuildPlate.h"
@@ -53,6 +55,9 @@ public:
         std::shared_ptr<PlateModelRenderStrategy> plateStrategy;
         std::shared_ptr<AnimatedModel> plateModel;
         std::vector<std::shared_ptr<AnimatedModel>> instanceModels;
+
+        struct InstanceInfo { std::string id; glm::vec3 color; };
+        std::vector<InstanceInfo> instanceInfo;    // parallel to instanceModels
 
         // Per-plate ghost state -- see animateGhostOutExcept() below for
         // why this needs to be per-plate rather than one scene-wide value.
@@ -140,8 +145,9 @@ public:
                 auto anim = std::make_shared<AnimatedModel>(rm, m_standardStrategy,
                     std::make_unique<core::CubicEasedTransition>(), std::make_unique<core::CubicEasedTransition>());
                 anim->setImmediateTransform(instance->transform);
-                anim->setImmediateColor(instance->color);
+                anim->setImmediateColor(m_selectedIds.count(instance->id) ? kSelectedPartColor : instance->color);
                 entry.instanceModels.push_back(anim);
+                entry.instanceInfo.push_back({ instance->id, instance->color });
             }
 
             m_plates.push_back(std::move(entry));
@@ -323,6 +329,19 @@ public:
     // what's actually showing, the same class of bug as the camera/ghost
     // desync fixed earlier.
     // -----------------------------------------------------------------
+    // Tints the parts whose instance ids are in `ids`. Cheap to call every
+    // frame: does nothing unless the selection has changed.
+    void setSelectedInstances(const std::unordered_set<std::string>& ids)
+    {
+        if (ids == m_selectedIds) return;
+        m_selectedIds = ids;
+
+        for (auto& p : m_plates)
+            for (size_t i = 0; i < p.instanceModels.size(); ++i)
+                p.instanceModels[i]->animateColorTo(
+                    ids.count(p.instanceInfo[i].id) ? kSelectedPartColor : p.instanceInfo[i].color, 0.15f);
+    }
+
     void setActivePlateId(const std::string& plateId)
     {
         if (plateId == m_activePlateId) return;
@@ -644,6 +663,9 @@ private:
     // set via setActivePlateId(). inline (not constexpr) since GLM's
     // vec3 constructors aren't reliably constexpr-usable across the
     // versions this project might be pinned to.
+    static inline const glm::vec3 kSelectedPartColor{ 1.0f, 0.6f, 0.15f };
+    std::unordered_set<std::string> m_selectedIds;
+
     static inline const glm::vec3 kDefaultPlateColor{ 0.92f, 0.93f, 0.95f };
     static inline const glm::vec3 kActivePlateColor{ 0.35f, 0.60f, 0.95f };
 
