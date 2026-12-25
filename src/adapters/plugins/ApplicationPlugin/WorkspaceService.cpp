@@ -35,6 +35,14 @@ namespace {
         return nullptr;
     }
 
+    // The height that puts the lowest point of a mesh on the plate. A mesh's
+    // own origin can be anywhere, for example at the top of the part. Ignores
+    // rotation and scale, as arrange does.
+    float restingHeight(const Mesh& mesh)
+    {
+        return -mesh.bounds.min.z;
+    }
+
 }
 
 WorkspaceService::WorkspaceService(domain::v1::ModelCache& cache)
@@ -144,6 +152,16 @@ bool WorkspaceService::load(domain::v1::WorkspaceStore& store, const std::filesy
                 m->label = asset->second->label;
                 m->name = asset->second->name;
                 m_cache.models[instance->modelHash] = m;
+            }
+
+            // Files saved by older versions can have parts sunk into the plate.
+            for (auto& instance : buildPlate->modelInstances)
+            {
+                const auto model = instance ? m_cache.getModel(instance->modelHash) : nullptr;
+                if (!model || !model->mesh) continue;
+
+                float& height = instance->transform.position.z;
+                height = std::max(height, restingHeight(*model->mesh));
             }
         }
     }
@@ -394,7 +412,7 @@ int WorkspaceService::arrangePlate(domain::v1::BuildPlate& plate)
             // placement the renderer actually expects.
             instance->transform.position.x = bestPos.x - localCenterOffset.x;
             instance->transform.position.y = bestPos.y - localCenterOffset.y;
-            instance->transform.position.z = 0.0f;
+            instance->transform.position.z = restingHeight(*model->mesh);
             placedRects.push_back({ bestPos.x, bestPos.y, halfW, halfD });
             placedCount++;
 
@@ -410,7 +428,7 @@ int WorkspaceService::arrangePlate(domain::v1::BuildPlate& plate)
             // placed branch above.
             instance->transform.position.x = ((bpCenter.x + halfPlateW) + 20) - localCenterOffset.x;
             instance->transform.position.y = ((bpCenter.y + halfPlateD) + 20) - localCenterOffset.y;
-            instance->transform.position.z = 0.0f;
+            instance->transform.position.z = restingHeight(*model->mesh);
 
             std::cout << "[ARRANGE] FAILED to place \"" << instance->name << "\""
                 << " | positionsTested=" << positionsTested << " | time=" << modelMs << " ms\n";
