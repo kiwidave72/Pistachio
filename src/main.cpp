@@ -41,7 +41,7 @@
 #include "adapters/persistence/JsonSketchDocumentAdapter.h"
 #include "adapters/solvers/BasicConstraintSolver.h"
 
-#include "adapters/slicers/PlanarSlicer.h"
+#include "adapters/slicers/planarSlicer.h"
 
 
 

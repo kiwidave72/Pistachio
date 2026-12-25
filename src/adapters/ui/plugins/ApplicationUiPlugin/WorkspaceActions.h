@@ -28,6 +28,7 @@ public:
     bool openWorkspaceDialog();
     bool openRecentWorkspace(const std::string& path);
 
+    // Asks where to save with a file dialog, like Load does.
     void save();
     void undo();
     void redo();

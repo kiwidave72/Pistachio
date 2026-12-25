@@ -1,6 +1,6 @@
 ﻿#include "FileDialog.h"
 
-#include <shobjidl.h>   // IFileOpenDialog, IShellItem
+#include <shobjidl.h>   // IFileOpenDialog, IFileSaveDialog, IShellItem
 #include <combaseapi.h> // CoCreateInstance, CoTaskMemFree
 
 namespace core {
@@ -14,15 +14,20 @@ namespace core {
             OutputDebugStringW(buf);
         }
 
+    enum class DialogKind { OpenFile, OpenFolder, SaveFile };
+
     std::optional<std::wstring> showDialog(
         const std::wstring& title,
         const std::vector<std::pair<std::wstring, std::wstring>>& filters,
-        bool pickFolder,
+        DialogKind kind,
+        const std::wstring& defaultExtension,
         HWND ownerHwnd)
     {
-        IFileOpenDialog* pDialog = nullptr;
+        // The open and save dialogs share IFileDialog, which is all this uses.
+        IFileDialog* pDialog = nullptr;
         HRESULT hr = CoCreateInstance(
-            CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+            kind == DialogKind::SaveFile ? CLSID_FileSaveDialog : CLSID_FileOpenDialog,
+            nullptr, CLSCTX_INPROC_SERVER,
             IID_PPV_ARGS(&pDialog));
         if (FAILED(hr)) {
             logHResultFailure(L"CoCreateInstance", hr);
@@ -38,10 +43,18 @@ namespace core {
 
         pDialog->SetTitle(title.c_str());
 
-        if (pickFolder) {
+        if (kind == DialogKind::OpenFolder) {
             FILEOPENDIALOGOPTIONS options = 0;
             pDialog->GetOptions(&options);
             pDialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+        }
+        if (kind == DialogKind::SaveFile) {
+            // The save dialog asks before replacing a file by default.
+            FILEOPENDIALOGOPTIONS options = 0;
+            pDialog->GetOptions(&options);
+            pDialog->SetOptions(options | FOS_OVERWRITEPROMPT | FOS_FORCEFILESYSTEM);
+            if (!defaultExtension.empty())
+                pDialog->SetDefaultExtension(defaultExtension.c_str());
         }
 
         std::vector<COMDLG_FILTERSPEC> specs;
@@ -95,14 +108,23 @@ namespace core {
         const std::vector<std::pair<std::wstring, std::wstring>>& filters,
         HWND ownerHwnd)
     {
-        return showDialog(title, filters, false, ownerHwnd);
+        return showDialog(title, filters, DialogKind::OpenFile, {}, ownerHwnd);
     }
 
     std::optional<std::wstring> showOpenFolderDialog(
         const std::wstring& title,
         HWND ownerHwnd)
     {
-        return showDialog(title, {}, true, ownerHwnd);
+        return showDialog(title, {}, DialogKind::OpenFolder, {}, ownerHwnd);
+    }
+
+    std::optional<std::wstring> showSaveFileDialog(
+        const std::wstring& title,
+        const std::vector<std::pair<std::wstring, std::wstring>>& filters,
+        const std::wstring& defaultExtension,
+        HWND ownerHwnd)
+    {
+        return showDialog(title, filters, DialogKind::SaveFile, defaultExtension, ownerHwnd);
     }
 
 } // namespace core

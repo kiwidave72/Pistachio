@@ -61,12 +61,6 @@ void PartsPanel::renderWindow()
         return;
     }
 
-    // TODO: trigger slice
-    ImGui::Button("Slice Now");
-
-    ImGui::Separator();
-    ImGui::Spacing();
-
     renderSplitView();
 
     ImGui::End();

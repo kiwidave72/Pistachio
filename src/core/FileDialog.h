@@ -21,4 +21,14 @@ namespace core {
         const std::wstring& title,
         HWND ownerHwnd = nullptr);
 
+    // Shows a native "save file" dialog, which asks before replacing a file.
+    // Returns nullopt if the user cancels or an error occurs.
+    // defaultExtension (without the dot, e.g. L"json") is added when the
+    // user types a name without one.
+    std::optional<std::wstring> showSaveFileDialog(
+        const std::wstring& title,
+        const std::vector<std::pair<std::wstring, std::wstring>>& filters,
+        const std::wstring& defaultExtension,
+        HWND ownerHwnd = nullptr);
+
 } // namespace core

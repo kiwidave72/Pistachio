@@ -143,8 +143,8 @@ bool WorkspaceService::load(domain::v1::WorkspaceStore& store, const std::filesy
 
                 // Parts that can't be resolved stay in the workspace (so
                 // saving doesn't lose them) but are skipped by arrange/render.
-                auto asset = m_cache.assets.find(instance->modelHash);
-                if (asset == m_cache.assets.end() || !asset->second)
+                const domain::v1::ImportedAsset* asset = m_cache.getAsset(instance->modelHash);
+                if (!asset)
                 {
                     if (loadFromOwnLocation(*instance)) continue;
 
@@ -155,10 +155,10 @@ bool WorkspaceService::load(domain::v1::WorkspaceStore& store, const std::filesy
                 }
 
                 StlLoaderAdapter loader(m_cache);
-                if (!loader.load(asset->second->fileLocation))
+                if (!loader.load(asset->fileLocation))
                 {
                     printf("[WorkspaceService] could not load %s, skipping\n",
-                        asset->second->fileLocation.c_str());
+                        asset->fileLocation.c_str());
                     ++missing;
                     continue;
                 }
@@ -166,11 +166,11 @@ bool WorkspaceService::load(domain::v1::WorkspaceStore& store, const std::filesy
                 auto m = domain::v1::createModel();
                 m->mesh = loader.getMesh();
                 m->Id = instance->modelHash;
-                m->fileName = asset->second->fileName;
-                m->fileLocation = asset->second->fileLocation;
-                m->label = asset->second->label;
-                m->name = asset->second->name;
-                m_cache.models[instance->modelHash] = m;
+                m->fileName = asset->fileName;
+                m->fileLocation = asset->fileLocation;
+                m->label = asset->label;
+                m->name = asset->name;
+                m_cache.setModel(instance->modelHash, m);
             }
 
             // Files saved by older versions can have parts sunk into the plate.
@@ -243,7 +243,7 @@ std::shared_ptr<domain::v1::Model> WorkspaceService::loadModel(const adapters::s
     {
         // Meshes are cached by path. One from before the file was changed
         // would not fit the hash.
-        m_cache.meshes.erase(file.fullPath);
+        m_cache.removeMesh(file.fullPath);
 
         StlLoaderAdapter loader(m_cache);
         if (!loader.load(file.fullPath)) return nullptr;
@@ -255,7 +255,7 @@ std::shared_ptr<domain::v1::Model> WorkspaceService::loadModel(const adapters::s
     model->fileLocation = file.fullPath;
     model->name = file.name;
     model->label = file.fullPath;
-    m_cache.models[file.fileHash] = model;
+    m_cache.setModel(file.fileHash, model);
     return model;
 }
 
@@ -298,9 +298,7 @@ std::vector<std::unique_ptr<domain::v1::ModelInstance>> WorkspaceService::create
 
         // From the STL library if the file is there and has not changed since
         // the scan, because its name can be edited in the parts panel.
-        const domain::v1::ImportedAsset* asset = nullptr;
-        if (auto byPath = m_cache.assetsByPath.find(path); byPath != m_cache.assetsByPath.end())
-            asset = byPath->second;
+        const domain::v1::ImportedAsset* asset = m_cache.getAssetByPath(path);
 
         domain::v1::ImportedAsset ownAsset;
         if (!asset || asset->Id != hash)
@@ -314,7 +312,7 @@ std::vector<std::unique_ptr<domain::v1::ModelInstance>> WorkspaceService::create
         // load() finds parts in the library by hash, so an identical file in
         // another folder will do.
         std::string ownLocation;
-        if (m_cache.assets.count(hash) == 0)
+        if (!m_cache.getAsset(hash))
             ownLocation = std::filesystem::path(result.file.fullPath).u8string();
 
         auto instances = factory.createFromFileMeta(*asset, model->mesh.get());

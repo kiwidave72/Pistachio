@@ -41,6 +41,8 @@
 #include <memory>
 #include <atomic>
 #include <exception>
+#include <stdexcept>
+#include <string>
 
 // -----------------------------------------------------------------------
 // ToolpathEnginePlugin
@@ -64,6 +66,25 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
 
 namespace
 {
+    // The infill strategy that the slicer.infill setting names, or null if
+    // there is none by that name. Only rectilinear exists so far.
+    std::unique_ptr<ports::IInfillStrategy> makeInfillStrategy(const std::string& id)
+    {
+        auto rectilinear = std::make_unique<kinetica::RectilinearInfillStrategy>();
+        if (id == rectilinear->id()) return rectilinear;
+        return nullptr;
+    }
+
+    std::string infillStrategyId(const ports::IConfigPort& config)
+    {
+        return ports::getConfig<std::string>(config, "slicer.Settings", "slicer.infill");
+    }
+
+    std::string unknownInfillMessage(const std::string& id)
+    {
+        return "There is no infill strategy called \"" + id + "\", check the Infill setting";
+    }
+
     // Holds all per-run pipeline state. Owned via shared_ptr and captured
     // BY VALUE into every step lambda, so its lifetime spans the async
     // TaskGroup run regardless of when onRunPipeline() itself returns.
@@ -188,6 +209,10 @@ private:
                     try
                     {
                         (void)kinetica::readLayerHeights(*m_config);
+
+                        const std::string infillId = infillStrategyId(*m_config);
+                        if (!makeInfillStrategy(infillId))
+                            throw std::runtime_error(unknownInfillMessage(infillId));
                     }
                     catch (const std::exception& e)
                     {
@@ -322,6 +347,16 @@ private:
                         totalLayers += topoInst.topology.layers.size();
                     }
 
+                    // Checked again, in case the setting changed since Import Phase.
+                    const std::string infillId = infillStrategyId(*m_config);
+                    if (!makeInfillStrategy(infillId))
+                    {
+                        printf("[ToolpathEngine] can't fill: %s\n", unknownInfillMessage(infillId).c_str());
+                        progress->setMessage(unknownInfillMessage(infillId));
+                        progress->failed = true;
+                        return;
+                    }
+
                     domain::v1::Toolpath& toolpath = ctx->toolpath;
                     toolpath.layers.resize(maxLayerCount);
 
@@ -353,7 +388,8 @@ private:
 
                     auto parallelTiming = core::parallelFor(workItems.size(), [&](size_t start, size_t end)
                         {
-                            kinetica::RectilinearInfillStrategy rectilinearInfill;
+                            // Fresh instance per chunk, like the walls above.
+                            const auto infillStrategy = makeInfillStrategy(infillId);
 
                             for (size_t w = start; w < end; ++w)
                             {
@@ -366,7 +402,7 @@ private:
                                 tpLayer.segments = wallResult.segments;
 
                                 auto infillRegion = kinetica::InfillRegionPhase::run(wallResult);
-                                auto infillSegments = rectilinearInfill.generate(infillRegion, wallResult, topoLayer.layerIndex, topoLayer.z, *m_config);
+                                auto infillSegments = infillStrategy->generate(infillRegion, wallResult, topoLayer.layerIndex, topoLayer.z, *m_config);
                                 tpLayer.segments.insert(tpLayer.segments.end(), infillSegments.begin(), infillSegments.end());
 
                                 instanceLayers[item.instIdx][item.layerIdx] = std::move(tpLayer);   // indexed write, unique per work item � safe, no shared mutable state

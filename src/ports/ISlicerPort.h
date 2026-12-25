@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <memory>
 #include <string>
 #include "domain/Model.h"
@@ -10,7 +11,7 @@ namespace ports {
 
     class ISlicerPort {
     public:
-         ~ISlicerPort() = default;
+        virtual ~ISlicerPort() = default;
 
         virtual bool initialize(ports::IConfigPort& config) =0;
 
