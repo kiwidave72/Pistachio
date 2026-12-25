@@ -540,7 +540,7 @@ namespace adapters {
         io.KeyMap[ImGuiKey_X] = GLFW_KEY_X;
         io.KeyMap[ImGuiKey_Y] = GLFW_KEY_Y;
         io.KeyMap[ImGuiKey_Z] = GLFW_KEY_Z;
-        io.KeyMap[ImGuiKey_Q] = GLFW_KEY_Q;   // needed by SlicerCorePlugin's Ctrl+Q build-plate cycler (updatePlateCycler())
+        io.KeyMap[ImGuiKey_Q] = GLFW_KEY_Q;   // needed by the Ctrl+Q build-plate cycler (PlateCycler)
 
         // Install GLFW callbacks that forward to ImGui
         // Store the window pointer for use in lambda callbacks

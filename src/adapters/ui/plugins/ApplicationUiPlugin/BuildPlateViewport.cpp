@@ -1,0 +1,247 @@
+#include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViewport.h"
+
+#include "adapters/rendering/RenderCameraContext.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/MultiPlateMinimap.h"
+
+#include <imgui.h>
+
+#include <cstdint>
+
+void BuildPlateViewport::render(bool inputEnabled)
+{
+    if (!m_open) return;
+
+    ImGui::SetNextWindowSize(ImVec2(360, 700), ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Build Plate", &m_open))
+        renderView(inputEnabled);
+    ImGui::End();
+}
+
+void BuildPlateViewport::renderView(bool inputEnabled)
+{
+    m_views.update();
+    ViewportController& controller = m_views.controller();
+
+    ImVec2 viewportTopLeft = ImGui::GetCursorScreenPos();
+    ImVec2 avail = ImGui::GetContentRegionAvail();
+
+    uint32_t w = (uint32_t)avail.x, h = (uint32_t)avail.y;
+    if (h > 0) m_views.setAspect((float)w / (float)h);
+    GLuint tex = controller.renderAndGetTexture(w, h, ImGui::GetIO().DeltaTime, ImGui::IsWindowHovered());
+    // NOT flipped -- unlike PartsPanel's STL thumbnail and
+    // CameraGizmoOverlay's camera gizmo (both of which do need the
+    // Y flip), the main viewport render was ALREADY correctly
+    // oriented without one. A flip was tried here as a fix for the
+    // raycast miss (theorizing the display was silently mirrored,
+    // matching those other two textures) -- it visibly turned the
+    // scene upside down instead, disproving that theory. Reverted;
+    // the raycast bug is still unexplained, don't reintroduce this
+    // without visual confirmation it's actually needed.
+    if (tex)
+    {
+        ImGui::Image((ImTextureID)(intptr_t)tex, avail);
+
+        // Uses the rect of the last item, so this must directly follow Image().
+        if (m_registry) m_registry->renderDragDropTargets("ASSET_PATHS");
+    }
+
+    // ImGui::Image() registers with id=0, so IsItemHovered() on it
+    // does NOT defer to items drawn on top of it later this frame
+    // (gizmo buttons, the layer-range sliders, the debug checkboxes
+    // below all sit visually on top of this same image). A plain
+    // geometric rect test avoids that trap; the actual "is a *real*
+    // widget on top of the cursor" check happens further down, once
+    // every overlay for this frame has actually been submitted.
+    bool imageAreaHovered = inputEnabled && w > 0 && h > 0 &&
+        ImGui::IsMouseHoveringRect(viewportTopLeft, ImVec2(viewportTopLeft.x + (float)w, viewportTopLeft.y + (float)h));
+
+    bool leftClicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    bool leftDoubleClicked = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+    bool rightClicked = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+    float wheel = ImGui::GetIO().MouseWheel;
+
+    RaycastHit clickHit, wheelHit;
+    bool haveClickHit = false, haveWheelHit = false;
+
+    if (imageAreaHovered && (leftClicked || wheel != 0.0f))
+    {
+        const Ray ray = mouseRay(viewportTopLeft, w, h);
+        if (leftClicked) { clickHit = controller.raycast(ray.origin, ray.direction); haveClickHit = true; }
+        if (wheel != 0.0f) { wheelHit = controller.raycast(ray.origin, ray.direction); haveWheelHit = true; }
+    }
+
+    if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) m_orbiting = false;
+    if (ImGui::IsMouseReleased(ImGuiMouseButton_Right)) m_panning = false;
+
+    // Driven by IsMouseDown rather than re-checking hover every frame,
+    // so a fast drag that momentarily leaves the viewport rect doesn't
+    // interrupt the rotate/pan already in progress.
+    //
+    // Rotation is disabled in the multi-plate view -- it's an
+    // overview at a fixed, purpose-fit angle (see
+    // computeOverviewCamera()), and orbiting away from it both loses
+    // that framing and was the exact scenario that caused the
+    // "rotated the camera" confusion earlier in this feature's
+    // development. Panning/zoom are left enabled -- only rotation is
+    // disabled here, per request.
+    if (m_orbiting && m_orbitArmed && !m_views.isMultiPlateActive()
+        && (ImGui::GetIO().MouseDelta.x != 0.0f || ImGui::GetIO().MouseDelta.y != 0.0f))
+    {
+        ImVec2 delta = ImGui::GetIO().MouseDelta;
+        controller.orbit(delta.x * 0.005f, -delta.y * 0.005f);
+    }
+    if (m_panning && (ImGui::GetIO().MouseDelta.x != 0.0f || ImGui::GetIO().MouseDelta.y != 0.0f))
+    {
+        ImVec2 delta = ImGui::GetIO().MouseDelta;
+        controller.pan(delta.x, delta.y);
+    }
+
+    m_gizmo.render(controller, viewportTopLeft, avail, !m_views.isMultiPlateActive() && inputEnabled);
+
+    if (auto* layout = m_views.multiPlateLayout())
+        renderMultiPlateMinimap(*layout, controller.camera(), m_views.aspect(), viewportTopLeft, avail);
+
+    renderLayerControls(viewportTopLeft, avail);
+
+    // Everything that can visually sit on top of the viewport this
+    // frame (gizmo, layer sliders, debug checkboxes) has now been
+    // submitted, so IsAnyItemHovered() correctly reflects whether the
+    // cursor is actually over one of THEM rather than bare viewport --
+    // that's what was letting scroll/click on those widgets also
+    // drive the camera before.
+    bool blockedByOtherWidget = ImGui::IsAnyItemHovered();
+    bool viewportInputAllowed = imageAreaHovered && !blockedByOtherWidget;
+
+    if (viewportInputAllowed)
+    {
+        if (leftClicked)
+        {
+            m_orbitArmed = !(haveClickHit && clickHit.hit && !clickHit.isPlateHit);   // hit a part -> don't arm orbit
+            m_orbiting = true;
+
+            // In the overview, clicking a plate (or a part on one) makes it
+            // current. Switching plates clears the selection, so do it first.
+            if (haveClickHit && clickHit.hit && !clickHit.buildPlateId.empty())
+                m_ctx.navigation().setBuildPlate(clickHit.buildPlateId);
+
+            auto& selection = m_ctx.navigation().selection();
+            if (haveClickHit && clickHit.hit && !clickHit.isPlateHit && !clickHit.instanceId.empty())
+            {
+                if (ImGui::GetIO().KeyCtrl) selection.toggle(clickHit.instanceId);
+                else                        selection.select(clickHit.instanceId, false);
+            }
+            else if (!ImGui::GetIO().KeyCtrl)
+            {
+                selection.clear();
+            }
+        }
+        if (rightClicked)
+            m_panning = true;
+        if (wheel != 0.0f)
+            controller.zoomToPoint(wheel * 10.0f, (haveWheelHit && wheelHit.hit) ? &wheelHit.point : nullptr);
+
+        // Double-click a build plate (or a part sitting on one) in the
+        // multi-plate overview -> switch to the editable single-plate
+        // view for that plate, with the camera animating in. clickHit
+        // is already populated above since leftClicked is true on the
+        // same frame IsMouseDoubleClicked() fires. Only meaningful in
+        // the multi-plate view -- editable_scene only ever has one
+        // plate.
+        //
+        // The camera target here is editable_scene's own default, NOT
+        // MultiPlateSceneLayout's grid position for this plate --
+        // EditableSceneLayout::setActiveBuildPlate() always re-centers
+        // whichever plate is active at world origin (see its
+        // m_plateOffset derivation), independent of where that same
+        // plate happened to sit in the grid a moment ago.
+        if (leftDoubleClicked && haveClickHit && clickHit.hit && !clickHit.buildPlateId.empty()
+            && m_views.isMultiPlateActive())
+        {
+            auto* project = m_ctx.navigation().currentProject();
+            domain::v1::BuildPlate* targetPlate = nullptr;
+            if (project)
+            {
+                for (auto* p : project->buildPlates)
+                    if (p && p->Id == clickHit.buildPlateId) { targetPlate = p; break; }
+            }
+
+            if (targetPlate)
+            {
+                m_views.switchToEditable(targetPlate);
+            }
+        }
+    }
+}
+
+BuildPlateViewport::Ray BuildPlateViewport::mouseRay(ImVec2 viewportTopLeft, uint32_t w, uint32_t h)
+{
+    ImVec2 mousePos = ImGui::GetMousePos();
+    float px = mousePos.x - viewportTopLeft.x;
+    float py = mousePos.y - viewportTopLeft.y;
+    float ndcX = (px / (float)w) * 2.0f - 1.0f;
+    // Flipped relative to the textbook screen-to-NDC formula
+    // (1 - (py/h)*2) -- empirically confirmed by directly testing
+    // both: flipping the main-viewport DISPLAY made every
+    // raycast hit correctly, but visibly turned the render
+    // upside down (reverted -- the render was already correctly
+    // oriented on its own). This applies that same Y correction
+    // only to the ray math instead, leaving the display alone --
+    // whatever in this pipeline maps screen Y to render Y isn't
+    // the naive relationship this formula assumed, but it's
+    // still self-consistent for VIEWING (correct as rendered),
+    // just not for the mouse-to-NDC math used here.
+    float ndcY = -1.0f + (py / (float)h) * 2.0f;
+    float aspect = (float)w / (float)h;
+
+    const auto camCtx = domain::v1::buildCameraContext(m_views.controller().camera(), aspect);
+
+    glm::vec4 rayClip(ndcX, ndcY, -1.0f, 1.0f);
+    glm::vec4 rayEye = glm::inverse(camCtx.proj) * rayClip;
+    rayEye = glm::vec4(rayEye.x, rayEye.y, -1.0f, 0.0f);
+    glm::vec3 rayWorld = glm::normalize(glm::vec3(glm::inverse(camCtx.view) * rayEye));
+
+    return { camCtx.camPos, rayWorld };
+}
+
+// Only shown for a renderer that has layers, such as the toolpath view.
+void BuildPlateViewport::renderLayerControls(ImVec2 viewportTopLeft, ImVec2 avail)
+{
+    ViewportController& controller = m_views.controller();
+    if (controller.activeLayerCount() <= 0) return;
+
+    controller.renderActiveUI(viewportTopLeft, avail);   // submitted after the image, so it is on top
+
+    int maxLayer = controller.activeLayerCount() - 1;
+    static int startLayer = 0, endLayer = 0;
+
+    ImVec2 scrubPos(viewportTopLeft.x + 8.0f, viewportTopLeft.y + 8.0f);
+    ImVec2 scrubSize(20.0f, avail.y - 16.0f);
+
+    ImGui::SetCursorScreenPos(scrubPos);
+    ImGui::VSliderInt("##layerStart", scrubSize, &startLayer, 0, maxLayer, "%d");
+
+    ImGui::SetCursorScreenPos(ImVec2(scrubPos.x + 28.0f, scrubPos.y));
+    ImGui::VSliderInt("##layerEnd", scrubSize, &endLayer, 0, maxLayer, "%d");
+
+    if (startLayer > endLayer) endLayer = startLayer;   // keep valid — start layer alone gives a single-layer view
+    controller.setActiveVisibleLayerRange(startLayer, endLayer);
+
+    static bool showModel = true, showRibbon = true;
+
+    ImVec2 debugPos(viewportTopLeft.x + 150.0f, viewportTopLeft.y + 8.0f);
+    ImGui::SetCursorScreenPos(debugPos);
+
+    if (ImGui::Checkbox("Show Mesh", &showModel))
+        m_ctx.eventBus->publish("debug.toggle.model", showModel ? "1" : "0");
+
+    ImGui::SameLine();
+
+    if (ImGui::Checkbox("Show Ribbon", &showRibbon))
+        m_ctx.eventBus->publish("debug.toggle.ribbon", showRibbon ? "1" : "0");
+
+    ImVec2 debugPos2(viewportTopLeft.x + 150.0f, viewportTopLeft.y + 30.0f);
+    ImGui::SetCursorScreenPos(debugPos2);
+    static bool solidShader = false;
+    if (ImGui::Checkbox("Solid Shading", &solidShader))
+        m_ctx.eventBus->publish("debug.toggle.solidshader", solidShader ? "1" : "0");
+}

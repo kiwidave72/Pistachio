@@ -1,0 +1,245 @@
+#include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
+
+#include <cstdio>
+#include <string>
+#include <vector>
+
+BuildPlateViews::BuildPlateViews(ApplicationContext& ctx)
+    : m_ctx(ctx)
+    , m_controller(*ctx.renderers)
+{
+}
+
+BuildPlateViews::~BuildPlateViews()
+{
+    // The registry outlives this plugin.
+    m_ctx.renderers->unregisterRenderer("editable_scene");
+    m_ctx.renderers->unregisterRenderer("multi_plate_scene");
+}
+
+void BuildPlateViews::create()
+{
+    m_editableScene = std::make_unique<EditableSceneGLRender>();
+    m_ctx.renderers->registerRenderer("editable_scene", m_editableScene.get());
+    m_controller.setActiveRenderer("editable_scene");
+
+    m_multiPlateScene = std::make_unique<MultiPlateSceneGLRender>();
+    m_ctx.renderers->registerRenderer("multi_plate_scene", m_multiPlateScene.get());
+}
+
+void BuildPlateViews::refresh()
+{
+    if (!ready()) return;
+
+    auto* project = m_ctx.navigation().currentProject();
+    auto* buildPlate = m_ctx.navigation().currentBuildPlate();
+
+    m_editableScene->sceneLayout().setActiveBuildPlate(buildPlate, *m_ctx.modelCache);
+    m_multiPlateScene->sceneLayout().createLayout(
+        project ? project->buildPlates : std::vector<domain::v1::BuildPlate*>{}, *m_ctx.modelCache);
+}
+
+void BuildPlateViews::update()
+{
+    // Debug: log the camera the instant an animateTo() transition
+    // settles -- confirms whether it truly converges to what was
+    // requested (see the FROM/TO log in switchToMultiPlate()),
+    // or something changes it afterward. bool edge-detected (only
+    // fires once per transition, on the animating->not-animating
+    // frame), not every frame.
+    bool animatingNow = m_controller.isCameraAnimating();
+    if (m_wasCameraAnimating && !animatingNow)
+    {
+        const CameraState& c = m_controller.camera();
+        printf("[ApplicationUi][camera settle] target=(%.2f,%.2f,%.2f) distance=%.2f yaw=%.4f pitch=%.4f activeRenderer=%s\n",
+            c.target.x, c.target.y, c.target.z, c.distance, c.yaw, c.pitch, m_controller.activeId().c_str());
+    }
+    m_wasCameraAnimating = animatingNow;
+
+    if (!ready()) return;
+
+    // The project panel and the viewport only change navigation(); this is what
+    // makes the 3D scenes follow it. Leaves the camera where it is.
+    auto* activePlate = m_editableScene->sceneLayout().getActivePlate();
+    if (!activePlate || activePlate->Id != m_ctx.navigation().currentBuildPlateId())
+    {
+        auto* wanted = m_ctx.navigation().currentBuildPlate();
+        if (wanted != activePlate)
+            m_editableScene->sceneLayout().setActiveBuildPlate(wanted, *m_ctx.modelCache);
+    }
+
+    const auto& selectedIds = m_ctx.navigation().selection().selectedIds();
+    m_editableScene->sceneLayout().setSelectedInstances(selectedIds);
+    m_multiPlateScene->sceneLayout().setSelectedInstances(selectedIds);
+
+    // Keep the multi-plate view's active-plate highlight in sync
+    // with whatever editable_scene is actually showing -- single
+    // source of truth (EditableSceneLayout::getActivePlate()),
+    // pulled fresh every frame here rather than pushed from each of
+    // the several places that change the active plate (Arrange,
+    // Load Workspace, startup, double-click), so there's no call
+    // site that can forget and drift out of sync. setActivePlateId()
+    // itself no-ops when the id hasn't changed.
+    activePlate = m_editableScene->sceneLayout().getActivePlate();
+    m_multiPlateScene->sceneLayout().setActivePlateId(activePlate ? activePlate->Id : std::string());
+
+    // multi_plate_scene must stay the active renderer for its own
+    // fade-out to be visible (see switchToEditable() above) --
+    // so the actual renderer swap happens here, once that fade has
+    // finished, rather than at the moment the toggle/double-click
+    // was triggered.
+    if (m_pendingSwitchToEditable && !m_multiPlateScene->sceneLayout().isGhostAnimating())
+    {
+        m_controller.setActiveRenderer("editable_scene");
+
+        // multi_plate_scene was framing the target plate at its own
+        // grid position (see switchToEditable() above);
+        // editable_scene re-centers that same plate at world origin
+        // the instant it becomes active, so the camera's target has
+        // to snap there in this same frame to stay seamless --
+        // distance/yaw/pitch already match (they were the eased
+        // destination all along), only the target moves.
+        m_controller.setTarget(m_editableScene->defaultTarget());
+
+        m_pendingSwitchToEditable = false;
+    }
+}
+
+// Animated via ViewportController::animateTo() so the camera eases between
+// views instead of cutting, and via MultiPlateSceneLayout::
+// animateGhostOutExcept()/animateGhostAllTo() so the multi-plate scene itself
+// fades out/in rather than popping.
+void BuildPlateViews::toggle()
+{
+    if (isMultiPlateActive())
+        switchToEditable(nullptr);
+    else
+        switchToMultiPlate();
+}
+
+// Swaps to multi_plate_scene immediately and fades every OTHER plate
+// IN from invisible while the camera zooms out to frame all of them.
+// The plate editable_scene was just showing is forced fully opaque
+// immediately, not faded -- it was already on screen a moment ago,
+// so there's nothing to reveal there.
+//
+// Immediate ghost set (not deferred like switchToEditable()
+// below) because there's nothing for multi_plate_scene to fade out
+// from -- it isn't the active renderer yet, so nothing of it is on
+// screen to animate.
+void BuildPlateViews::switchToMultiPlate()
+{
+    if (!ready()) return;
+
+    m_pendingSwitchToEditable = false;
+
+    auto* activePlate = m_editableScene->sceneLayout().getActivePlate();
+    std::string keepPlateId = activePlate ? activePlate->Id : std::string();
+
+    m_multiPlateScene->sceneLayout().setImmediateGhostExcept(keepPlateId, 0.0f);
+    m_controller.setActiveRenderer("multi_plate_scene");
+
+    // editable_scene always shows its active plate re-centered at
+    // world origin; multi_plate_scene (just swapped in) shows that
+    // same plate at its own grid position instead. Snap the camera
+    // target to match the instant the geometry reappears there, so
+    // the zoom-out animates from where the plate actually now is,
+    // not from the origin it was centered on a frame ago.
+    glm::vec2 plateCenter;
+    if (!keepPlateId.empty() && m_multiPlateScene->sceneLayout().tryGetPlateWorldCenter(keepPlateId, plateCenter))
+        m_controller.setTarget(glm::vec3(plateCenter.x, 0.0f, plateCenter.y));
+
+    CameraState fromCam = m_controller.camera();
+    CameraState toCam = m_multiPlateScene->sceneLayout().computeOverviewCamera(fromCam.fovYRadians, m_aspect);
+
+    // animateTo() carries farPlane over from the CURRENT camera, not
+    // the target -- set it here first so the transition (and the
+    // settled multi-plate view) actually get toCam's larger far
+    // plane instead of silently keeping whatever editable_scene was
+    // using. See setFarPlane()'s comment.
+    m_controller.setFarPlane(toCam.farPlane);
+
+    printf("[ApplicationUi][toggle->multi] lastViewportAspect=%.4f fovY=%.4f\n", m_aspect, fromCam.fovYRadians);
+    printf("[ApplicationUi][toggle->multi] FROM target=(%.2f,%.2f,%.2f) distance=%.2f yaw=%.4f pitch=%.4f\n",
+        fromCam.target.x, fromCam.target.y, fromCam.target.z, fromCam.distance, fromCam.yaw, fromCam.pitch);
+    printf("[ApplicationUi][toggle->multi] TO   target=(%.2f,%.2f,%.2f) distance=%.2f yaw=%.4f pitch=%.4f\n",
+        toCam.target.x, toCam.target.y, toCam.target.z, toCam.distance, toCam.yaw, toCam.pitch);
+
+    m_controller.animateTo(toCam, 0.6f);
+    m_multiPlateScene->sceneLayout().animateGhostAllTo(1.0f, 0.6f);
+}
+
+// Fades multi_plate_scene OUT while still active (so the fade is
+// actually visible), then hands off to editable_scene once that fade
+// completes -- see the m_pendingSwitchToEditable check in
+// update(). targetPlate is the plate to make active in
+// editable_scene; pass nullptr to keep whichever plate is already
+// active there (the toggle button isn't switching plates, just views).
+//
+// The plate being handed off to stays fully opaque throughout --
+// only the OTHER plates fade out. That plate is where the camera is
+// headed and is exactly what editable_scene shows immediately after,
+// so making it disappear too would just be a needless flicker.
+void BuildPlateViews::switchToEditable(domain::v1::BuildPlate* targetPlate)
+{
+    if (!ready()) return;
+
+    if (targetPlate)
+    {
+        m_ctx.navigation().setBuildPlate(targetPlate->Id);
+        m_editableScene->sceneLayout().setActiveBuildPlate(targetPlate, *m_ctx.modelCache);
+    }
+    else
+    {
+        // Toggle-button case -- no plate was passed, so keep visible
+        // whichever plate editable_scene is already showing.
+        targetPlate = m_editableScene->sceneLayout().getActivePlate();
+    }
+
+    std::string keepPlateId = targetPlate ? targetPlate->Id : std::string();
+    m_multiPlateScene->sceneLayout().animateGhostOutExcept(keepPlateId, 0.6f);
+
+    // Camera eases toward the target plate's OWN grid position while
+    // multi_plate_scene is still what's actually rendering -- it
+    // hasn't been re-centered at the origin yet, that only happens
+    // once editable_scene takes over (see the setTarget() snap in
+    // update() below). Using editable_scene's default
+    // target (the origin) here would send the camera toward empty
+    // space in the grid unless the plate happens to sit in the
+    // origin cell.
+    CameraState midFadeCamera = editableSceneDefaultCamera();
+    glm::vec2 plateCenter;
+    if (!keepPlateId.empty() && m_multiPlateScene->sceneLayout().tryGetPlateWorldCenter(keepPlateId, plateCenter))
+        midFadeCamera.target = glm::vec3(plateCenter.x, 0.0f, plateCenter.y);
+
+    m_controller.animateTo(midFadeCamera, 0.6f);
+    m_pendingSwitchToEditable = true;
+}
+
+// Instantly (no fade, no animation) makes `plate` the active plate
+// in editable_scene -- used by PlateCycler, where each
+// Q press needs to land immediately rather than fight a 0.6s
+// animateTo() transition on every step. Unlike switchToEditable(),
+// this never touches multi_plate_scene or the renderer selection --
+// the cycler only runs while editable_scene is already active.
+void BuildPlateViews::showPlateNow(domain::v1::BuildPlate* plate)
+{
+    if (!plate || !ready()) return;
+    m_ctx.navigation().setBuildPlate(plate->Id);
+    m_editableScene->sceneLayout().setActiveBuildPlate(plate, *m_ctx.modelCache);
+    m_controller.setCameraImmediate(editableSceneDefaultCamera());
+}
+
+// editable_scene always re-centers whichever plate is active at world
+// origin, so its own default*() camera hooks are always the right
+// "come back to the single-plate view" target -- shared by the
+// toggle button and the multi-plate double-click handoff below.
+CameraState BuildPlateViews::editableSceneDefaultCamera() const
+{
+    CameraState c;
+    c.target = m_editableScene->defaultTarget();
+    c.distance = m_editableScene->defaultDistance();
+    c.yaw = m_editableScene->defaultYaw();
+    c.pitch = m_editableScene->defaultPitch();
+    return c;
+}

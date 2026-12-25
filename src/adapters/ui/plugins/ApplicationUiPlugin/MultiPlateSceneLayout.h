@@ -281,7 +281,7 @@ public:
     // of computing silently. Consumed on that next call whether or not
     // it hit anything. Set right before the one raycast() call you want
     // to inspect -- see the double-click debug logging in
-    // SlicerCorePlugin::renderBuildPlate().
+    // BuildPlateViews::update().
     void debugLogNextRaycast() const { m_debugLogNextRaycast = true; }
 
     // Unconditional dump of every plate's position data -- independent
@@ -321,7 +321,7 @@ public:
     // plateId so it's visually obvious which one editable_scene is
     // currently showing (and which one double-clicking a DIFFERENT
     // plate will replace it with). Called every frame from
-    // SlicerCorePlugin::renderBuildPlate(), pulling the id fresh from
+    // BuildPlateViews::update(), pulling the id fresh from
     // EditableSceneLayout::getActivePlate() each time rather than being
     // pushed from every place that changes the active plate -- a no-op
     // most frames (see the early-out below), and it means there's no
@@ -351,7 +351,7 @@ public:
 
     // -----------------------------------------------------------------
     // Ghost fade -- fades plates/models in this view in or out. Used by
-    // SlicerCorePlugin to animate this scene while handing off to/from
+    // BuildPlateViews to animate this scene while handing off to/from
     // editable_scene -- see beginSwitchToEditable()/beginSwitchToMultiPlate()
     // there.
     // -----------------------------------------------------------------
@@ -424,7 +424,7 @@ public:
     // fed into that transform, not where the plate is; a previous pass
     // aimed the camera at plateRenderCenter instead and made the
     // overview framing worse, not better -- see
-    // SlicerCorePlugin::beginSwitchToEditable()/beginSwitchToMultiPlate().
+    // BuildPlateViews::switchToEditable()/switchToMultiPlate().
     bool tryGetPlateWorldCenter(const std::string& plateId, glm::vec2& outCenter) const
     {
         for (auto& p : m_plates)
@@ -439,7 +439,7 @@ public:
     // -----------------------------------------------------------------
     // Minimap support -- a lightweight, render-state-free snapshot of
     // where every plate sits in the grid, for the overview minimap
-    // overlay in SlicerCorePlugin (see renderMultiPlateMinimap()).
+    // overlay (see renderMultiPlateMinimap()).
     // Deliberately just id+worldCenter rather than handing out
     // PlateEntry itself: the minimap has no business touching
     // plateModel/instanceModels/ghost state, only the same worldCenter

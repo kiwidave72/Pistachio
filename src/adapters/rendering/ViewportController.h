@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------
 // ViewportController.h
 //
-// Owned directly by SlicerCorePlugin as a plain member � NOT a service,
+// Owned directly by BuildPlateViews as a plain member � NOT a service,
 // NOT registered anywhere. Exactly one instance, ever. Owns the single
 // shared CameraState/orbit math, which registered renderer is currently
 // active, and the camera gizmo (fixed chrome, not a swappable renderer

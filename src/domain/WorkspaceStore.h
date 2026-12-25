@@ -19,7 +19,7 @@
 // Phase 1 of the WorkspaceStore design: this class is built and
 // registered as a service, but nothing yet reads/writes through it.
 // Existing direct dataContext.m_workspace access (~26 call sites,
-// mostly in SlicerCorePlugin.cpp) is migrated later, deliberately as a
+// mostly in the old SlicerCorePlugin.cpp) is migrated later, deliberately as a
 // separate, dedicated pass — not part of this change.
 // -----------------------------------------------------------------------
 
