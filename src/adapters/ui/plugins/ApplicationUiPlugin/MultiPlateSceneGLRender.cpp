@@ -80,14 +80,20 @@ void MultiPlateSceneGLRender::render(uint32_t width, uint32_t height, const Came
     ensureFramebuffer(width, height);
     m_sceneLayout.tick(ctx.deltaSeconds);
 
+    float aspect = (float)width / (float)height;
+    auto cameraContext = domain::v1::buildCameraContext(camera, aspect);
+
+    if (m_plateReflection.begin(m_shader, width, height, cameraContext))
+    {
+        m_sceneLayout.renderParts(m_shader, cameraContext);
+        m_plateReflection.end(m_shader);
+    }
+
     glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     glViewport(0, 0, (int)width, (int)height);
     glClearColor(0.08f, 0.08f, 0.1f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
-
-    float aspect = (float)width / (float)height;
-    auto cameraContext = domain::v1::buildCameraContext(camera, aspect);
 
     // Ghosting only needs blending while it's actually in effect --
     // matching the old (dead) SceneLayout's anyGhosted-gated GL_BLEND

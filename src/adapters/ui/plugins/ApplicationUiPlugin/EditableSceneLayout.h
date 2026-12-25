@@ -203,6 +203,11 @@ public:
             hidePlateGrid(shader);
             m_axisArrows.render(shader, cameraContext, m_instanceOffset);
         }
+        renderParts(shader, cameraContext);
+    }
+
+    void renderParts(GLuint shader, const domain::v1::RenderCameraContext& cameraContext)
+    {
         for (auto& m : m_instanceModels) m->render(shader, cameraContext, m_instanceOffset);
     }
 
