@@ -4,6 +4,7 @@
 #include "core/ServiceRegistry.h"
 #include "domain/ModelCache.h"
 #include "domain/WorkspaceStore.h"
+#include "ports/IConfigPort.h"
 #include "ports/IEventBus.h"
 #include "ports/INavigation.h"
 #include "ports/IRecentWorkspaces.h"
@@ -21,6 +22,7 @@ struct ApplicationContext
         , workspace(app.services().resolve<domain::v1::WorkspaceStore>())
         , modelCache(app.services().resolve<domain::v1::ModelCache>())
         , eventBus(app.services().resolve<ports::IEventBus>())
+        , config(app.services().resolve<ports::IConfigPort>())
         , renderers(app.services().resolve<ports::IViewportRendererRegistry>())
     {
     }
@@ -28,7 +30,7 @@ struct ApplicationContext
     // The rest of the plugin relies on this having been checked.
     bool isComplete() const
     {
-        return workspace && modelCache && eventBus && renderers
+        return workspace && modelCache && eventBus && config && renderers
             && workspaces() && history() && library() && recentWorkspaces()
             && app.services().resolve<ports::INavigationService>();
     }
@@ -47,5 +49,6 @@ struct ApplicationContext
     domain::v1::WorkspaceStore* workspace;
     domain::v1::ModelCache* modelCache;
     ports::IEventBus* eventBus;
+    ports::IConfigPort* config;
     ports::IViewportRendererRegistry* renderers;
 };

@@ -230,7 +230,7 @@ Windows blocks drops from Explorer onto a program that runs as administrator, fo
 
 ## Build plate size and grid
 
-All build plates have the size set by **Bed Size X** and **Bed Size Y** in Settings, under Slicer (`slicer.Settings`, `bed.size.X` and `bed.size.Y`). The size belongs to the app and is not saved in the workspace file. The repository's `pistachio.config.json` has 350 x 350 mm, and the default without a setting is 250 x 250 mm. Sizes are limited to 20 to 2000 mm.
+All build plates have the size set by **Bed Size X** and **Bed Size Y** in Settings, under Slicer (`slicer.Settings`, `bed.size.X` and `bed.size.Y`). The size belongs to the app and is not saved in the workspace file. The repository's `pistachio.config.json` has 350 x 350 mm, and the default without a setting is 250 x 250 mm. Sizes are limited to 20 to 2000 mm. **Bed Size Z** (`bed.size.Z`, 300 mm by default) is the height above the plate that the printer can use, read by `ports::buildHeight()`.
 
 - **One place reads the setting:** `ports::bedSize()` in `src/ports/BedSize.h`.
 - **The plate model is made to that size.** `attachBuildPlateModels()` in `pistachio_application` loads `Assets/STL/BuildPlate.stl` and moves its right and back sides, so the bevelled edges keep their shape. Arrange, zoom to fit, the all-plates view and the mini-map all measure this model, so they always agree with the plate on screen. The toolpath view draws its own grid from the same setting.
@@ -243,9 +243,11 @@ The top of the plate is a little shiny. It reflects a soft light, which moves ov
 
 Three arrows start at position 0, 0, 0 and show where the axes point: X is red, Y is green and Z is blue. They are 50 mm long on every plate size. They are only drawn (`src/adapters/rendering/AxisArrows.h`), so they cannot be selected, arranged or sliced.
 
+A glass box on every plate shows its build volume: Bed Size X by Y, and Bed Size Z high. `BuildVolume` (`src/adapters/rendering`) draws it last in both 3D views, with a thin haze that gets denser the further you look through the box, a shine on the sides and lines along the edges. Parts hide the haze behind them, so they keep their own color. The box is only drawn, so it does not get in the way of the mouse. A new height shows straight away. The toolpath view does not have the box.
+
 In the default view, X runs from front to back on the screen and Y from left to right.
 
-**Current limit:** slicing does not check the plate size, so it gives no warning about parts that hang over the edge.
+**Current limit:** slicing and Arrange do not check the build height, and slicing does not check the plate size, so there is no warning about parts that are too high or hang over the edge.
 
 ## Command line
 

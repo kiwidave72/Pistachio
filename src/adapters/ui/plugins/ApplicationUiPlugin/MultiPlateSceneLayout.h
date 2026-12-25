@@ -3,6 +3,7 @@
 #include <unordered_set>
 #include "adapters/rendering/AnimatedModel.h"
 #include "adapters/rendering/AxisArrows.h"
+#include "adapters/rendering/BuildVolume.h"
 #include "adapters/rendering/RenderModel.h"
 #include "domain/BuildPlate.h"
 #include "domain/ModelCache.h"
@@ -14,6 +15,7 @@
 #include "core/IEasedTransition.h"
 #include "core/CubicEasedTransition.h"
 #include "adapters/rendering/RaycastHit.h"
+#include "ports/BedSize.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -175,6 +177,9 @@ public:
         printf("[MultiPlateSceneLayout] createLayout: %zu plates, grid=%dx%d\n", m_plates.size(), cols, rows);
     }
 
+    // How high the printer can print, in mm.
+    void setBuildHeight(float height) { m_buildHeight = height; }
+
     void tick(float dt)
     {
         if (m_ghostAnimating)
@@ -230,6 +235,13 @@ public:
     {
         for (auto& p : m_plates)
             for (auto& m : p.instanceModels) m->renderEdges(edges, cameraContext, p.instanceRenderCenter);
+    }
+
+    void renderBuildVolume(BuildVolume& volume)
+    {
+        for (auto& p : m_plates)
+            if (p.plateModel)
+                volume.draw(p.worldCenter, glm::vec2(p.plateMeshBounds.size()), m_buildHeight, p.ghostFactor);
     }
 
     // Parts always take priority over the bare plate underneath them --
@@ -662,6 +674,7 @@ private:
     static inline const glm::vec2 kDefaultItemSize{ 350.0f };
     glm::vec2 m_itemSize = kDefaultItemSize;
     float m_padding = 100.0f;
+    float m_buildHeight = ports::k_defaultBuildHeight;
 
     // Matches I3DViewportGLRender's own default*() conventions (radians) --
     // NOT the raw-degrees-into-a-radians-field bug in the old dead

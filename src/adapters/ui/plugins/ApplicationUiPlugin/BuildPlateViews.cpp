@@ -1,6 +1,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
 
 #include "adapters/rendering/CameraFit.h"
+#include "ports/BedSize.h"
 
 #include <imgui.h>
 
@@ -76,6 +77,10 @@ void BuildPlateViews::update()
     if (!ready()) return;
 
     followBedSize();
+
+    const float buildHeight = ports::buildHeight(*m_ctx.config);
+    m_editableScene->sceneLayout().setBuildHeight(buildHeight);
+    m_multiPlateScene->sceneLayout().setBuildHeight(buildHeight);
 
     // The project panel and the viewport only change navigation(); this is what
     // makes the 3D scenes follow it. Leaves the camera where it is.

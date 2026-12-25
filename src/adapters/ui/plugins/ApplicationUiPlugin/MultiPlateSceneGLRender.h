@@ -1,6 +1,7 @@
 // MultiPlateSceneGLRender.h
 #pragma once
 #include "adapters/rendering/I3DViewportGLRender.h"
+#include "adapters/rendering/BuildVolume.h"
 #include "adapters/rendering/PartEdgeRenderer.h"
 #include "adapters/rendering/PlateReflection.h"
 #include "MultiPlateSceneLayout.h"
@@ -25,6 +26,7 @@ private:
     GLuint m_shader = 0;
     PartEdgeRenderer m_partEdges;
     PlateReflection m_plateReflection;
+    BuildVolume m_buildVolume;
 
     MultiPlateSceneLayout m_sceneLayout;
 };

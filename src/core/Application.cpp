@@ -591,6 +591,9 @@ namespace core {
         m_config.registerSetting(SettingInfo(
             "slicer.Settings", "bed.size.Y", "Bed Size Y", "Printable Bed Size in Y", "Printable Bed Size", SettingType::Int, 250, "",false
         ));
+        m_config.registerSetting(SettingInfo(
+            "slicer.Settings", "bed.size.Z", "Bed Size Z", "Printable height above the bed", "Printable Bed Size", SettingType::Int, 300, "", false
+        ));
 
         m_config.registerSetting(SettingInfo(
             "slicer.Settings", "bed.temp", "Bed Temp C", "Bed Temp in C", "", SettingType::Int, 250, "",false
