@@ -137,6 +137,7 @@ public:
     virtual bool                           hasNamespace(const std::string& ns) const = 0;
     virtual std::vector<NamespaceInfo>     listNamespaces() const = 0;
     virtual std::vector<NamespaceInfo>     listChildNamespaces(const std::string& parentNs) const = 0;
+    // Returns an empty NamespaceInfo if it is not registered.
     virtual ports::NamespaceInfo  getNamespace(const std::string& ns) const = 0;
 };
 

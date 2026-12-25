@@ -288,9 +288,7 @@ add_library(pistachio_core SHARED
     # Adapters
     src/adapters/eventbus/EventBus.cpp
     src/adapters/console/TaskProgressReporterConsole.cpp
-    
-    src/adapters/rendering/CameraGizmoGLRender.cpp
-    
+
     src/adapters/loaders/StlMeshLoader.cpp
     src/adapters/loaders/StlLoaderAdapter.cpp
 
@@ -326,8 +324,8 @@ if(USE_OPENCASCADE)
     target_link_directories(pistachio_core PUBLIC ${OpenCASCADE_LIBRARY_DIR})
 endif()
 
+# Must stay free of ImGui and OpenGL, so that it also works without a window.
 target_link_libraries(pistachio_core PUBLIC
-    imgui
     nlohmann_json
     Threads::Threads
 )
@@ -363,10 +361,6 @@ if(USE_OPENCASCADE)
     target_compile_definitions(pistachio_core PUBLIC USE_OPENCASCADE)
 endif()
 
-if(WIN32)
-    target_link_libraries(pistachio_core PUBLIC opengl32)
-endif()
-
 # -------------------------
 # pistachio_ui plugin (SHARED)
 # -------------------------
@@ -392,7 +386,7 @@ target_link_libraries(pistachio_ui PRIVATE
     imgui
     OpenGL::GL
     nlohmann_json
-    # glad and walnut come transitively through imgui/pistachio_core.
+    # glad comes transitively through imgui.
     # Linking them here again would produce a second static copy in the DLL
     # with separate global state (GLAD function tables, stb_image globals)
     # which causes heap corruption when the DLL is hot-reloaded.
@@ -509,6 +503,9 @@ add_library(pistachio_slicer_core SHARED
     src/adapters/ui/plugins/SlicerCorePlugin/core/EditableSceneGLRender.cpp
     src/adapters/ui/plugins/SlicerCorePlugin/core/MultiPlateSceneGLRender.cpp
 
+    src/adapters/rendering/CameraGizmoGLRender.cpp
+    src/adapters/rendering/RenderModel.cpp
+
 )
 
 target_include_directories(pistachio_slicer_core PRIVATE
@@ -566,6 +563,7 @@ target_include_directories(pistachio_toolpath_visualization PRIVATE
 
 target_link_libraries(pistachio_toolpath_visualization PRIVATE
     pistachio_core
+    imgui
 )
 
 # Output directory is "plugins", not "services" � this is an IUiModule,
@@ -674,8 +672,7 @@ endforeach()
 
 # -------------------------
 # pistachio_application (ApplicationPlugin, IServiceModule)
-# Business logic. Must not link imgui or OpenGL directly. It still gets them
-# through pistachio_core until the core itself is free of them.
+# Business logic. Must not link imgui or OpenGL.
 # -------------------------
 add_library(pistachio_application SHARED
     src/adapters/plugins/ApplicationPlugin/ApplicationPlugin.cpp

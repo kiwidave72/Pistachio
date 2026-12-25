@@ -1,6 +1,6 @@
 // EditableSceneGLRender.h
 #pragma once
-#include "ports/I3DViewportGLRender.h"
+#include "adapters/rendering/I3DViewportGLRender.h"
 #include "EditableSceneLayout.h"
 
 class EditableSceneGLRender final : public I3DViewportGLRender

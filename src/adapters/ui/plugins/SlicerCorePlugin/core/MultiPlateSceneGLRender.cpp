@@ -5,7 +5,7 @@
 #include <windows.h>
 #endif
 #include "MultiPlateSceneGLRender.h"
-#include "domain/RenderCameraContext.h"
+#include "adapters/rendering/RenderCameraContext.h"
 #include <glad/glad.h>
 #include <stdexcept>
 #include <cstdio>

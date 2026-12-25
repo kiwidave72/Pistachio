@@ -6,7 +6,7 @@
 
 #include "core/GuidUtils.h"
 #include "domain/dataContext.h"
-#include "domain/RaycastHit.h"
+#include "adapters/rendering/RaycastHit.h"
 
 #include "BuildPlateRenderer.h"
 #include "adapters/scanning/FolderScanner.h" 

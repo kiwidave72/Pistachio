@@ -1,15 +1,15 @@
 #pragma once
 #include <string>
 #include <unordered_set>
-#include "domain/AnimatedModel.h"
-#include "domain/RenderModel.h"
+#include "adapters/rendering/AnimatedModel.h"
+#include "adapters/rendering/RenderModel.h"
 #include "domain/BuildPlate.h"
 #include "domain/ModelCache.h"
 #include "domain/PlateOffsets.h"
-#include "ports/ModelRenderStrategies.h"
+#include "adapters/rendering/ModelRenderStrategies.h"
 #include "core/IEasedTransition.h"
 #include "core/CubicEasedTransition.h"
-#include "domain/RaycastHit.h"
+#include "adapters/rendering/RaycastHit.h"
 
 #include <cstdio>
 #include <limits>

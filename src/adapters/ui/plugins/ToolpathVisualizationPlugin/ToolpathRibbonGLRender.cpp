@@ -7,7 +7,7 @@
 #include "adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathRibbonGLRender.h"
 #include "domain/ToolpathSerialization.h"
 #include "domain/ToolpathBinaryIO.h"
-#include "domain/RenderCameraContext.h"
+#include "adapters/rendering/RenderCameraContext.h"
 #include "domain/AxisConvention.h"
 
 

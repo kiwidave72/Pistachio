@@ -1,7 +1,7 @@
 #include "UiModuleApi.h"
 #include "core/Application.h"
 #include "ports/IConfigPort.h"
-#include "core/ColourUtils.h"
+#include "adapters/ui/ColourUtils.h"
 #include "ports/IMenuHost.h"
 #include "ports/IRibbonHost.h"
 #include "adapters/ui/HostMenuRibbonImp.h"

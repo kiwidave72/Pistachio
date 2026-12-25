@@ -5,7 +5,7 @@
 #endif
 
 #include "adapters/ui/plugins/ToolpathVisualizationPlugin/DebugComparisonGLRender.h"
-#include "domain/RenderCameraContext.h"
+#include "adapters/rendering/RenderCameraContext.h"
 #include "domain/AxisConvention.h"
 
 #include <glad/glad.h>

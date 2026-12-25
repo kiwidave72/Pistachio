@@ -125,6 +125,7 @@ ports::NamespaceInfo ConfigStore::getNamespace(const std::string& ns) const
             return kv.second;
         }
     }
+    return {};
 }
 
 std::vector<ports::NamespaceInfo> ConfigStore::listNamespaces() const

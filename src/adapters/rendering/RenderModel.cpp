@@ -6,7 +6,7 @@
 
 #include "domain/DataContext.h"
 
-#include "domain/RenderModel.h"
+#include "adapters/rendering/RenderModel.h"
 #include "domain/AxisConvention.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -24,8 +24,8 @@ namespace {
     constexpr glm::vec3 kLightDir{ -0.4f, -0.8f, -0.4f };
 
     // glad's function-pointer table is a set of globals private to whichever
-    // module (DLL) it's statically linked into. pistachio_core.dll links its
-    // own copy of glad, and nothing in this module had ever called
+    // module (DLL) it's statically linked into. Each plugin links its own
+    // copy of glad, and nothing in this module had ever called
     // gladLoadGLLoader() before RenderModel::createVertixBuffer() made this
     // module's first raw GL call (glGenVertexArrays et al) during plugin
     // load — so every pointer in that table was still null and the call

@@ -18,7 +18,7 @@
 // defaultDistance()/defaultYaw()/defaultPitch() overrides.
 // -----------------------------------------------------------------------
 
-#include "ports/I3DViewportGLRender.h"
+#include "adapters/rendering/I3DViewportGLRender.h"
 #include "domain/ModelCache.h"
 #include "domain/Toolpath.h"
 #include "adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathRibbonGLMesh.h"
