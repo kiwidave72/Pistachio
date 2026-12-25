@@ -155,7 +155,7 @@ The Slice button shows why. It raises the event `run.pipeline` today, and if not
 
 `pistachio_core` and the service plugins build without ImGui or OpenGL (**done**). `CMakeLists.txt` no longer links either to the core, so using one there is a build error.
 
-- **OpenGL drawing code** is in `src/adapters/rendering`: `RenderModel`, `AnimatedModel`, `PartEdgeRenderer` (the black edge lines on parts), the camera, and interfaces such as `I3DViewportGLRender`. It is built into the UI plugins that use it.
+- **OpenGL drawing code** is in `src/adapters/rendering`: `RenderModel`, `AnimatedModel`, `PartEdgeRenderer` (the black edge lines on parts), `SceneShader` (the shader for parts and plates), the camera, and interfaces such as `I3DViewportGLRender`. It is built into the UI plugins that use it.
 - **ImGui helpers** such as `ColourUtils.h` are in `src/adapters/ui`.
 - `IViewportRendererRegistry` is still in the core. It only stores pointers and needs neither library.
 
@@ -165,7 +165,7 @@ The app should build and work after every step.
 
 `pistachio_application` is in `src/adapters/plugins/ApplicationPlugin`. It provides these services, which `pistachio_application_ui` calls:
 
-- `ports::IWorkspaceService`: create, load, save, add parts and arrange. Arranging a plate moves the parts that do not fit to the other plates of the project, and adds a plate when none has room. Parts can also be added with a plate for each folder, see [Dropping several models](#dropping-several-models).
+- `ports::IWorkspaceService`: create, load, save, add parts, arrange, and give the plates [the size in the settings](#build-plate-size-and-grid). Arranging a plate moves the parts that do not fit to the other plates of the project, and adds a plate when none has room. Parts can also be added with a plate for each folder, see [Dropping several models](#dropping-several-models).
 - `ports::IWorkspaceHistory`: undo and redo, with a separate history for each workspace. It publishes `workspace.history.changed` after every change.
 - `ports::INavigationService`: the current project, build plate and selected parts of each workspace.
 - `ports::IStlLibrary`: the STL folder setting, the background scan and the files found. It publishes `library.scan.finished` when a scan ends.
@@ -227,6 +227,21 @@ STL files can be dragged from Windows Explorer onto the build plate. They do not
 - The number of copies comes from the file name, as for library files: `clip_x2.stl` adds two. A number after a digit is a size, so `bracket_20x40.stl` adds one.
 
 Windows blocks drops from Explorer onto a program that runs as administrator, for example when it is started from a Visual Studio that runs as administrator.
+
+## Build plate size and grid
+
+All build plates have the size set by **Bed Size X** and **Bed Size Y** in Settings, under Slicer (`slicer.Settings`, `bed.size.X` and `bed.size.Y`). The size belongs to the app and is not saved in the workspace file. The repository's `pistachio.config.json` has 350 x 350 mm, and the default without a setting is 250 x 250 mm. Sizes are limited to 20 to 2000 mm.
+
+- **One place reads the setting:** `ports::bedSize()` in `src/ports/BedSize.h`.
+- **The plate model is made to that size.** `attachBuildPlateModels()` in `pistachio_application` loads `Assets/STL/BuildPlate.stl` and moves its right and back sides, so the bevelled edges keep their shape. Arrange, zoom to fit, the all-plates view and the mini-map all measure this model, so they always agree with the plate on screen. The toolpath view draws its own grid from the same setting.
+- **A new size shows straight away.** `BuildPlateViews` calls `ports::IWorkspaceService::updateBedSize()` every frame, except while a value is being dragged or typed. Settings changes raise no event yet.
+- **Parts keep their distance to the front left corner.** On a smaller plate some can hang over the edge until Arrange is pressed.
+
+The plate shows grid lines every 20 mm, starting at the front left corner, where parts have position 0, 0. If the size is not a multiple of 20, the last cells are smaller: at 350 mm the last one is 10 mm. The lines are calculated in the shader (`src/adapters/rendering/SceneShader.h`, used by both 3D views) and not read from an image, so they stay sharp at any zoom and fit any size.
+
+In the default view, X runs from front to back on the screen and Y from left to right.
+
+**Current limit:** slicing does not check the plate size, so it gives no warning about parts that hang over the edge.
 
 ## Command line
 
