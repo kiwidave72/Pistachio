@@ -5,7 +5,7 @@
 
 namespace ports {
 
-// Keep the field names your Application.cpp is already using: id/name/version/featureGroup.
+// Keep the field names the application is already using: id/name/version/featureGroup.
 // Add extra diagnostics without breaking callers.
 struct UiPluginStatus {
     bool enabled = true;
@@ -25,7 +25,7 @@ struct UiPluginStatus {
 struct IUIPort {
     virtual ~IUIPort() = default;
 
-    // ----- Existing UI lifecycle that your core::Application expects -----
+    // ----- Existing UI lifecycle that the application expects -----
     virtual bool initialize() = 0;
     virtual void shutdown() = 0;
     virtual bool shouldClose() const = 0;

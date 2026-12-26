@@ -15,7 +15,7 @@
 // service registry, is deferred follow-up work — not part of this pass.
 // -----------------------------------------------------------------------
 
-#include "ports/Contributions.h"
+#include "rootstock/ui/Contributions.h"
 #include <string>
 
 namespace ports {

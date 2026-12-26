@@ -1,5 +1,5 @@
-#include "adapters/ui/ContributionRegistry.h"
-#include "adapters/ui/IconsFontAwesomeRegular.h"
+#include "rootstock/ui/ContributionRegistry.h"
+#include "rootstock/ui/IconsFontAwesomeRegular.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViewport.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
@@ -8,9 +8,9 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/PlateCycler.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/StartupSplash.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
-#include "adapters/ui/plugins/UiModuleApi.h"
+#include "rootstock/ui/UiModuleApi.h"
 #include "core/PathEncoding.h"
-#include "ports/Contributions.h"
+#include "rootstock/ui/Contributions.h"
 #include "rootstock/core/EventSubscriptions.h"
 #include "rootstock/core/ITaskProgressReporter.h"
 
@@ -69,7 +69,7 @@ namespace {
 class ApplicationUiPlugin final : public IUiModule
 {
 public:
-    void onLoad(UiHostServices& svc, domain::DataContext&) override
+    void onLoad(UiHostServices& svc) override
     {
         printf("[ApplicationUi] onLoad\n");
 
@@ -103,7 +103,7 @@ public:
         printf("[ApplicationUi] onLoad done\n");
     }
 
-    void onUnload(UiHostServices&, domain::DataContext&) override
+    void onUnload(UiHostServices&) override
     {
         printf("[ApplicationUi] onUnload\n");
         m_subscriptions.clear();
@@ -112,7 +112,7 @@ public:
         m_ui.reset();
     }
 
-    void render(UiHostServices&, domain::DataContext&) override
+    void render(UiHostServices&) override
     {
         if (!m_ui) return;
 
@@ -330,16 +330,16 @@ private:
 // -----------------------------------------------------------------------
 // Required exports
 // -----------------------------------------------------------------------
-IUiModule* pistachio_create_ui_module()
+IUiModule* rootstock_create_ui_module()
 {
     return new ApplicationUiPlugin();
 }
 
-void pistachio_destroy_ui_module(IUiModule* m) { delete m; }
+void rootstock_destroy_ui_module(IUiModule* m) { delete m; }
 
 static const UiPluginManifestV1 g_manifest = {
     sizeof(UiPluginManifestV1), 1,
     "pistachio.application_ui", "Pistachio Application UI", "0.1.0", "Application"
 };
 
-const UiPluginManifestV1* pistachio_get_ui_manifest() { return &g_manifest; }
+const UiPluginManifestV1* rootstock_get_ui_manifest() { return &g_manifest; }

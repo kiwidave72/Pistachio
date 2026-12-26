@@ -1,9 +1,9 @@
-﻿#include "ImGuiHost.h"
+﻿#include "rootstock/ui/ImGuiHost.h"
 
-#include "IconsFontAwesomeRegular.h"
+#include "rootstock/ui/IconsFontAwesomeRegular.h"
 
-#include "../ImGui/ImGuiTheme.h"
-#include "../ImGui/Image.h"
+#include "ImGuiTheme.h"
+#include "Image.h"
 
 
 #include <imgui.h>
@@ -11,9 +11,8 @@
 
 #include <backends/imgui_impl_glfw.h>
 #include <backends/imgui_impl_opengl3.h>
-#include "../Roboto-Regular.embed"
-#include "../../../Walnut-Icon.embed"
-#include "../../../WindowImages.embed"
+#include "rootstock/ui/Roboto-Regular.embed"
+#include "rootstock/ui/WindowImages.embed"
 
 
 
@@ -366,7 +365,7 @@ namespace adapters {
         return static_cast<void*>(glfwGetWin32Window(m_window));
     }
 
-    static GLFWwindow* CreateHostWindow()
+    static GLFWwindow* CreateHostWindow(const std::string& title)
     {
         // If GLFW isn't initialized by someone else, initialize it here.
         if (!glfwInit()) {
@@ -386,7 +385,7 @@ namespace adapters {
         glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
 #endif
 
-        GLFWwindow* w = glfwCreateWindow(1200, 600, "Pistachio - CAD Converter", nullptr, nullptr);
+        GLFWwindow* w = glfwCreateWindow(1200, 600, title.c_str(), nullptr, nullptr);
         if (!w) {
             std::printf("[ImGuiHost][ERROR] glfwCreateWindow() failed\n");
             return nullptr;
@@ -402,18 +401,6 @@ namespace adapters {
         glfwSwapInterval(0); // vsync
 
 
-
-        // Load embedded Roboto font
-
-        //io.FontDefault = m_bodyFont;
-
-         //io.FontDefault = io.Fonts->AddFontFromMemoryTTF((void*)g_RobotoRegular, sizeof(g_RobotoRegular), 17.0f, &fontConfig);
-     /*   m_smallFont = io.Fonts->AddFontFromMemoryTTF((void*)g_RobotoRegular, sizeof(g_RobotoRegular), 14.0f, &fontConfig);
-
-        m_ToolBarLineIcon = LoadIcon("assets/icons/SketchTwoPointLine_256.png");
-        m_ToolBarCircleIcon = LoadIcon("assets/icons/SketchTwoPointCircle_256.png");
-        m_ToolBarArcIcon = LoadIcon("assets/icons/SketchTwoPointArc_256.png");
-        m_ToolBarRectIcon = LoadIcon("assets/icons/SketchTwoPointRectangle_256.png");*/
         g_ownsGlfwWindow = true;
 
         std::printf("[ImGuiHost] Created host GLFW window successfully\n");
@@ -426,7 +413,8 @@ namespace adapters {
     // ctor / dtor
     // ============================================================
 
-    ImGuiHost::ImGuiHost()
+    ImGuiHost::ImGuiHost(WindowOptions options)
+        : m_options(std::move(options))
     {
         if (m_diagStdout)
             std::printf("[ImGuiHost] ctor\n");
@@ -461,7 +449,7 @@ namespace adapters {
             std::printf(
                 "[ImGuiHost][WARN] No current GLFW context. Creating a dedicated ImGui GLFW window...\n"
             );
-            m_window = CreateHostWindow();
+            m_window = CreateHostWindow(m_options.windowTitle);
             if (!m_window) {
                 std::printf(
                     "[ImGuiHost][ERROR] Failed to create GLFW window/context for ImGui.\n"
@@ -604,7 +592,9 @@ namespace adapters {
         // windows icons
         {
             uint32_t w, h;
-            void* data = Walnut::Image::Decode(g_WalnutIcon, sizeof(g_WalnutIcon), w, h);
+            void* data = m_options.logoPng
+                ? Walnut::Image::Decode(m_options.logoPng, m_options.logoPngSize, w, h)
+                : nullptr;
             if (data) {
                 m_AppHeaderIcon = std::make_shared<Walnut::Image>(w, h, Walnut::ImageFormat::RGBA, data);
                 // Free the decoded data (Image has copied it)
@@ -626,7 +616,7 @@ namespace adapters {
 
     // Adds our own sections to imgui.ini, for example:
     //
-    //   [WindowOpen][Slicer]
+    //   [WindowOpen][Parts]
     //   Open=1
     //
     // ImGui would read the file in the first NewFrame(), which is after the
@@ -906,8 +896,8 @@ namespace adapters {
         s.enabled = m_uiPluginEnabled;
         // This host does not load plugins itself in this build; mark as not-loaded but enabled state is tracked.
         s.loaded = false;
-        s.id = "pistachio_ui";
-        s.name = "Pistachio UI";
+        s.id = "rootstock_ui";
+        s.name = "Rootstock UI";
         s.version = "0.0.0";
         s.featureGroup = "UI";
         if (m_uiPluginHotReloadRequested)
@@ -1311,11 +1301,11 @@ namespace adapters {
         float titlebarVerticalOffset)
     {
         const ImVec2 saved = ImGui::GetCursorPos();
-        const ImVec2 tSize = ImGui::CalcTextSize(m_windowTitle.c_str());
+        const ImVec2 tSize = ImGui::CalcTextSize(m_options.title.c_str());
         ImGui::SetCursorPos(ImVec2(
             ImGui::GetWindowWidth() * 0.5f - tSize.x * 0.5f,
             2.0f + windowPadding.y + 10.0f));
-        ImGui::TextUnformatted(m_windowTitle.c_str());
+        ImGui::TextUnformatted(m_options.title.c_str());
         ImGui::SetCursorPos(saved);
     }
 

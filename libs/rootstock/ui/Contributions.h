@@ -11,8 +11,6 @@
 // - Priority controls ordering — lower = earlier/leftmost
 // - Conflicts resolved silently: last-registered item with same id wins
 // - No errors thrown — all operations are safe to call at any time
-//
-// Place at: src/ports/Contributions.h
 // -----------------------------------------------------------------------
 
 #include <functional>

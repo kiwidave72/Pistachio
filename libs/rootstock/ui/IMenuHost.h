@@ -36,7 +36,7 @@ struct IMenuHost
 {
     virtual ~IMenuHost() = default;
 
-    // Register a top-level menu entry (e.g. "Sketch", "Slicer").
+    // Register a top-level menu entry (e.g. "File", "View").
     // Returns a handle to populate with items.
     // pluginId must be unique per plugin.
     virtual IMenuGroup* addMenu(const char* pluginId,

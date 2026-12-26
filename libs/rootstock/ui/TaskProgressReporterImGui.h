@@ -7,7 +7,7 @@
 // TaskRunner's state via snapshotGroups() (read-only, thread-safe) — has
 // no special access to TaskRunner internals, same as any other consumer.
 //
-// Lives outside pistachio_core deliberately, since it genuinely needs
+// Lives outside rootstock_core deliberately, since it genuinely needs
 // <imgui.h>.
 // -----------------------------------------------------------------------
 

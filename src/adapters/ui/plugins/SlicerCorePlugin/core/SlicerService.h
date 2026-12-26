@@ -1,4 +1,4 @@
-#include "adapters/ui/plugins/UiModuleApi.h"
+#include "rootstock/ui/UiModuleApi.h"
 
 namespace slicer::service
 {

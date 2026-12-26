@@ -11,11 +11,10 @@
 // - renderMenuBar()    - call inside HostUI::BeginMenubar block
 // - renderRibbonBar()  - call inside the ribbon area
 //
-// Place at: src/adapters/ui/ContributionRegistry.h
 // Include in ImGuiHost.cpp only - depends on ImGui.
 // -----------------------------------------------------------------------
 
-#include "ports/Contributions.h"
+#include "rootstock/ui/Contributions.h"
 #include <imgui.h>
 #include <imgui_internal.h>
 

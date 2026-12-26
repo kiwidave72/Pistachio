@@ -1,7 +1,6 @@
 
 #pragma once
-#include "adapters/ui/plugins/UiModuleApi.h"
-#include "domain/DataContext.h"
+#include "rootstock/ui/UiModuleApi.h"
 
 #include <string>
 
@@ -16,10 +15,10 @@ public:
     ~UiPluginLoader();
 
     // Preferred API (explicit services)
-    bool load(UiHostServices& svc,domain::DataContext& dataContext, const fs::path& filename);
-    void unload(UiHostServices& svc, domain::DataContext& dataContext );
-    bool reload(UiHostServices& svc, domain::DataContext& dataContext, const fs::path& filename);
-    void render(UiHostServices& svc, domain::DataContext& dataContext);
+    bool load(UiHostServices& svc, const fs::path& filename);
+    void unload(UiHostServices& svc);
+    bool reload(UiHostServices& svc, const fs::path& filename);
+    void render(UiHostServices& svc);
 
     // Backwards-compatible helpers (use last bound services from load())
     void unload();      // calls unload(*m_lastSvc) if available
@@ -47,7 +46,6 @@ private:
     IUiModule* m_module = nullptr;
 
     UiHostServices* m_lastSvc = nullptr; // non-owning, valid for app lifetime
-    domain::DataContext* m_lastDataContext = nullptr;
 
     std::string m_sourcePath;
     std::string m_loadedPath;

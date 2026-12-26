@@ -3,14 +3,16 @@
  
 
 #include <functional>
-#include "ports/IUIPort.h"
+#include "rootstock/core/IUIPort.h"
+#include <cstddef>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
 #include <vector>
 #include "imgui.h" 
 
-#include "adapters/ui/IGuiHost.h"
+#include "rootstock/ui/IGuiHost.h"
 
 #include "rootstock/core/TaskRunner.h"
 #include <thread>
@@ -18,18 +20,28 @@
 
 // NOTE: ImGuiHost should prefer to depend on ImGui/GLFW only.
 // Some legacy code still uses Walnut::Image for the app header icon.
-#include "../../ImGui/Image.h"
+#include "Image.h"
 
-#include "adapters/ui/SketchTooling.h"
-#include "adapters/ui/ContributionRegistry.h"
+#include "rootstock/ui/ContributionRegistry.h"
 
 struct GLFWwindow;
 
 namespace adapters {
 
+// What the window shows of the program it belongs to.
+struct WindowOptions
+{
+    std::string windowTitle; // in the taskbar
+    std::string title;       // in the title bar the host draws
+
+    // A PNG file in memory that outlives the host. No logo if it is null.
+    const uint8_t* logoPng = nullptr;
+    size_t logoPngSize = 0;
+};
+
 class ImGuiHost final : public ports::IUIPort, public IGuiHost {
 public:
-    ImGuiHost();
+    explicit ImGuiHost(WindowOptions options);
     ~ImGuiHost() override;
 
     bool initialize() override;
@@ -96,7 +108,7 @@ private:
     void beginFrame_RenderStatusBar();
     void updateFps();
 
-    std::string m_windowTitle = "Pistachio";
+    WindowOptions m_options;
 
     void diagPrintInitState();
     void diagPrintFrameState(const char* stage);

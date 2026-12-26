@@ -1,11 +1,11 @@
-﻿#include "adapters/ui/TaskProgressReporterImGui.h"
+﻿#include "rootstock/ui/TaskProgressReporterImGui.h"
 #include <iostream>
 #include <memory>
 #include <filesystem>
 #include <chrono>
 
 #include "core/Application.h"
-#include "ports/IUIPort.h"
+#include "rootstock/core/IUIPort.h"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -15,11 +15,10 @@
 #endif
 
 
-#include "domain/DataContext.h"
-#include "adapters/ui/ImGuiHost.h"
-#include "adapters/ui/plugins/UiPluginRegistry.h"
-#include "adapters/ui/plugins/UiPluginLoader.h"
-#include "adapters/ui/plugins/UiModuleApi.h"
+#include "rootstock/ui/ImGuiHost.h"
+#include "rootstock/ui/UiPluginRegistry.h"
+#include "rootstock/ui/UiPluginLoader.h"
+#include "rootstock/ui/UiModuleApi.h"
 #include "rootstock/core/ServiceModuleRegistry.h"
 
 
@@ -45,6 +44,8 @@
 
 
 
+
+#include "../Walnut-Icon.embed"
 
 #include "imgui_impl_opengl3.h"
 #include "imgui.h"
@@ -72,7 +73,12 @@ namespace
     public:
         explicit HotReloadUiAdapter(core::Application* app)
             : m_app(app)
+            , m_host({ "Pistachio - CAD Converter", "Pistachio", g_WalnutIcon, sizeof(g_WalnutIcon) })
         {
+            m_registry.setExcluded({
+                "pistachio_ui.dll",      // old single plugin, replaced by the others
+                "pistachio_ui_stub.dll", // only for testing the loader
+            });
         }
 
         bool initialize() override
@@ -92,9 +98,6 @@ namespace
             m_svc.registry = &m_host.contributionRegistry();  // ← wire registry
 
 
-            m_dataContext = m_app->getDataContext();
-
-
             if (m_app)
                 m_app->attachTaskProgressReporter(
                     std::make_unique<adapters::ui::TaskProgressReporterImGui>(*m_app->taskRunner));
@@ -103,7 +106,7 @@ namespace
             int servicesLoaded = m_serviceRegistry.loadAll(*m_app);
             printf("[HotReload] initialize: %d service plugin(s) loaded\n", servicesLoaded);
 
-            int loaded = m_registry.loadAll(m_svc, *m_dataContext);
+            int loaded = m_registry.loadAll(m_svc);
             printf("[HotReload] initialize: %d plugin(s) loaded\n", loaded);
 
             RebuildImGuiFontsTexture();
@@ -112,7 +115,7 @@ namespace
 
         void shutdown() override
         {
-            m_registry.unloadAll(m_svc, *m_dataContext);
+            m_registry.unloadAll(m_svc);
             m_serviceRegistry.unloadAll(*m_app);
             m_host.shutdown();
         }
@@ -243,7 +246,7 @@ namespace
             if (m_enabled && (m_reloadPending || m_registry.hasReloadPending()))
             {
                 printf("[HotReload] beginFrame: reloading\n");
-                m_registry.reloadAll(m_svc, *m_dataContext);
+                m_registry.reloadAll(m_svc);
                 m_reloadPending = false;
                 m_registry.clearReloadPending();
                 printf("[HotReload] beginFrame: reload done\n");
@@ -266,7 +269,7 @@ namespace
             {
                 printf("[HotReload] endFrame: disabling plugins\n");
                 m_disableRequested = false;
-                m_registry.unloadAll(m_svc, *m_dataContext);
+                m_registry.unloadAll(m_svc);
                 m_enabled = false;
             }
 
@@ -274,14 +277,14 @@ namespace
             {
                 printf("[HotReload] endFrame: enabling plugins\n");
                 m_enableRequested = false;
-                m_registry.loadAll(m_svc, *m_dataContext);
+                m_registry.loadAll(m_svc);
                 m_enabled = true;
             }
         }
         void render() override
         {
             if (!m_enabled) return;
-            m_registry.renderAll(m_svc, *m_dataContext);
+            m_registry.renderAll(m_svc);
         }
 
         //        void endFrame() override
@@ -436,7 +439,6 @@ namespace
         ServiceModuleRegistry m_serviceRegistry;
 
         UiHostServices m_svc{};
-        domain::DataContext* m_dataContext;
         bool m_enabled = true;
         // Deferred enable/disable so we never touch ImFontAtlas while it's locked
         bool m_enableRequested = false;

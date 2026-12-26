@@ -390,7 +390,7 @@ endif()
 add_library(pistachio_ui SHARED
     src/adapters/ui/ImGuiAdapter.cpp
     src/adapters/ui/UI.cpp
-    src/adapters/ui/ThemeColors.cpp
+    libs/rootstock/ui/ThemeColors.cpp
     src/adapters/ui/plugins/PistachioUiModule.cpp
 )
 
@@ -432,11 +432,6 @@ endforeach()
 # -------------------------
 add_executable(${PROJECT_NAME}
     src/main.cpp
-    src/adapters/ui/ImGuiHost.cpp
-    src/adapters/ui/ThemeColors.cpp
-    src/adapters/ui/TaskProgressReporterImGui.cpp
-    src/adapters/ui/plugins/UiPluginLoader.cpp
-    src/adapters/ui/plugins/UiPluginRegistry.cpp
 
     # --- OpenGL 3D viewport (offscreen FBO -> ImGui::Image) ---
     src/adapters/rendering/GLLoader.cpp
@@ -455,6 +450,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
+    rootstock_ui
     pistachio_core
     imgui
     OpenGL::GL

@@ -1,5 +1,6 @@
-#include "adapters/ui/plugins/UiPluginRegistry.h"
+#include "rootstock/ui/UiPluginRegistry.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #ifdef _WIN32
@@ -38,7 +39,7 @@ static fs::file_time_type safeLastWriteTime(const fs::path& p)
 }
 
 // ---------------------------------------------------------------------------
-int UiPluginRegistry::loadAll(UiHostServices& svc,domain::DataContext& dataContext)
+int UiPluginRegistry::loadAll(UiHostServices& svc)
 {
     m_entries.clear();
 
@@ -64,15 +65,8 @@ int UiPluginRegistry::loadAll(UiHostServices& svc,domain::DataContext& dataConte
 #ifdef _WIN32
         if (p.extension() != ".dll") continue;
 
-        // Exclusion list — legacy or non-plugin DLLs that live in the plugins
-        // folder but should not be loaded as IUiModule plugins.
-        static const char* k_excluded[] = {
-            "pistachio_ui.dll",       // old monolithic plugin (replaced by registry)
-            "pistachio_ui_stub.dll",  // stub kept for reference
-        };
-        bool excluded = false;
-        for (const char* ex : k_excluded)
-            if (p.filename() == ex) { excluded = true; break; }
+        const bool excluded = std::find(m_excluded.begin(), m_excluded.end(),
+            p.filename().string()) != m_excluded.end();
         if (excluded)
         {
             printf("[UiPluginRegistry] skipping excluded DLL: %s\n",
@@ -90,7 +84,7 @@ int UiPluginRegistry::loadAll(UiHostServices& svc,domain::DataContext& dataConte
         pe.lastWrite = safeLastWriteTime(p);
         pe.loader = std::make_unique<UiPluginLoader>();
 
-        if (pe.loader->load(svc,dataContext, p))
+        if (pe.loader->load(svc, p))
         {
             printf("[UiPluginRegistry] loaded: %s  id=%s\n",
                 p.filename().string().c_str(),
@@ -113,7 +107,7 @@ int UiPluginRegistry::loadAll(UiHostServices& svc,domain::DataContext& dataConte
 }
 
 // ---------------------------------------------------------------------------
-void UiPluginRegistry::unloadAll(UiHostServices& svc, domain::DataContext& dataContext)
+void UiPluginRegistry::unloadAll(UiHostServices& svc)
 {
     for (auto& e : m_entries)
     {
@@ -121,14 +115,14 @@ void UiPluginRegistry::unloadAll(UiHostServices& svc, domain::DataContext& dataC
         {
             printf("[UiPluginRegistry] unloading: %s\n",
                 e.loader->manifestId().c_str());
-            e.loader->unload(svc,dataContext);
+            e.loader->unload(svc);
         }
     }
     m_entries.clear();
 }
 
 // ---------------------------------------------------------------------------
-void UiPluginRegistry::reloadAll(UiHostServices& svc, domain::DataContext& dataContext)
+void UiPluginRegistry::reloadAll(UiHostServices& svc)
 {
     for (auto& e : m_entries)
     {
@@ -137,7 +131,7 @@ void UiPluginRegistry::reloadAll(UiHostServices& svc, domain::DataContext& dataC
             e.loader->manifestId().c_str(),
             e.sourcePath.filename().string().c_str());
 
-        if (e.loader->reload(svc,dataContext, e.sourcePath))
+        if (e.loader->reload(svc, e.sourcePath))
             e.lastWrite = safeLastWriteTime(e.sourcePath);
         else
             printf("[UiPluginRegistry] reload failed: %s\n",
@@ -146,7 +140,7 @@ void UiPluginRegistry::reloadAll(UiHostServices& svc, domain::DataContext& dataC
 }
 
 // ---------------------------------------------------------------------------
-int UiPluginRegistry::reloadChanged(UiHostServices& svc, domain::DataContext& dataContext)
+int UiPluginRegistry::reloadChanged(UiHostServices& svc)
 {
     int reloaded = 0;
     for (auto& e : m_entries)
@@ -160,7 +154,7 @@ int UiPluginRegistry::reloadChanged(UiHostServices& svc, domain::DataContext& da
         printf("[UiPluginRegistry] source changed, reloading: %s\n",
             e.sourcePath.filename().string().c_str());
 
-        if (e.loader->reload(svc,dataContext, e.sourcePath))
+        if (e.loader->reload(svc, e.sourcePath))
         {
             e.lastWrite = safeLastWriteTime(e.sourcePath);
             ++reloaded;
@@ -237,12 +231,12 @@ bool UiPluginRegistry::hasReloadPending() const
     return false;
 }
 // ---------------------------------------------------------------------------
-void UiPluginRegistry::renderAll(UiHostServices& svc, domain::DataContext& dataContext)
+void UiPluginRegistry::renderAll(UiHostServices& svc)
 {
     for (auto& e : m_entries)
     {
         if (e.loader && e.loader->isLoaded())
-            e.loader->render(svc,dataContext);
+            e.loader->render(svc);
     }
 }
 

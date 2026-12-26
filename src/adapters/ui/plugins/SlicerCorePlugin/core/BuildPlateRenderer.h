@@ -2,7 +2,7 @@
 #include <vector>
 #include <glm/glm.hpp>
 #include "Project.h"
-#include "adapters/ui/ContributionRegistry.h"
+#include "rootstock/ui/ContributionRegistry.h"
 #include "domain/buildplate.h"
 
 #include <glad/glad.h>

@@ -26,9 +26,9 @@
 
 #include <nlohmann/json.hpp>
 
-#include "../Roboto-Regular.embed"
+#include "rootstock/ui/Roboto-Regular.embed"
 #include "../../../Walnut-Icon.embed"
-#include "../../../WindowImages.embed"
+#include "rootstock/ui/WindowImages.embed"
 
 // stb_image implementation must live in exactly one compilation unit.
 // We keep the implementation in imgui/StbImageImpl.cpp (linked into imgui.dll).

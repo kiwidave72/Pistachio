@@ -1,6 +1,6 @@
 #pragma once
 
-#include "adapters/ui/ContributionRegistry.h"
+#include "rootstock/ui/ContributionRegistry.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/CameraGizmoOverlay.h"

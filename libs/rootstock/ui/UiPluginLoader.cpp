@@ -1,6 +1,5 @@
 
-#include "adapters/ui/plugins/UiPluginLoader.h"
-#include "domain/dataContext.h"
+#include "rootstock/ui/UiPluginLoader.h"
 
 #ifdef _WIN32
   #include <windows.h>
@@ -117,12 +116,11 @@ bool UiPluginLoader::shadowCopyToUnique(const std::string& sourceDllPath, std::s
     }
 }
 
-bool UiPluginLoader::load(UiHostServices& svc, domain::DataContext& dataContext, const fs::path& filename)
+bool UiPluginLoader::load(UiHostServices& svc, const fs::path& filename)
 {
 
 
     m_lastSvc = &svc;
-	m_lastDataContext = &dataContext;
 
     m_lastError.clear();
     clearManifest();
@@ -153,9 +151,9 @@ bool UiPluginLoader::load(UiHostServices& svc, domain::DataContext& dataContext,
     }
 
 
-    auto createFn  = (decltype(&pistachio_create_ui_module))GetProcAddress(lib, "pistachio_create_ui_module");
-    auto destroyFn = (decltype(&pistachio_destroy_ui_module))GetProcAddress(lib, "pistachio_destroy_ui_module");
-    auto manFn     = (decltype(&pistachio_get_ui_manifest))GetProcAddress(lib, "pistachio_get_ui_manifest");
+    auto createFn  = (decltype(&rootstock_create_ui_module))GetProcAddress(lib, "rootstock_create_ui_module");
+    auto destroyFn = (decltype(&rootstock_destroy_ui_module))GetProcAddress(lib, "rootstock_destroy_ui_module");
+    auto manFn     = (decltype(&rootstock_get_ui_manifest))GetProcAddress(lib, "rootstock_get_ui_manifest");
 
     if (!createFn || !destroyFn)
     {
@@ -190,7 +188,7 @@ bool UiPluginLoader::load(UiHostServices& svc, domain::DataContext& dataContext,
     m_lib = (void*)lib;
     m_module = mod;
     printf("[UiPluginLoader]  call module onload.\n");
-    m_module->onLoad(svc,dataContext);
+    m_module->onLoad(svc);
     printf("[UiPluginLoader]  call module onload done\n");
 
     return true;
@@ -200,7 +198,7 @@ bool UiPluginLoader::load(UiHostServices& svc, domain::DataContext& dataContext,
 #endif
 }
 
-void UiPluginLoader::unload(UiHostServices& svc, domain::DataContext& dataContext)
+void UiPluginLoader::unload(UiHostServices& svc)
 {
     (void)svc;
     unload();
@@ -216,11 +214,11 @@ void UiPluginLoader::unload()
 
 #ifdef _WIN32
     auto lib = (HMODULE)m_lib;
-    auto destroyFn = (decltype(&pistachio_destroy_ui_module))GetProcAddress(lib, "pistachio_destroy_ui_module");
+    auto destroyFn = (decltype(&rootstock_destroy_ui_module))GetProcAddress(lib, "rootstock_destroy_ui_module");
 
     printf("[HotReload] unload: calling onUnload (module=%p)\n", (void*)m_module);
     if (m_lastSvc)
-        m_module->onUnload(*m_lastSvc,*m_lastDataContext);
+        m_module->onUnload(*m_lastSvc);
     else
         printf("[HotReload] unload: WARNING - m_lastSvc is null, onUnload skipped!\n");
 
@@ -238,7 +236,7 @@ void UiPluginLoader::unload()
 #endif
 }
 
-bool UiPluginLoader::reload(UiHostServices& svc, domain::DataContext& dataContext, const fs::path& filename)
+bool UiPluginLoader::reload(UiHostServices& svc, const fs::path& filename)
 {
     (void)svc;
     return reload(filename);
@@ -253,9 +251,9 @@ bool UiPluginLoader::reload(const fs::path& filename)
         return false;
     }
     unload();
-    return load(*m_lastSvc,*m_lastDataContext, filename);
+    return load(*m_lastSvc, filename);
 }
-void UiPluginLoader::render(UiHostServices& svc, domain::DataContext& dataContext)
+void UiPluginLoader::render(UiHostServices& svc)
 {
     (void)svc;
     render();
@@ -264,5 +262,5 @@ void UiPluginLoader::render(UiHostServices& svc, domain::DataContext& dataContex
 void UiPluginLoader::render()
 {
     if (m_module && m_lastSvc)
-        m_module->render(*m_lastSvc,*m_lastDataContext);
+        m_module->render(*m_lastSvc);
 }

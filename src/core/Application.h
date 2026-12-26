@@ -6,7 +6,7 @@
 #include <atomic>
 #include <mutex>
 #include "domain/DataContext.h"
-#include "ports/IUIPort.h"
+#include "rootstock/core/IUIPort.h"
 #include "ports/IFileLoaderPort.h"
 #include "ports/IMeshFileLoaderPort.h"
 #include "ports/IExporterPort.h"
@@ -70,9 +70,6 @@ namespace core {
         bool exportFile(const std::string& filepath, const std::string& format);
 
 
-		domain::DataContext* getDataContext() { 
-              return &m_dataContext; }
-
         std::shared_ptr<domain::Model> getCurrentModel() const;
         ports::IRendererPort* getRenderer() const;
         ports::ISlicerPort* getSlicer() ;
@@ -99,8 +96,6 @@ namespace core {
 
     private:
 
-		domain::DataContext m_dataContext ; // non-owning, valid for app lifetime
-        
         std::unique_ptr<domain::v1::ModelCache> m_modelCache;
 
         std::unique_ptr<ports::ITaskProgressReporter> m_taskProgressReporter;

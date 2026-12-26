@@ -1,4 +1,4 @@
-#include "../ImGui/ImGuiTheme.h"
+#include "ImGuiTheme.h"
 
 // This translation unit provides storage for UI::Colors::Theme static members.
 // They are declared in ImGuiTheme.h and used by ImGuiHost.cpp.

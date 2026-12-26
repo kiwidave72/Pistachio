@@ -1,7 +1,7 @@
 #pragma once
 
-#include "adapters/ui/plugins/UiPluginLoader.h"
-#include "adapters/ui/plugins/UiModuleApi.h"
+#include "rootstock/ui/UiPluginLoader.h"
+#include "rootstock/ui/UiModuleApi.h"
 
 #include <string>
 #include <vector>
@@ -23,22 +23,25 @@ public:
     UiPluginRegistry() = default;
     ~UiPluginRegistry() = default;
 
+    // File names in the plugins/ directory that loadAll() has to leave alone.
+    void setExcluded(std::vector<std::string> fileNames) { m_excluded = std::move(fileNames); }
+
     // Load all plugins found in the plugins/ directory.
     // Returns number of plugins successfully loaded.
-    int loadAll(UiHostServices& svc,domain::DataContext& dataContext);
+    int loadAll(UiHostServices& svc);
 
     // Unload all loaded plugins.
-    void unloadAll(UiHostServices& svc, domain::DataContext& dataContext);
+    void unloadAll(UiHostServices& svc);
 
     // Reload all loaded plugins (e.g. after manual hot-reload request).
-    void reloadAll(UiHostServices& svc, domain::DataContext& dataContext);
+    void reloadAll(UiHostServices& svc);
 
     // Reload only plugins whose source DLL write time has changed.
     // Returns number of plugins reloaded.
-    int reloadChanged(UiHostServices& svc, domain::DataContext& dataContext);
+    int reloadChanged(UiHostServices& svc);
 
     // Call render() on all loaded plugins.
-    void renderAll(UiHostServices& svc, domain::DataContext& dataContext);
+    void renderAll(UiHostServices& svc);
 
     // Mark all plugins for reload on next beginFrame.
     void requestReloadAll();
@@ -68,5 +71,6 @@ private:
     static std::filesystem::path getPluginsDir();
 
     std::vector<PluginEntry> m_entries;
+    std::vector<std::string> m_excluded;
     bool m_reloadRequested = false;
 };

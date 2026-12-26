@@ -1,6 +1,6 @@
 #pragma once
 
-#include "adapters/ui/IGuiHost.h"
+#include "rootstock/ui/IGuiHost.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/StlPreviewRenderer.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"

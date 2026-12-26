@@ -7,12 +7,11 @@
 // host EXE (ImGuiHost). All group/item storage is host-owned so it is
 // safe across plugin hot-reloads.
 //
-// Place this file at: src/adapters/ui/HostMenuRibbonImpl.h
 // Include it in ImGuiHost.cpp only.
 // -----------------------------------------------------------------------
 
-#include "ports/IRibbonHost.h"
-#include "ports/IMenuHost.h"
+#include "rootstock/ui/IRibbonHost.h"
+#include "rootstock/ui/IMenuHost.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>

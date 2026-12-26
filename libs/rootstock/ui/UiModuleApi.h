@@ -1,7 +1,6 @@
 #pragma once
 
-#include "adapters/ui/IGuiHost.h"
-#include "domain/DataContext.h"
+#include "rootstock/ui/IGuiHost.h"
 
 #include <cstdint>
 
@@ -14,12 +13,12 @@ namespace core { class IApplication; }
 // All pointers are host-owned and remain valid for the host's lifetime.
 //
 // Cast guide:
-//   app      -> core::Application*
+//   app      -> the application object of the program
 //   window   -> GLFWwindow*
 //   guiHost  -> IGuiHost* (already typed)
 //   config   -> ports::IConfigPort*
 //   registry -> adapters::ContributionRegistry*
-//              (#include "adapters/ui/ContributionRegistry.h" to use)
+//              (#include "rootstock/ui/ContributionRegistry.h" to use)
 // -----------------------------------------------------------------------
 struct UiHostServices
 {
@@ -46,14 +45,14 @@ struct IUiModule
     virtual ~IUiModule() = default;
 
     // Called after LoadLibrary, before first NewFrame.
-    virtual void onLoad(UiHostServices& svc,domain::DataContext& dataContext) = 0;
+    virtual void onLoad(UiHostServices& svc) = 0;
 
     // Called before FreeLibrary.
     // Cast registry and call removeAllContributions(pluginId).
-    virtual void onUnload(UiHostServices& svc,domain::DataContext& dataContext) = 0;
+    virtual void onUnload(UiHostServices& svc) = 0;
 
     // Called every frame.
-    virtual void render(UiHostServices& svc,domain::DataContext& dataContext) = 0;
+    virtual void render(UiHostServices& svc) = 0;
 };
 
 // -----------------------------------------------------------------------
@@ -73,11 +72,11 @@ struct UiPluginManifestV1
 // DLL exports
 // -----------------------------------------------------------------------
 #ifdef _WIN32
-#define PISTACHIO_UI_EXPORT extern "C" __declspec(dllexport)
+#define ROOTSTOCK_UI_EXPORT extern "C" __declspec(dllexport)
 #else
-#define PISTACHIO_UI_EXPORT extern "C" __attribute__((visibility("default")))
+#define ROOTSTOCK_UI_EXPORT extern "C" __attribute__((visibility("default")))
 #endif
 
-PISTACHIO_UI_EXPORT IUiModule* pistachio_create_ui_module();
-PISTACHIO_UI_EXPORT void                      pistachio_destroy_ui_module(IUiModule*);
-PISTACHIO_UI_EXPORT const UiPluginManifestV1* pistachio_get_ui_manifest();
+ROOTSTOCK_UI_EXPORT IUiModule* rootstock_create_ui_module();
+ROOTSTOCK_UI_EXPORT void                      rootstock_destroy_ui_module(IUiModule*);
+ROOTSTOCK_UI_EXPORT const UiPluginManifestV1* rootstock_get_ui_manifest();

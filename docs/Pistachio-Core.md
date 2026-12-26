@@ -26,7 +26,7 @@ Plugins used to create their menus and toolbars directly. Hot swapping a plugin 
 
 How it works now:
 
-- A plugin describes its menu, ribbon and drag-and-drop items to the host's `ContributionRegistry` (`src/adapters/ui/ContributionRegistry.h`).
+- A plugin describes its menu, ribbon and drag-and-drop items to the host's `ContributionRegistry` (`libs/rootstock/ui/ContributionRegistry.h`).
 - The registry owns the items, stores them under the plugin's ID, and draws them.
 - When the plugin unloads, it calls `removeAllContributions(pluginId)` and its items are gone.
 
@@ -92,7 +92,7 @@ The names of the two `pistachio_application` projects are still **provisional**.
 **Proposed** rules:
 
 - Only projects ending in `_ui`, and the desktop program itself, may use ImGui or OpenGL.
-- Rootstock code never includes Pistachio code. The build enforces this for `rootstock_core`: the only include folder of this repository it gets is `libs`.
+- Rootstock code never includes Pistachio code. The build enforces this: `libs` is the only folder with our own code that it can include from. The one exception is the `ImGui` folder, which holds the theme and the image helper that belong to our build of ImGui, and moves with it in step 6.
 - Separate them inside this repository first. Once the rule above holds, moving Rootstock out is mostly moving files. Two repositories now would mean changing both for many fixes.
 - Plugins share types and interfaces through `pistachio_core`, and find each other's services through the registry. A plugin must not link to another plugin. The loader runs a copy of each plugin DLL, so a direct link would load the DLL a second time, with its own separate data.
 - `pistachio_application` holds only workspace, plate, part and library services. Slicing and CAD get their own plugins, so it does not become the next `SlicerCorePlugin`.
@@ -104,10 +104,12 @@ This is step 5 in the [order of work](#order-of-work-proposed), and it is under 
 | Part | What moves | Status |
 | --- | --- | --- |
 | 1 | `rootstock_core`: the service registry, events, settings, background tasks and the loader for service plugins | Done |
-| 2 | `rootstock_ui`: the window, menus, ribbon and the loader for UI plugins | Not started |
+| 2 | `rootstock_ui`: the window, menus, ribbon and the loader for UI plugins | Done |
 | 3 | `Runtime`: the startup code in `core::Application` | Not started |
 
-Include Rootstock headers by their full path, such as `#include "rootstock/core/IEventBus.h"`. A service plugin exports `rootstock_create_service_module`, `rootstock_destroy_service_module` and `rootstock_get_service_manifest`, and declares them with `ROOTSTOCK_SERVICE_EXPORT`.
+Include Rootstock headers by their full path, such as `#include "rootstock/core/IEventBus.h"`. A service plugin exports `rootstock_create_service_module`, `rootstock_destroy_service_module` and `rootstock_get_service_manifest`, and declares them with `ROOTSTOCK_SERVICE_EXPORT`. For a UI plugin they are `rootstock_create_ui_module`, `rootstock_destroy_ui_module` and `rootstock_get_ui_manifest`, with `ROOTSTOCK_UI_EXPORT`.
+
+The program passes what is its own to the window: the window title, the logo and the plugin files to skip (`WindowOptions` and `UiPluginRegistry::setExcluded`).
 
 The C++ namespaces have not changed yet. Rootstock classes are still in `core`, `ports` and `adapters`, next to Pistachio's own. They should become `rootstock` before other people write plugins, so before step 6.
 
@@ -122,11 +124,9 @@ The C++ namespaces have not changed yet. Rootstock classes are still in `core`, 
 
 It is called `Runtime` because "application" now means something else, and "host" is already used for the window, menus and ribbon.
 
-**Remove Pistachio types from the plugin interface.** `IUiModule` passes a `domain::DataContext`, which holds a Pistachio workspace, to every UI plugin. No plugin uses it, because they already get the workspace store from the service registry. So the parameter can go, with a small edit to each UI plugin. `IServiceModule` has no Pistachio types.
+**The plugin interface has no Pistachio types.** `IUiModule` used to pass a `domain::DataContext`, which holds a Pistachio workspace, to every UI plugin. No plugin used it, because they get the workspace store from the service registry, so it is gone.
 
-**Remove Pistachio code from the window.** `ImGuiHost` includes the CAD sketch tools (`SketchTooling.h`), which belong to Pistachio.
-
-**Still to decide:** the registry for 3D views (`IViewportRendererRegistry`) could go either way. The registry itself is general, but the views in it are Pistachio's.
+**The registry for 3D views stays in Pistachio.** `IViewportRendererRegistry` itself is general, but only Pistachio's views are in it, and Rootstock does not need it. It can still move later.
 
 ### Calls and events (Proposed)
 
@@ -204,7 +204,7 @@ The first three take the workspace to work on, and build plates are passed by id
 2. **Clean the core** (done) so that `pistachio_core` and the service plugins build without ImGui or OpenGL.
 3. **Build `pistachio_cli`** (done), which opens a workspace, arranges a plate and slices it. See [Command line](#command-line).
 4. **Split the UI class** (done) into separate files and rename the plugin to `pistachio_application_ui`.
-5. **Separate Rootstock** from Pistachio code inside this repository (part 1 of 3 done). See [Separating Rootstock from Pistachio](#separating-rootstock-from-pistachio).
+5. **Separate Rootstock** from Pistachio code inside this repository (parts 1 and 2 of 3 done). See [Separating Rootstock from Pistachio](#separating-rootstock-from-pistachio).
 6. **Move Rootstock** to its own repository.
 
 This replaces steps 5 to 7 of the July plan below, and its names `pistachio_slicer_service` and `slicer_editor`.

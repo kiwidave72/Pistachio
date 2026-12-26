@@ -4,7 +4,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/DistributePartsDialog.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/StartupSplash.h"
-#include "ports/Contributions.h"
+#include "rootstock/ui/Contributions.h"
 
 #include <filesystem>
 #include <optional>
