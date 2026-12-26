@@ -7,6 +7,7 @@
 
 #include <memory>
 #include <optional>
+#include <vector>
 
 // The two 3D scenes of the open workspace, the camera they share, and
 // switching between them:
@@ -44,8 +45,8 @@ public:
     // No animation. For the plate cycler.
     void showPlateNow(domain::v1::BuildPlate* plate);
 
-    // The selected parts of the current plate, as far as the active view shows
-    // them. Empty if it shows none, or is still switching to another view.
+    // The selected parts, as far as the active view shows them. Empty if it
+    // shows none, or is still switching to another view.
     struct SelectedParts
     {
         domain::v1::BoundingBox bounds;   // around all of them, in plate coordinates, without the drag offset
@@ -56,6 +57,11 @@ public:
     // Shows the selected parts away from their place, while the workspace stays
     // as it is. In mm along the X and Y of the plate.
     void setDragOffset(glm::vec2 offset);
+
+    // Where the drag has put the parts. With all plates shown, that can be on
+    // another plate. They stay there on screen until the next refresh().
+    std::vector<ports::PartMove> finishDrag();
+    void cancelDrag();
 
     bool isEditableActive() const { return m_controller.activeId() == "editable_scene"; }
     bool isMultiPlateActive() const { return m_controller.activeId() == "multi_plate_scene"; }

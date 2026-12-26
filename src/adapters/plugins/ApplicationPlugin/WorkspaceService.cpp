@@ -39,6 +39,19 @@ namespace {
         return {};
     }
 
+    // Null if not found.
+    domain::v1::BuildPlate* findPlateOfPart(const domain::v1::Workspace& ws, const std::string& instanceId)
+    {
+        for (auto* project : ws.projects)
+        {
+            if (!project) continue;
+            for (auto* plate : project->buildPlates)
+                if (plate && std::any_of(plate->modelInstances.begin(), plate->modelInstances.end(),
+                    [&](const auto& instance) { return instance && instance->id == instanceId; })) return plate;
+        }
+        return nullptr;
+    }
+
     // The folder's name. With its parent's name in front if a plate for another
     // folder has the same one, and a number if this folder has a plate already.
     std::string folderPlateName(const domain::v1::Project& project, const std::filesystem::path& folder)
@@ -425,21 +438,25 @@ ports::ArrangeResult WorkspaceService::arrange(domain::v1::WorkspaceStore& store
     return result;
 }
 
-void WorkspaceService::moveParts(domain::v1::WorkspaceStore& store, const std::vector<std::string>& instanceIds,
-    glm::vec2 offset)
+void WorkspaceService::moveParts(domain::v1::WorkspaceStore& store, const std::vector<ports::PartMove>& moves)
 {
     store.commit([&](domain::v1::Workspace& ws)
         {
-            for (auto* project : ws.projects)
+            for (const ports::PartMove& move : moves)
             {
-                if (!project) continue;
-                for (auto* plate : project->buildPlates)
-                {
-                    if (!plate) continue;
-                    for (auto& instance : plate->modelInstances)
-                        if (instance && std::find(instanceIds.begin(), instanceIds.end(), instance->id) != instanceIds.end())
-                            instance->transform.position += glm::vec3(offset, 0.0f);
-                }
+                auto* target = findBuildPlate(ws, move.buildPlateId).plate;
+                auto* source = findPlateOfPart(ws, move.instanceId);
+                if (!target || !source) continue;
+
+                auto& parts = source->modelInstances;
+                const auto part = std::find_if(parts.begin(), parts.end(),
+                    [&](const auto& instance) { return instance && instance->id == move.instanceId; });
+                (*part)->transform.position.x = move.position.x;
+                (*part)->transform.position.y = move.position.y;
+                if (source == target) continue;
+
+                target->modelInstances.push_back(std::move(*part));
+                parts.erase(part);
             }
         });
 }

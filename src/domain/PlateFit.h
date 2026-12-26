@@ -33,6 +33,22 @@ namespace domain::v1 {
         return box;
     }
 
+    inline BoundingBox movedBy(BoundingBox box, glm::vec2 offset)
+    {
+        box.min += glm::vec3(offset, 0.0f);
+        box.max += glm::vec3(offset, 0.0f);
+        return box;
+    }
+
+    // The area of the plate that is under the box, in mm2. 0 if the box is
+    // beside the plate.
+    inline float areaOverPlate(const BoundingBox& part, glm::vec2 plateSize)
+    {
+        const glm::vec2 from = glm::max(glm::vec2(part.min), glm::vec2(0.0f));
+        const glm::vec2 to = glm::min(glm::vec2(part.max), plateSize);
+        return from.x < to.x && from.y < to.y ? (to.x - from.x) * (to.y - from.y) : 0.0f;
+    }
+
     // Is all of the box above the plate? Only looks at X and Y, not at the height.
     inline bool isOnPlate(const BoundingBox& part, glm::vec2 plateSize)
     {

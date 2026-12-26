@@ -19,6 +19,10 @@ struct PlacedPart
     domain::v1::BoundingBox bounds;    // on the plate, as in the workspace
     glm::vec2 offset{ 0.0f };          // while it is being dragged
     std::shared_ptr<AnimatedModel> model;
+
+    // Where it is drawn now, so also while it is being dragged.
+    glm::vec2 currentPosition() const { return glm::vec2(transform.position) + offset; }
+    domain::v1::BoundingBox currentBounds() const { return domain::v1::movedBy(bounds, offset); }
 };
 
 class PlacedParts
@@ -58,16 +62,10 @@ public:
         }
     }
 
-    // Where the parts are drawn now, so also while one is being dragged.
     bool allOnPlate(glm::vec2 plateSize) const
     {
         return std::all_of(m_parts.begin(), m_parts.end(), [&](const PlacedPart& part)
-            {
-                domain::v1::BoundingBox box = part.bounds;
-                box.min += glm::vec3(part.offset, 0.0f);
-                box.max += glm::vec3(part.offset, 0.0f);
-                return domain::v1::isOnPlate(box, plateSize);
-            });
+            { return domain::v1::isOnPlate(part.currentBounds(), plateSize); });
     }
 
     // Around all these parts together, at their place in the workspace. Empty
