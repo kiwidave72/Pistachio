@@ -252,7 +252,7 @@ All build plates have the size set by **Bed Size X** and **Bed Size Y** in Setti
 
 The plate shows grid lines every 40 mm, starting at the front left corner, where parts have position 0, 0. If the size is not a multiple of 40, the last cells are smaller: at 350 mm the last one is 30 mm. The lines are calculated in the shader (`src/adapters/rendering/SceneShader.h`, used by both 3D views) and not read from an image, so they stay sharp at any zoom and fit any size.
 
-The top of the plate is a little shiny. It reflects a soft light, which moves over the plate as the camera turns, and faintly mirrors the parts that stand on it. `PlateReflection` (`src/adapters/rendering`) first draws the parts upside down into a picture of half the size, and `SceneShader.h` mixes that picture into the plate. So parts are drawn twice per frame, unless the camera is below the plate. The strength, blur and fade are constants in `SceneShader.h`.
+The top of the plate is a little shiny. It reflects a soft light, which moves over the plate as the camera turns, and faintly mirrors the parts that stand on it. `PlateReflection` (`src/adapters/rendering`) first draws the parts upside down into a picture of half the size, and `SceneShader.h` mixes that picture into the plate. So parts are drawn twice per frame, unless the camera is below the plate or the all-plates view is the lighter one, see [Lighter all-plates view](#lighter-all-plates-view). The strength, blur and fade are constants in `SceneShader.h`.
 
 When the camera goes below the plate, the plate becomes see-through, so that the bottom of the parts shows. It fades over the first 40 mm. The plate is then drawn last, by `drawSeeThroughPlate()` in `SceneShader.h`, and has no grid or reflections. This works in both 3D views, not in the toolpath view.
 
@@ -271,6 +271,15 @@ Every plate stands on a **plinth**, in both 3D views: four planes that slope dow
 In the default view, X runs from front to back on the screen and Y from left to right.
 
 **Current limit:** nothing checks the build height, and slicing does not check the plate size. A selected part that hangs over the edge brings up a red glass box, see below, but can still be sliced.
+
+## Lighter all-plates view
+
+With many parts, the all-plates view can get slow. **Lighter all-plates view** in Settings, under Editor > Optimizations, leaves out what costs the most there. It is on by default (`pistachio.Optimizations`, `allPlates.lightweight`), and a change shows straight away. **Save** in the settings window keeps it for the next start.
+
+- **No parts mirrored in the plates.** The reflection draws every part a second time and blurs the picture for each pixel of the plates. The soft light on the plates stays.
+- **Black edge lines only on selected parts.** The lines of all parts are about half of what the graphics card has to calculate for the shapes.
+
+Only drawing changes: selecting, moving and slicing parts work the same. The one-plate view always has the full look, so the reflection and the lines appear at the end of the zoom to one plate. `BuildPlateViews::update()` reads the setting, and `MultiPlateSceneGLRender::setLightweight()` applies it.
 
 ## Moving parts
 

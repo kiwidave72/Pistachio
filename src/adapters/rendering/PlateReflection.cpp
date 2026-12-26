@@ -56,13 +56,18 @@ bool PlateReflection::ensureFramebuffer(uint32_t width, uint32_t height)
     return true;
 }
 
-bool PlateReflection::begin(GLuint shader, uint32_t width, uint32_t height, const domain::v1::RenderCameraContext& cameraContext)
+void PlateReflection::skip(GLuint shader, uint32_t width, uint32_t height)
 {
     m_isDrawn = false;
     glUseProgram(shader);
     glUniform1i(glGetUniformLocation(shader, "uReflection"), 0);
     glUniform1i(glGetUniformLocation(shader, "uHasReflection"), 0);
     glUniform2f(glGetUniformLocation(shader, "uViewport"), (float)width, (float)height);
+}
+
+bool PlateReflection::begin(GLuint shader, uint32_t width, uint32_t height, const domain::v1::RenderCameraContext& cameraContext)
+{
+    skip(shader, width, height);   // until end() is called
 
     if (cameraContext.camPos.y <= 0.0f) return false;
 

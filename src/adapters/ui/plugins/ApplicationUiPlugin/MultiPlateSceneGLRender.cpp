@@ -85,7 +85,11 @@ void MultiPlateSceneGLRender::render(uint32_t width, uint32_t height, const Came
     float aspect = (float)width / (float)height;
     auto cameraContext = domain::v1::buildCameraContext(camera, aspect);
 
-    if (m_plateReflection.begin(m_shader, width, height, cameraContext))
+    if (m_lightweight)
+    {
+        m_plateReflection.skip(m_shader, width, height);
+    }
+    else if (m_plateReflection.begin(m_shader, width, height, cameraContext))
     {
         m_sceneLayout.renderParts(m_shader, cameraContext);
         m_plateReflection.end(m_shader);
@@ -116,7 +120,7 @@ void MultiPlateSceneGLRender::render(uint32_t width, uint32_t height, const Came
     // After all parts, so that a part further away cannot cover the outline
     // of one in front of it.
     m_partEdges.begin(width, height);
-    m_sceneLayout.renderPartEdges(m_partEdges, cameraContext);
+    m_sceneLayout.renderPartEdges(m_partEdges, cameraContext, m_lightweight);
     m_partEdges.end();
 
     m_platePlinths.begin(width, height, cameraContext, m_plateReflection.texture());

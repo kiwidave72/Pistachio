@@ -13,6 +13,13 @@
 namespace {
     constexpr const char* k_settingsNamespace = "pistachio.UI";
     constexpr const char* k_buildVolumeKey = "views.buildVolume";
+
+    // Registered by core::Application, with its default.
+    bool isAllPlatesLightweight(const ports::IConfigPort& config)
+    {
+        const nlohmann::json value = config.get("pistachio.Optimizations", "allPlates.lightweight");
+        return value.is_boolean() && value.get<bool>();
+    }
 }
 
 BuildPlateViews::BuildPlateViews(ApplicationContext& ctx)
@@ -107,6 +114,7 @@ void BuildPlateViews::update()
     m_multiPlateScene->sceneLayout().setBuildHeight(buildHeight);
     m_editableScene->sceneLayout().setBuildVolumeShown(m_buildVolumeShown);
     m_multiPlateScene->sceneLayout().setBuildVolumeShown(m_buildVolumeShown);
+    m_multiPlateScene->setLightweight(isAllPlatesLightweight(*m_ctx.config));
 
     // The project panel and the viewport only change navigation(); this is what
     // makes the 3D scenes follow it. Leaves the camera where it is.

@@ -442,6 +442,12 @@ namespace core {
             "pistachio.Render", "msaa.samples", "MSAA samples", "Multisample AA samples (restart may be required)", "Rendering", SettingType::Int, 4,"", true
         ));
 
+        config().registerSetting(SettingInfo(
+            "pistachio.Optimizations", "allPlates.lightweight", "Lighter all-plates view",
+            "Faster with many parts: no parts mirrored in the plates, and black edge lines only on selected parts. The one-plate view does not change.",
+            "3D view", SettingType::Bool, true, "", false
+        ));
+
         /* config().registerSetting(SettingInfo(
              "plugin.Render", "plugin.msaa.samples", "MSAA samples", "Multisample AA samples (restart may be required)", "Render", SettingType::Int, 4, true
          ));*/
