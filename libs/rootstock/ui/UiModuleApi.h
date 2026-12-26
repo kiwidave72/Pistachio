@@ -13,7 +13,6 @@ namespace core { class IApplication; }
 // All pointers are host-owned and remain valid for the host's lifetime.
 //
 // Cast guide:
-//   app      -> the application object of the program
 //   window   -> GLFWwindow*
 //   guiHost  -> IGuiHost* (already typed)
 //   config   -> ports::IConfigPort*
@@ -22,18 +21,14 @@ namespace core { class IApplication; }
 // -----------------------------------------------------------------------
 struct UiHostServices
 {
-    void* app = nullptr;
     void* window = nullptr;
     IGuiHost* guiHost = nullptr;
     void* config = nullptr;
     void* registry = nullptr; // adapters::ContributionRegistry*
     void* taskRunner = nullptr;
 
-
-    // NEW — typed access to the service registry. Prefer this for new code:
-    //   svc.application->services().resolve<T>()
-    // The fields above are kept for backwards compatibility; no plugin
-    // needs to change to keep working.
+    // Everything else: svc.application->services().resolve<T>(). Prefer this for
+    // new code, also for the settings and the task runner.
     core::IApplication* application = nullptr;
 };
 

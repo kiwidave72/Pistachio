@@ -19,6 +19,7 @@ find_package(Threads REQUIRED)
 add_library(rootstock_core SHARED
     core/ConfigStore.cpp
     core/EventBus.cpp
+    core/Runtime.cpp
     core/ServiceModuleLoader.cpp
     core/ServiceModuleRegistry.cpp
     core/TaskProgressReporterConsole.cpp
@@ -47,6 +48,7 @@ endif()
 # it. A UI plugin uses the headers, and gets the host's objects when it loads.
 # -------------------------
 add_library(rootstock_ui STATIC
+    ui/DesktopUi.cpp
     ui/ImGuiHost.cpp
     ui/TaskProgressReporterImGui.cpp
     ui/ThemeColors.cpp

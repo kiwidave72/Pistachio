@@ -45,7 +45,7 @@ public:
 
         printf("[UiModule] onLoad: setting up app,win,host, and adapture\n");
 
-        auto* app = reinterpret_cast<core::Application*>(svc.app);
+        auto* app = static_cast<core::Application*>(svc.application);
         m_app = app;
         auto* win = reinterpret_cast<GLFWwindow*>(svc.window);
         auto* host = reinterpret_cast<IGuiHost*>(svc.guiHost);
@@ -135,11 +135,11 @@ public:
     }
 
     void onUnload(UiHostServices& svc) override {
-        auto* app = reinterpret_cast<core::Application*>(svc.app);
+        auto* app = static_cast<core::Application*>(svc.application);
         if (app) {
 
-            printf("[UIModule] unload: calling dropToolbarMenus\n");
-            app->dropToolbarMenus();
+            printf("[UIModule] unload: calling setMenubarCallback\n");
+            app->setMenubarCallback([]() {});
             
             printf("[UIModule] unload: calling setRibbonbarCallback\n");
             app->setRibbonbarCallback([]() {});

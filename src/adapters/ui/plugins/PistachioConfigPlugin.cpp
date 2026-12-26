@@ -1,5 +1,4 @@
 #include "rootstock/ui/UiModuleApi.h"
-#include "core/Application.h"
 #include "rootstock/core/IConfigPort.h"
 #include "adapters/ui/ColourUtils.h"
 #include "rootstock/ui/IMenuHost.h"
@@ -42,7 +41,6 @@ public:
     {
 
         printf("[ConfigPlugin] onLoad\n");
-        m_app = reinterpret_cast<core::Application*>(svc.app);
         m_config = reinterpret_cast<ports::IConfigPort*>(svc.config);
         m_registry = reinterpret_cast<adapters::ContributionRegistry*>(svc.registry);
 
@@ -79,7 +77,6 @@ public:
         m_menuContrib = nullptr;
         m_ribbonContrib = nullptr;
         m_registry = nullptr;
-        m_app = nullptr;
         m_config = nullptr;
     }
 
@@ -89,7 +86,6 @@ public:
     }
 
 private:
-    core::Application* m_app = nullptr;
     ports::IConfigPort* m_config = nullptr;
     adapters::ContributionRegistry* m_registry = nullptr;
     ports::MenuContribution* m_menuContrib = nullptr;
@@ -453,7 +449,7 @@ private:
             ImGui::SameLine(); ImGui::Checkbox("Only Modified", &s_onlyModified);
             ImGui::SameLine(); ImGui::Checkbox("Icons", &s_showIcons);
             ImGui::SameLine();
-            if (ImGui::Button("Save") && m_app) m_app->saveConfigNow();
+            if (ImGui::Button("Save")) m_config->save();
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Save to pistachio.config.json");
             ImGui::SameLine();
             if (ImGui::Button("Reset Filtered")) {

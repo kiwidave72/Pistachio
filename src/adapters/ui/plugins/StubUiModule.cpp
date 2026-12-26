@@ -39,7 +39,7 @@ public:
     void onLoad(UiHostServices& svc) override
     {
         printf("[StubModule] onLoad\n");
-        m_app = reinterpret_cast<core::Application*>(svc.app);
+        m_app = static_cast<core::Application*>(svc.application);
         m_config = reinterpret_cast<ports::IConfigPort*>(svc.config);
 
         if (m_app)
@@ -52,7 +52,7 @@ public:
     void onUnload(UiHostServices& svc) override
     {
         printf("[StubModule] onUnload\n");
-        auto* app = reinterpret_cast<core::Application*>(svc.app);
+        auto* app = static_cast<core::Application*>(svc.application);
         if (app)
             app->setRibbonbarCallback([]() {});
         m_app = nullptr;
@@ -403,7 +403,7 @@ private:
             ImGui::SameLine(); ImGui::Checkbox("Only Modified", &s_onlyModified);
             ImGui::SameLine(); ImGui::Checkbox("Icons", &s_showIcons);
             ImGui::SameLine();
-            if (ImGui::Button("Save") && m_app) m_app->saveConfigNow();
+            if (ImGui::Button("Save")) m_config->save();
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Save to pistachio.config.json");
             ImGui::SameLine();
             if (ImGui::Button("Reset Filtered")) {
