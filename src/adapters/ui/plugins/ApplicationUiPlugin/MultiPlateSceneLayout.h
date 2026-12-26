@@ -247,6 +247,14 @@ public:
         }
     }
 
+    // Before drawing, once per frame. The build plates have so few triangles that
+    // they are always drawn with their own mesh.
+    void chooseMeshes(SimplifiedParts& simplifiedParts)
+    {
+        for (auto& p : m_plates)
+            for (auto& part : p.parts) part.model->chooseMesh(simplifiedParts, p.instanceRenderCenter);
+    }
+
     // Without the build plates. Leaves out plates that have faded away.
     void renderParts(GLuint shader, const domain::v1::RenderCameraContext& cameraContext)
     {

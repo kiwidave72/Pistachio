@@ -448,6 +448,12 @@ namespace core {
             "3D view", SettingType::Bool, true, "", false
         ));
 
+        config().registerSetting(SettingInfo(
+            "pistachio.Optimizations", "allPlates.simplifiedParts", "Simplified parts in the all-plates view",
+            "Faster with many parts: parts that are small on screen are drawn with fewer triangles. Slicing and the one-plate view always use the original parts.",
+            "3D view", SettingType::Bool, true, "", false
+        ));
+
         /* config().registerSetting(SettingInfo(
              "plugin.Render", "plugin.msaa.samples", "MSAA samples", "Multisample AA samples (restart may be required)", "Render", SettingType::Int, 4, true
          ));*/

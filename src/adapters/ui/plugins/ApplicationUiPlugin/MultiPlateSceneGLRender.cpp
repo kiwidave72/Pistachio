@@ -85,6 +85,9 @@ void MultiPlateSceneGLRender::render(uint32_t width, uint32_t height, const Came
     float aspect = (float)width / (float)height;
     auto cameraContext = domain::v1::buildCameraContext(camera, aspect);
 
+    m_simplifiedParts.begin(m_meshLod, cameraContext, height);
+    m_sceneLayout.chooseMeshes(m_simplifiedParts);
+
     if (m_lightweight)
     {
         m_plateReflection.skip(m_shader, width, height);

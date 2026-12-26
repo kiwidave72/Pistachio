@@ -5,6 +5,7 @@
 #include "adapters/rendering/PartEdgeRenderer.h"
 #include "adapters/rendering/PlatePlinths.h"
 #include "adapters/rendering/PlateReflection.h"
+#include "adapters/rendering/SimplifiedParts.h"
 #include "MultiPlateSceneLayout.h"
 
 class MultiPlateSceneGLRender final : public I3DViewportGLRender
@@ -19,6 +20,11 @@ public:
     // plates, which draws every part twice, and the edge lines of parts that
     // are not selected.
     void setLightweight(bool lightweight) { m_lightweight = lightweight; }
+
+    // Makes the simplified meshes for parts that are small on screen. Null draws
+    // every part with its original mesh. Set it again before every frame,
+    // because the plugin it comes from can be unloaded.
+    void setMeshLodService(ports::IMeshLodService* service) { m_meshLod = service; }
 
     MultiPlateSceneLayout& sceneLayout() { return m_sceneLayout; }
 
@@ -40,6 +46,8 @@ private:
     PlateReflection m_plateReflection;
     BuildVolume m_buildVolume;
     PlatePlinths m_platePlinths;
+    ports::IMeshLodService* m_meshLod = nullptr;
+    SimplifiedParts m_simplifiedParts;
 
     MultiPlateSceneLayout m_sceneLayout;
 };
