@@ -13,7 +13,8 @@ namespace ports {
     class IMeshLodService
     {
     public:
-        // How far the surface can be from the original, in mm.
+        // How far the surface can be from the original, in mm. An estimate, it
+        // can be up to about twice as much in a few places.
         static constexpr float k_maxError = 0.25f;
 
         virtual ~IMeshLodService() = default;
