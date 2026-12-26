@@ -16,10 +16,10 @@
 #include "domain/ToolpathSerialization.h"
 #include "domain/WorkspaceStore.h"
 #include "rootstock/core/EventSubscriptions.h"
+#include "ports/ISliceService.h"
 #include "ports/IStlLibrary.h"
 #include "ports/IWorkspaceService.h"
 
-#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <exception>
@@ -183,7 +183,7 @@ namespace {
     }
 
     domain::v1::Toolpath slice(core::Application& app, ports::ITaskProgressReporter& reporter,
-        const std::string& buildPlateId)
+        const domain::v1::WorkspaceStore& store, const std::string& buildPlateId)
     {
         auto& services = app.services();
         auto& eventBus = require<ports::IEventBus>(services, "event bus");
@@ -193,7 +193,8 @@ namespace {
         ports::EventSubscriptions subscriptions;
         subscriptions.add(eventBus, "toolpathStore.updated", [&](const std::string&) { sliced = true; });
 
-        eventBus.publish("run.pipeline", buildPlateId);
+        const std::string problem = require<ports::ISliceService>(services, "slice service").start(store, buildPlateId);
+        if (!problem.empty()) throw std::runtime_error(problem);
         finishTasks(app.taskRunner(), reporter);
 
         auto toolpath = require<domain::v1::ToolpathStore>(services, "toolpath store").get();
@@ -227,12 +228,12 @@ namespace {
 
         if (options.arrange || options.slice) checkParts(plate, cache);
 
-        if (options.slice && !plate.visible)
-            throw std::runtime_error(plate.name + " is hidden, there is nothing to slice");
-
-        const auto& parts = plate.modelInstances;
-        if (options.slice && std::none_of(parts.begin(), parts.end(), [](const auto& part) { return part->visible; }))
-            throw std::runtime_error("every part on " + plate.name + " is hidden, there is nothing to slice");
+        // Before arranging and saving, which would be for nothing.
+        if (options.slice)
+        {
+            const std::string problem = require<ports::ISliceService>(services, "slice service").whyNot(store, plate.Id);
+            if (!problem.empty()) throw std::runtime_error(problem);
+        }
 
         if (options.arrange)
         {
@@ -270,7 +271,7 @@ namespace {
         if (options.slice)
         {
             const auto start = std::chrono::steady_clock::now();
-            const domain::v1::Toolpath toolpath = slice(app, reporter, plate.Id);
+            const domain::v1::Toolpath toolpath = slice(app, reporter, store, plate.Id);
             const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
 
             size_t segments = 0;

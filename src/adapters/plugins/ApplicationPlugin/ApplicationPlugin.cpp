@@ -1,7 +1,9 @@
 #include "rootstock/core/ServiceModuleApi.h"
 #include "adapters/plugins/ApplicationPlugin/MeshLodService.h"
 #include "adapters/plugins/ApplicationPlugin/NavigationManager.h"
+#include "adapters/plugins/ApplicationPlugin/PrinterSettings.h"
 #include "adapters/plugins/ApplicationPlugin/RecentWorkspaces.h"
+#include "adapters/plugins/ApplicationPlugin/SliceService.h"
 #include "adapters/plugins/ApplicationPlugin/StlLibrary.h"
 #include "adapters/plugins/ApplicationPlugin/WorkspaceHistory.h"
 #include "adapters/plugins/ApplicationPlugin/WorkspaceService.h"
@@ -43,11 +45,14 @@ public:
             return;
         }
 
+        registerPrinterSettings(*config);
+
         m_workspaces = std::make_unique<WorkspaceService>(*cache, *config);
         m_history = std::make_unique<WorkspaceHistory>(*cache, *config, eventBus);
         m_navigation = std::make_unique<NavigationService>();
         m_library = std::make_unique<StlLibrary>(*cache, *config, *taskRunner, eventBus);
         m_recent = std::make_unique<RecentWorkspaces>(*config);
+        m_slicing = std::make_unique<SliceService>(services);
         m_meshLod = std::make_unique<MeshLodService>();
 
         services.registerService<ports::IWorkspaceService>(m_workspaces.get());
@@ -55,6 +60,7 @@ public:
         services.registerService<ports::INavigationService>(m_navigation.get());
         services.registerService<ports::IStlLibrary>(m_library.get());
         services.registerService<ports::IRecentWorkspaces>(m_recent.get());
+        services.registerService<ports::ISliceService>(m_slicing.get());
         services.registerService<ports::IMeshLodService>(m_meshLod.get());
     }
 
@@ -68,9 +74,11 @@ public:
         services.unregisterService<ports::INavigationService>(m_navigation.get());
         services.unregisterService<ports::IStlLibrary>(m_library.get());
         services.unregisterService<ports::IRecentWorkspaces>(m_recent.get());
+        services.unregisterService<ports::ISliceService>(m_slicing.get());
         services.unregisterService<ports::IMeshLodService>(m_meshLod.get());
 
         m_meshLod.reset();
+        m_slicing.reset();
         m_recent.reset();
         m_library.reset();
         m_navigation.reset();
@@ -84,6 +92,7 @@ private:
     std::unique_ptr<NavigationService> m_navigation;
     std::unique_ptr<StlLibrary> m_library;
     std::unique_ptr<RecentWorkspaces> m_recent;
+    std::unique_ptr<SliceService> m_slicing;
     std::unique_ptr<MeshLodService> m_meshLod;
 };
 

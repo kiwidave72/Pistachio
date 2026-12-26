@@ -566,6 +566,7 @@ add_library(pistachio_kinetica SHARED
     src/adapters/plugins/ToolpathEnginePlugin/ImportPhase.cpp
     src/adapters/plugins/ToolpathEnginePlugin/ValidationPhase.cpp
     src/adapters/plugins/ToolpathEnginePlugin/AccelerationPhase.cpp
+    src/adapters/plugins/ToolpathEnginePlugin/SlicerSettings.cpp
     src/adapters/plugins/ToolpathEnginePlugin/SlicingPhase.cpp
     src/adapters/plugins/ToolpathEnginePlugin/ExtractionPhase.cpp
     src/adapters/plugins/ToolpathEnginePlugin/TopologyPhase.cpp
@@ -663,8 +664,10 @@ add_library(pistachio_application SHARED
     src/adapters/plugins/ApplicationPlugin/ModelInstanceFactory.cpp
     src/adapters/plugins/ApplicationPlugin/NavigationManager.cpp
     src/adapters/plugins/ApplicationPlugin/PlateArranger.cpp
+    src/adapters/plugins/ApplicationPlugin/PrinterSettings.cpp
     src/adapters/plugins/ApplicationPlugin/RecentWorkspaces.cpp
     src/adapters/plugins/ApplicationPlugin/SelectionManager.cpp
+    src/adapters/plugins/ApplicationPlugin/SliceService.cpp
     src/adapters/plugins/ApplicationPlugin/StlLibrary.cpp
     src/adapters/plugins/ApplicationPlugin/WorkspaceHistory.cpp
     src/adapters/plugins/ApplicationPlugin/WorkspaceService.cpp

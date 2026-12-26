@@ -7,15 +7,16 @@
 #include "rootstock/core/IApplication.h"
 #include "rootstock/core/ServiceRegistry.h"
 #include "core/ParallelFor.h"
+#include "ports/ISlicingEngine.h"
 
 #include "domain/ModelCache.h"
 #include "domain/WorkspaceStore.h"
 #include "domain/ToolpathStore.h"
 #include "rootstock/core/IConfigPort.h"
 #include "rootstock/core/IEventBus.h"
-#include "rootstock/core/EventSubscriptions.h"
 #include "adapters/plugins/ToolpathEnginePlugin/ImportPhase.h"
 #include "adapters/plugins/ToolpathEnginePlugin/LayerHeights.h"
+#include "adapters/plugins/ToolpathEnginePlugin/SlicerSettings.h"
 #include "adapters/plugins/ToolpathEnginePlugin/ValidationPhase.h"
 #include "adapters/plugins/ToolpathEnginePlugin/AccelerationPhase.h"
 #include "adapters/plugins/ToolpathEnginePlugin/SlicingPhase.h"
@@ -87,9 +88,9 @@ namespace
 
     // Holds all per-run pipeline state. Owned via shared_ptr and captured
     // BY VALUE into every step lambda, so its lifetime spans the async
-    // TaskGroup run regardless of when onRunPipeline() itself returns.
-    // (Previously these were locals in onRunPipeline captured by reference
-    // -- submit() is async, so onRunPipeline's stack frame was gone by the
+    // TaskGroup run regardless of when start() itself returns.
+    // (Previously these were locals in start() captured by reference
+    // -- submit() is async, so start's stack frame was gone by the
     // time later steps ran, and steps were writing through dangling
     // references into reclaimed stack memory. That's what caused the
     // STATUS_STACK_BUFFER_OVERRUN / heap corruption on step 1's move-assign.)
@@ -115,7 +116,7 @@ namespace
     };
 }
 
-class ToolpathEnginePlugin final : public IServiceModule
+class ToolpathEnginePlugin final : public IServiceModule, private ports::ISlicingEngine
 {
 public:
     ToolpathEnginePlugin() = default;
@@ -126,27 +127,22 @@ public:
         printf("[ToolpathEngine] onLoad\n");
 
         m_modelCache = app.services().resolve<domain::v1::ModelCache>();
-        m_workspaceStore = app.services().resolve<domain::v1::WorkspaceStore>();
         m_config = app.services().resolve<ports::IConfigPort>();
         m_eventBus = app.services().resolve<ports::IEventBus>();
         m_taskRunner = app.services().resolve<TaskRunner>();
 
-        printf("[ToolpathEngine] resolved ModelCache=%p WorkspaceStore=%p IConfigPort=%p IEventBus=%p\n",
-            (void*)m_modelCache, (void*)m_workspaceStore, (void*)m_config, (void*)m_eventBus);
+        printf("[ToolpathEngine] resolved ModelCache=%p IConfigPort=%p IEventBus=%p\n",
+            (void*)m_modelCache, (void*)m_config, (void*)m_eventBus);
 
         m_toolPathStore = app.services().resolve<domain::v1::ToolpathStore>();
 
 
-        if (m_eventBus && m_modelCache && m_workspaceStore && m_config)
+        if (m_config) kinetica::registerSlicerSettings(*m_config);
+
+        if (m_eventBus && m_modelCache && m_config && m_taskRunner)
         {
-            // payload = buildPlateId. Fired by the UI (ApplicationUiPlugin)
-            // whenever the user actually triggers a slice, not automatic.
-            m_subscriptions.add(*m_eventBus, "run.pipeline", [this](const std::string& buildPlateId)
-                {
-                    onRunPipeline(buildPlateId);
-                });
-
-
+            // Called by ports::ISliceService.
+            app.services().registerService<ports::ISlicingEngine>(this);
         }
 
         printf("[ToolpathEngine] onLoad done\n");
@@ -155,25 +151,24 @@ public:
     void onUnload(core::IApplication& app) override
     {
         printf("[ToolpathEngine] onUnload\n");
-        m_subscriptions.clear();
+        app.services().unregisterService<ports::ISlicingEngine>(this);
     }
 
 
 
 private:
     domain::v1::ModelCache* m_modelCache = nullptr;
-    domain::v1::WorkspaceStore* m_workspaceStore = nullptr;
     domain::v1::ToolpathStore* m_toolPathStore = nullptr;
     ports::IConfigPort* m_config = nullptr;
     ports::IEventBus* m_eventBus = nullptr;
-    ports::EventSubscriptions m_subscriptions;
     TaskRunner* m_taskRunner = nullptr;
 
-    void onRunPipeline(const std::string& buildPlateId)
+    // ports::ISlicingEngine
+    void start(const domain::v1::WorkspaceStore& store, const std::string& buildPlateId) override
     {
         domain::v1::BuildPlate* plate = nullptr;
 
-        m_workspaceStore->read([&](const domain::v1::Workspace& ws)
+        store.read([&](const domain::v1::Workspace& ws)
             {
                 for (auto* project : ws.projects)
                 {
@@ -187,11 +182,11 @@ private:
 
         if (!plate)
         {
-            printf("[ToolpathEngine] run.pipeline: no BuildPlate found for id '%s'\n", buildPlateId.c_str());
+            printf("[ToolpathEngine] start: no BuildPlate found for id '%s'\n", buildPlateId.c_str());
             return;
         }
 
-        printf("[ToolpathEngine] run.pipeline: running P0 against plate '%s' (%zu instances)\n",
+        printf("[ToolpathEngine] start: running P0 against plate '%s' (%zu instances)\n",
             buildPlateId.c_str(), plate->modelInstances.size());
 
         // Heap-allocated, ref-counted pipeline state -- see PipelineContext
@@ -443,12 +438,12 @@ private:
             .completed([this](bool success) {
             if (success)
             {
-                printf("[ToolpathEngine] run.pipeline completed successfully\n");
+                printf("[ToolpathEngine] slicing completed successfully\n");
                 m_eventBus->publish("toolpathStore.updated", "");
             }
             else
             {
-                printf("[ToolpathEngine] run.pipeline failed\n");
+                printf("[ToolpathEngine] slicing failed\n");
             }
                 })
             .submit();

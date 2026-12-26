@@ -51,7 +51,7 @@ So the real app still has to be clicked. Problems such as missed clicks, the Par
 | New command | Uses | Notes |
 | --- | --- | --- |
 | Create a workspace | `IWorkspaceService::createNew()` | Today a workspace file is always required |
-| Add parts | `IWorkspaceService::addParts()` | It returns the names of files that no model could be read from, so the command must report them |
+| Add parts | `IWorkspaceService::addParts()` | It also arranges the plate. It returns the names of files that no model could be read from, so the command must report them |
 | Add parts with a plate for each folder | `IWorkspaceService::addPartsByFolder()` | The same as [dropping several models](Pistachio-Core.md#dropping-several-models) |
 | Undo and redo | `IWorkspaceHistory` | See below |
 | Print the state as JSON | `WorkspaceStore`, `INavigationService` | New code. Plates, parts, positions, selection, and parts with no mesh |
@@ -109,7 +109,7 @@ Later versions could also make changes: load, add parts, arrange, slice, undo. T
 **Things to get right:**
 
 - **Threads.** Requests arrive on the server's own thread, but the app changes its workspace on the UI thread. Some calls return pointers that undo and load make invalid. So the plugin should hand each request to the main thread and wait for the answer. There is no general way to do that yet. `TaskRunner` only runs the callbacks of finished tasks there.
-- **Slicing** is started by an event and does not report failure, see the limits under [Command line](Pistachio-Core.md#command-line). A slice command needs the slicing interface first.
+- **Slicing** goes through `ISliceService`, which says why a plate can't be sliced. It does not return the reason if slicing fails later, see the limits under [Command line](Pistachio-Core.md#command-line).
 - **Unloading.** The server has to stop, and finish its open requests, before its DLL is unloaded.
 - **Loading.** Every plugin in the services folder is loaded by both the app and `pistachio_cli`. The server must therefore stay off until a setting turns it on.
 - **Several workspaces.** Requests should name the workspace from the start, see [Several workspaces at once](Pistachio-Core.md#several-workspaces-at-once).
