@@ -258,6 +258,18 @@ In the default view, X runs from front to back on the screen and Y from left to 
 
 **Current limit:** slicing and Arrange do not check the build height, and slicing does not check the plate size, so there is no warning about parts that are too high or hang over the edge.
 
+## Hiding parts and plates
+
+Every build plate and every part on it has a tickbox in the tree of the parts window. Unticking it hides the plate or part and leaves it out of slicing. It stays in the workspace, and its name turns grey. The arrow in front of a plate's tickbox only expands or collapses its list of parts. Plates start expanded, and this is not saved.
+
+- **State:** `BuildPlate::visible` and `ModelInstance::visible`, changed through `setPlateVisible()` and `setPartVisible()` of `ports::IWorkspaceService`. Each change is one undo step. The workspace file has `"visible": false` for what is hidden, and nothing for the rest.
+- **A hidden plate hides everything on it.** The parts keep their own tickboxes, so they come back as they were when the plate is shown again.
+- **All-plates view:** the plates are laid out as if the hidden ones were not there, also in the mini-map. The camera zooms to fit whenever a plate comes or goes, also by undo.
+- **One-plate view:** if the current plate is hidden, the view is empty except for a message and a **Show plate** button. Ctrl+Q skips hidden plates.
+- **Slicing** a hidden plate, or one with only hidden parts, shows a notice instead. `pistachio_cli --slice` stops with an error.
+- **Arrange** never moves parts to a hidden plate. Hidden parts are arranged with the others and keep their room on the plate.
+- **Adding parts** to a hidden plate shows it again.
+
 ## Command line
 
 `pistachio_cli` runs Pistachio without a window. It uses `pistachio_core` and the service plugins, and loads no UI plugins, ImGui or OpenGL. It opens a workspace, arranges and slices one plate, and saves the workspace or the toolpath. The code is in `src/cli/main.cpp`.

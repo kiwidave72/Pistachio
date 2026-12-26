@@ -76,6 +76,8 @@ Each build plate can generate independent output.
 
 Its size comes from the settings, see [Pistachio-Core](Pistachio-Core.md#build-plate-size-and-grid).
 
+Hidden plates and hidden parts are not sliced: the import phase leaves them out. See [Hiding parts and plates](Pistachio-Core.md#hiding-parts-and-plates).
+
 ---
 
 ## Model

@@ -193,6 +193,14 @@ void PartsPanel::renderBuildPlates(domain::v1::BuildPlate* plate)
 {
     ImGui::PushID(plate->Id.c_str());
 
+    // The node is only the arrow, so that it does not take the clicks meant for
+    // the tickbox and the name. An empty plate has no arrow.
+    ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_NoTreePushOnOpen;
+    if (plate->modelInstances.empty()) flags |= ImGuiTreeNodeFlags_Leaf;
+    const bool isOpen = ImGui::TreeNodeEx("##parts", flags);
+    // Without a label, a node takes clicks up to two spacings past its arrow.
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 2.0f);
+
     const bool plateToggled = renderVisibleTickbox(plate->visible,
         "Hide this plate with its parts, and don't slice it", "Show this plate with its parts");
     ImGui::SameLine();
@@ -208,12 +216,26 @@ void PartsPanel::renderBuildPlates(domain::v1::BuildPlate* plate)
         m_ctx.navigation().setBuildPlate(plate->Id);
     ImGui::PopStyleColor();
 
+    const domain::v1::ModelInstance* toggled = isOpen ? renderPlateParts(*plate) : nullptr;
+
+    ImGui::PopID();
+
+    // Last, because these change the workspace.
+    if (toggled) m_actions.setPartVisible(toggled->id, !toggled->visible);
+    else if (plateToggled) m_actions.setPlateVisible(plate->Id, !plate->visible);
+}
+
+// The parts on a plate. Returns the one whose tickbox was clicked, if any.
+const domain::v1::ModelInstance* PartsPanel::renderPlateParts(const domain::v1::BuildPlate& plate)
+{
     auto& selection = m_ctx.navigation().selection();
 
     const domain::v1::ModelInstance* toggled = nullptr;
 
-    ImGui::Indent();
-    for (auto& instance : plate->modelInstances)
+    // Past the plate's arrow and tickbox.
+    const float indent = ImGui::GetStyle().IndentSpacing * 2.0f;
+    ImGui::Indent(indent);
+    for (auto& instance : plate.modelInstances)
     {
         if (!instance) continue;
 
@@ -225,11 +247,11 @@ void PartsPanel::renderBuildPlates(domain::v1::BuildPlate* plate)
 
         const std::string partLabel = (instance->name.empty() ? std::string("Part") : instance->name) + "###part";
         ImGui::PushStyleColor(ImGuiCol_Text,
-            ImGui::GetStyleColorVec4(plate->visible && instance->visible ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+            ImGui::GetStyleColorVec4(plate.visible && instance->visible ? ImGuiCol_Text : ImGuiCol_TextDisabled));
         if (ImGui::Selectable(partLabel.c_str(), selection.isSelected(instance->id)))
         {
             // Switching plates clears the selection, so do that first.
-            m_ctx.navigation().setBuildPlate(plate->Id);
+            m_ctx.navigation().setBuildPlate(plate.Id);
 
             if (ImGui::GetIO().KeyCtrl) selection.toggle(instance->id);
             else                        selection.select(instance->id, false);
@@ -237,13 +259,9 @@ void PartsPanel::renderBuildPlates(domain::v1::BuildPlate* plate)
         ImGui::PopStyleColor();
         ImGui::PopID();
     }
-    ImGui::Unindent();
+    ImGui::Unindent(indent);
 
-    ImGui::PopID();
-
-    // Last, because these change the workspace.
-    if (toggled) m_actions.setPartVisible(toggled->id, !toggled->visible);
-    else if (plateToggled) m_actions.setPlateVisible(plate->Id, !plate->visible);
+    return toggled;
 }
 
 // As high as a line of text, so that the rows stay close together. Returns
