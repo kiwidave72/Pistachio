@@ -15,6 +15,11 @@ public:
     GLuint getTexture() const override;
     RaycastHit raycast(const glm::vec3& rayOrigin, const glm::vec3& rayDirection, const CameraState&) override;
 
+    // Leaves out what costs the most with many parts: the parts mirrored in the
+    // plates, which draws every part twice, and the edge lines of parts that
+    // are not selected.
+    void setLightweight(bool lightweight) { m_lightweight = lightweight; }
+
     MultiPlateSceneLayout& sceneLayout() { return m_sceneLayout; }
 
     CameraState computeOverviewCamera(float fovYRadians, float aspect)
@@ -27,6 +32,7 @@ private:
     void ensureFramebuffer(uint32_t w, uint32_t h);
 
     bool m_glInitialized = false;
+    bool m_lightweight = false;
     uint32_t m_fboWidth = 0, m_fboHeight = 0;
     GLuint m_fbo = 0, m_colorTexture = 0, m_depthRenderbuffer = 0;
     GLuint m_shader = 0;

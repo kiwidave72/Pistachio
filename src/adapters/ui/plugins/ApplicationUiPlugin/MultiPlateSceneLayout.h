@@ -258,10 +258,12 @@ public:
     }
 
     // Parts only, the build plates have no edge lines.
-    void renderPartEdges(PartEdgeRenderer& edges, const domain::v1::RenderCameraContext& cameraContext)
+    void renderPartEdges(PartEdgeRenderer& edges, const domain::v1::RenderCameraContext& cameraContext, bool selectedOnly)
     {
         for (auto& p : m_plates)
-            for (auto& part : p.parts) part.model->renderEdges(edges, cameraContext, p.instanceRenderCenter);
+            for (auto& part : p.parts)
+                if (!selectedOnly || m_selectedIds.count(part.id))
+                    part.model->renderEdges(edges, cameraContext, p.instanceRenderCenter);
     }
 
     void renderPlinths(PlatePlinths& plinths)
