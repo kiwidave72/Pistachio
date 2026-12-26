@@ -1,4 +1,4 @@
-#include "adapters/plugins/ServiceModuleLoader.h"
+#include "rootstock/core/ServiceModuleLoader.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -129,9 +129,9 @@ bool ServiceModuleLoader::load(core::IApplication& app, const fs::path& filename
         return false;
     }
 
-    auto createFn = (decltype(&pistachio_create_service_module))GetProcAddress(lib, "pistachio_create_service_module");
-    auto destroyFn = (decltype(&pistachio_destroy_service_module))GetProcAddress(lib, "pistachio_destroy_service_module");
-    auto manFn = (decltype(&pistachio_get_service_manifest))GetProcAddress(lib, "pistachio_get_service_manifest");
+    auto createFn = (decltype(&rootstock_create_service_module))GetProcAddress(lib, "rootstock_create_service_module");
+    auto destroyFn = (decltype(&rootstock_destroy_service_module))GetProcAddress(lib, "rootstock_destroy_service_module");
+    auto manFn = (decltype(&rootstock_get_service_manifest))GetProcAddress(lib, "rootstock_get_service_manifest");
 
     if (!createFn || !destroyFn)
     {
@@ -180,7 +180,7 @@ void ServiceModuleLoader::unload(core::IApplication& app)
 
 #ifdef _WIN32
     auto lib = (HMODULE)m_lib;
-    auto destroyFn = (decltype(&pistachio_destroy_service_module))GetProcAddress(lib, "pistachio_destroy_service_module");
+    auto destroyFn = (decltype(&rootstock_destroy_service_module))GetProcAddress(lib, "rootstock_destroy_service_module");
 
     printf("[ServiceModuleLoader] calling onUnload: %s\n", m_manifestId.c_str());
     m_module->onUnload(app);

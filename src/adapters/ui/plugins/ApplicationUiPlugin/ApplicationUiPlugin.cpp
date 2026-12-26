@@ -11,8 +11,8 @@
 #include "adapters/ui/plugins/UiModuleApi.h"
 #include "core/PathEncoding.h"
 #include "ports/Contributions.h"
-#include "ports/EventSubscriptions.h"
-#include "ports/ITaskProgressReporter.h"
+#include "rootstock/core/EventSubscriptions.h"
+#include "rootstock/core/ITaskProgressReporter.h"
 
 #include <GLFW/glfw3.h>
 #include <imgui.h>

@@ -18,7 +18,7 @@
 // -----------------------------------------------------------------------
 
 #include "domain/Toolpath.h"
-#include "ports/IEventBus.h"
+#include "rootstock/core/IEventBus.h"
 
 #include <mutex>
 #include <optional>

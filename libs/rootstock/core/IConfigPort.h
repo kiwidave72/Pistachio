@@ -50,7 +50,7 @@ struct NamespaceInfo {
 };
 
 struct SettingInfo {
-    std::string ns;           // e.g. "pistachio.sketch"
+    std::string ns;           // e.g. "myapp.editor"
     std::string key;          // e.g. "grid.spacing"
     std::string displayName;  // e.g. "Grid Spacing"
     std::string description;  // user-facing help

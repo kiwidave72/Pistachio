@@ -1,4 +1,4 @@
-#include "adapters/plugins/ServiceModuleRegistry.h"
+#include "rootstock/core/ServiceModuleRegistry.h"
 
 #include <cstdio>
 

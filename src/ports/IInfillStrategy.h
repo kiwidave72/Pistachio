@@ -18,7 +18,7 @@
 
 #include "domain/InfillRegion.h"
 #include "domain/Toolpath.h"
-#include "ports/IConfigPort.h"
+#include "rootstock/core/IConfigPort.h"
 #include "adapters/plugins/ToolpathEnginePlugin/WallGenerationPhase.h"
 
 #include <string>

@@ -1,14 +1,14 @@
-#include "adapters/plugins/ServiceModuleApi.h"
+#include "rootstock/core/ServiceModuleApi.h"
 #include "adapters/plugins/ApplicationPlugin/NavigationManager.h"
 #include "adapters/plugins/ApplicationPlugin/RecentWorkspaces.h"
 #include "adapters/plugins/ApplicationPlugin/StlLibrary.h"
 #include "adapters/plugins/ApplicationPlugin/WorkspaceHistory.h"
 #include "adapters/plugins/ApplicationPlugin/WorkspaceService.h"
-#include "core/ServiceRegistry.h"
-#include "core/TaskRunner.h"
+#include "rootstock/core/ServiceRegistry.h"
+#include "rootstock/core/TaskRunner.h"
 #include "domain/ModelCache.h"
-#include "ports/IConfigPort.h"
-#include "ports/IEventBus.h"
+#include "rootstock/core/IConfigPort.h"
+#include "rootstock/core/IEventBus.h"
 
 #include <cstdio>
 #include <memory>
@@ -84,16 +84,16 @@ private:
 // -----------------------------------------------------------------------
 // Required exports
 // -----------------------------------------------------------------------
-IServiceModule* pistachio_create_service_module()
+IServiceModule* rootstock_create_service_module()
 {
     return new ApplicationPlugin();
 }
 
-void pistachio_destroy_service_module(IServiceModule* m) { delete m; }
+void rootstock_destroy_service_module(IServiceModule* m) { delete m; }
 
 static const ServicePluginManifestV1 g_manifest = {
     sizeof(ServicePluginManifestV1), 1,
     "pistachio.application", "Pistachio Application", "0.1.0", "Application"
 };
 
-const ServicePluginManifestV1* pistachio_get_service_manifest() { return &g_manifest; }
+const ServicePluginManifestV1* rootstock_get_service_manifest() { return &g_manifest; }

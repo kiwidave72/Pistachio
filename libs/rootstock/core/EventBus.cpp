@@ -1,4 +1,4 @@
-#include "adapters/eventbus/EventBus.h"
+#include "rootstock/core/EventBus.h"
 #include <algorithm>
 
 namespace adapters{

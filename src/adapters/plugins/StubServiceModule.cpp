@@ -2,10 +2,10 @@
 #include <windows.h>
 #endif
 
-#include "adapters/plugins/ServiceModuleApi.h"
-#include "core/IApplication.h"
-#include "core/ServiceRegistry.h"
-#include "ports/IEventBus.h"
+#include "rootstock/core/ServiceModuleApi.h"
+#include "rootstock/core/IApplication.h"
+#include "rootstock/core/ServiceRegistry.h"
+#include "rootstock/core/IEventBus.h"
 
 #include <cstdio>
 
@@ -79,14 +79,14 @@ private:
 // Required exports
 // -----------------------------------------------------------------------
 extern "C" __declspec(dllexport)
-IServiceModule* pistachio_create_service_module()
+IServiceModule* rootstock_create_service_module()
 {
-    printf("[StubServiceModule] pistachio_create_service_module called\n");
+    printf("[StubServiceModule] rootstock_create_service_module called\n");
     return new StubServiceModule();
 }
 
 extern "C" __declspec(dllexport)
-void pistachio_destroy_service_module(IServiceModule* m) { delete m; }
+void rootstock_destroy_service_module(IServiceModule* m) { delete m; }
 
 static const ServicePluginManifestV1 g_manifest = {
     sizeof(ServicePluginManifestV1), 1,
@@ -94,4 +94,4 @@ static const ServicePluginManifestV1 g_manifest = {
 };
 
 extern "C" __declspec(dllexport)
-const ServicePluginManifestV1* pistachio_get_service_manifest() { return &g_manifest; }
+const ServicePluginManifestV1* rootstock_get_service_manifest() { return &g_manifest; }

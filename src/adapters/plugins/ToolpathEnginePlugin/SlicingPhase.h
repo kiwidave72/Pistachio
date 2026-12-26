@@ -18,7 +18,7 @@
 
 #include "domain/AdvancedSliceResult.h"
 #include "adapters/plugins/ToolpathEnginePlugin/AccelerationPhase.h"
-#include "ports/IConfigPort.h"
+#include "rootstock/core/IConfigPort.h"
 
 #include <vector>
 

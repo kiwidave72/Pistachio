@@ -71,7 +71,7 @@ Menus are cleaned up on unload, but other registrations are not always:
 
 ## Rootstock: the plugin framework
 
-The bigger goal is to move the plugin framework into its own repository, with Pistachio as an application built on top of it. The framework is called **Rootstock**, after the root that a pistachio tree is grafted onto. None of this has been built yet.
+The bigger goal is to move the plugin framework into its own repository, with Pistachio as an application built on top of it. The framework is called **Rootstock**, after the root that a pistachio tree is grafted onto. It is being separated inside this repository first, in `libs/rootstock`.
 
 Rootstock knows how to load plugins, share services and pass events. It knows nothing about STL files, build plates or slicing.
 
@@ -92,14 +92,24 @@ The names of the two `pistachio_application` projects are still **provisional**.
 **Proposed** rules:
 
 - Only projects ending in `_ui`, and the desktop program itself, may use ImGui or OpenGL.
-- Rootstock code never includes Pistachio code. Today `pistachio_core` mixes the two, with workspace, mesh and toolpath classes next to the service registry and task runner.
+- Rootstock code never includes Pistachio code. The build enforces this for `rootstock_core`: the only include folder of this repository it gets is `libs`.
 - Separate them inside this repository first. Once the rule above holds, moving Rootstock out is mostly moving files. Two repositories now would mean changing both for many fixes.
 - Plugins share types and interfaces through `pistachio_core`, and find each other's services through the registry. A plugin must not link to another plugin. The loader runs a copy of each plugin DLL, so a direct link would load the DLL a second time, with its own separate data.
 - `pistachio_application` holds only workspace, plate, part and library services. Slicing and CAD get their own plugins, so it does not become the next `SlicerCorePlugin`.
 
-### Separating Rootstock from Pistachio (Proposed)
+### Separating Rootstock from Pistachio
 
-This is step 5 in the [order of work](#order-of-work-proposed). It has not started. Everything stays in this repository, and the app should look and work the same afterwards.
+This is step 5 in the [order of work](#order-of-work-proposed), and it is under way. Everything stays in this repository, and the app should look and work the same afterwards. It is done in three parts:
+
+| Part | What moves | Status |
+| --- | --- | --- |
+| 1 | `rootstock_core`: the service registry, events, settings, background tasks and the loader for service plugins | Done |
+| 2 | `rootstock_ui`: the window, menus, ribbon and the loader for UI plugins | Not started |
+| 3 | `Runtime`: the startup code in `core::Application` | Not started |
+
+Include Rootstock headers by their full path, such as `#include "rootstock/core/IEventBus.h"`. A service plugin exports `rootstock_create_service_module`, `rootstock_destroy_service_module` and `rootstock_get_service_manifest`, and declares them with `ROOTSTOCK_SERVICE_EXPORT`.
+
+The C++ namespaces have not changed yet. Rootstock classes are still in `core`, `ports` and `adapters`, next to Pistachio's own. They should become `rootstock` before other people write plugins, so before step 6.
 
 **Split `core::Application` in two.** Today it is both the framework's startup code and the owner of Pistachio's data:
 
@@ -194,7 +204,7 @@ The first three take the workspace to work on, and build plates are passed by id
 2. **Clean the core** (done) so that `pistachio_core` and the service plugins build without ImGui or OpenGL.
 3. **Build `pistachio_cli`** (done), which opens a workspace, arranges a plate and slices it. See [Command line](#command-line).
 4. **Split the UI class** (done) into separate files and rename the plugin to `pistachio_application_ui`.
-5. **Separate Rootstock** from Pistachio code inside this repository (not started). See [Separating Rootstock from Pistachio](#separating-rootstock-from-pistachio-proposed).
+5. **Separate Rootstock** from Pistachio code inside this repository (part 1 of 3 done). See [Separating Rootstock from Pistachio](#separating-rootstock-from-pistachio).
 6. **Move Rootstock** to its own repository.
 
 This replaces steps 5 to 7 of the July plan below, and its names `pistachio_slicer_service` and `slicer_editor`.

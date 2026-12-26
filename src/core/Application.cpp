@@ -1,6 +1,6 @@
 
 #include "core/Application.h"
-#include "adapters/eventbus/EventBus.h"
+#include "rootstock/core/EventBus.h"
 #include "domain/WorkspaceStore.h"
 #include <algorithm>
 #include <variant>

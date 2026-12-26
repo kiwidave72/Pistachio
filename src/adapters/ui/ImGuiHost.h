@@ -12,7 +12,7 @@
 
 #include "adapters/ui/IGuiHost.h"
 
-#include "core/TaskRunner.h"
+#include "rootstock/core/TaskRunner.h"
 #include <thread>
 #include <chrono>
 

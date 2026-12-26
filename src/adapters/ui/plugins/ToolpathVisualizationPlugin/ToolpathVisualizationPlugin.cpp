@@ -3,12 +3,12 @@
 #include "adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathRibbonGLRender.h"
 #include "adapters/ui/plugins/ToolpathVisualizationPlugin/DebugComparisonGLRender.h"
 
-#include "core/IApplication.h"
+#include "rootstock/core/IApplication.h"
 #include "ports/IViewportRendererRegistry.h"
-#include "ports/IConfigPort.h"
-#include "core/ServiceRegistry.h"
-#include "ports/IEventBus.h"
-#include "ports/EventSubscriptions.h"
+#include "rootstock/core/IConfigPort.h"
+#include "rootstock/core/ServiceRegistry.h"
+#include "rootstock/core/IEventBus.h"
+#include "rootstock/core/EventSubscriptions.h"
 #include "domain/ToolpathStore.h"
 #include "domain/ToolpathBinaryIO.h"
 

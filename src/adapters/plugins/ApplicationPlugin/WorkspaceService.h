@@ -2,7 +2,7 @@
 
 #include "adapters/scanning/FolderScanner.h"
 #include "domain/ModelCache.h"
-#include "ports/IConfigPort.h"
+#include "rootstock/core/IConfigPort.h"
 #include "ports/IWorkspaceService.h"
 
 #include <memory>

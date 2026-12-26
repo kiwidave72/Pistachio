@@ -1,4 +1,4 @@
-#include "adapters/console/TaskProgressReporterConsole.h"
+#include "rootstock/core/TaskProgressReporterConsole.h"
 
 #include <cstdio>
 #include <unordered_set>

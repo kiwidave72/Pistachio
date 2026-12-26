@@ -3,7 +3,7 @@
 #include <memory>
 #include <string>
 #include "domain/Model.h"
-#include "ports/IConfigPort.h"
+#include "rootstock/core/IConfigPort.h"
 
 namespace ports {
 

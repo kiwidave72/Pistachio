@@ -11,7 +11,7 @@
 
 #include "domain/UnifiedAcceleration.h"
 #include "adapters/plugins/ToolpathEnginePlugin/ValidationPhase.h"
-#include "ports/IConfigPort.h"
+#include "rootstock/core/IConfigPort.h"
 
 #include <vector>
 

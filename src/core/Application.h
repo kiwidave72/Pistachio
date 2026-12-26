@@ -12,19 +12,19 @@
 #include "ports/IExporterPort.h"
 #include "ports/IRendererPort.h"
 #include "ports/ISketchResolverPort.h"
-#include "ports/IConfigPort.h"
+#include "rootstock/core/IConfigPort.h"
 #include "ports/ISlicerPort.h"
-#include "core/TaskRunner.h"
-#include "core/IApplication.h"
-#include "core/ServiceRegistry.h"
-#include "ports/IEventBus.h"
-#include "ports/ITaskProgressReporter.h"
+#include "rootstock/core/TaskRunner.h"
+#include "rootstock/core/IApplication.h"
+#include "rootstock/core/ServiceRegistry.h"
+#include "rootstock/core/IEventBus.h"
+#include "rootstock/core/ITaskProgressReporter.h"
 
 #include "core/ViewportRendererRegistry.h"
 
 // Host-owned config store
 
-#include "core/ConfigStore.h"
+#include "rootstock/core/ConfigStore.h"
 #include "domain/ToolpathStore.h"
 #include "domain/Model.h"
 #include "domain/SketchModel.h"

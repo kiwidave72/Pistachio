@@ -2,7 +2,7 @@
 
 #include "UiModuleApi.h"
 #include "core/Application.h"
-#include "ports/IConfigPort.h"
+#include "rootstock/core/IConfigPort.h"
 #include "adapters/ui/ColourUtils.h"
 #include "domain/DataContext.h"
 #include <imgui.h>

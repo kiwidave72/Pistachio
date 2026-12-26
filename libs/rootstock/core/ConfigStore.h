@@ -5,7 +5,7 @@
 #include <vector>
 
 #include <nlohmann/json.hpp>
-#include "ports/IConfigPort.h"
+#include "rootstock/core/IConfigPort.h"
 
 namespace core {
 

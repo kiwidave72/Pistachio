@@ -1,7 +1,7 @@
 #pragma once
 
-#include "adapters/plugins/ServiceModuleLoader.h"
-#include "core/IApplication.h"
+#include "rootstock/core/ServiceModuleLoader.h"
+#include "rootstock/core/IApplication.h"
 
 #include <string>
 #include <vector>

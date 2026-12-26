@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ports/IEventBus.h"
+#include "rootstock/core/IEventBus.h"
 
 #include <unordered_map>
 #include <vector>

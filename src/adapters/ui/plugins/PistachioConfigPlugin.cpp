@@ -1,6 +1,6 @@
 #include "UiModuleApi.h"
 #include "core/Application.h"
-#include "ports/IConfigPort.h"
+#include "rootstock/core/IConfigPort.h"
 #include "adapters/ui/ColourUtils.h"
 #include "ports/IMenuHost.h"
 #include "ports/IRibbonHost.h"

@@ -10,13 +10,13 @@
 // plugins is hidden, or goes to stderr with --verbose.
 // -----------------------------------------------------------------------
 
-#include "adapters/console/TaskProgressReporterConsole.h"
-#include "adapters/plugins/ServiceModuleRegistry.h"
+#include "rootstock/core/TaskProgressReporterConsole.h"
+#include "rootstock/core/ServiceModuleRegistry.h"
 #include "core/Application.h"
 #include "domain/ToolpathBinaryIO.h"
 #include "domain/ToolpathSerialization.h"
 #include "domain/WorkspaceStore.h"
-#include "ports/EventSubscriptions.h"
+#include "rootstock/core/EventSubscriptions.h"
 #include "ports/IStlLibrary.h"
 #include "ports/IWorkspaceService.h"
 

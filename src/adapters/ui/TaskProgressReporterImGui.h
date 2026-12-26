@@ -11,8 +11,8 @@
 // <imgui.h>.
 // -----------------------------------------------------------------------
 
-#include "ports/ITaskProgressReporter.h"
-#include "core/TaskRunner.h"
+#include "rootstock/core/ITaskProgressReporter.h"
+#include "rootstock/core/TaskRunner.h"
 
 #include <imgui.h>
 #include <string>

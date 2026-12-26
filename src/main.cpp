@@ -20,7 +20,7 @@
 #include "adapters/ui/plugins/UiPluginRegistry.h"
 #include "adapters/ui/plugins/UiPluginLoader.h"
 #include "adapters/ui/plugins/UiModuleApi.h"
-#include "adapters/plugins/ServiceModuleRegistry.h"
+#include "rootstock/core/ServiceModuleRegistry.h"
 
 
 #include "adapters/loaders/StlMeshLoader.h"

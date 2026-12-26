@@ -4,15 +4,15 @@
 // TaskProgressReporterConsole.h
 //
 // Headless-safe progress reporter — printf instead of ImGui. Genuinely
-// ImGui-free, safe to compile into pistachio_core.
+// ImGui-free, safe to compile into rootstock_core.
 //
 // Throttled: only prints when a group's rounded percentage or message
 // actually changes since the last display() call, so calling this every
 // tick of a headless loop doesn't spam identical lines.
 // -----------------------------------------------------------------------
 
-#include "ports/ITaskProgressReporter.h"
-#include "core/TaskRunner.h"
+#include "rootstock/core/ITaskProgressReporter.h"
+#include "rootstock/core/TaskRunner.h"
 
 #include <unordered_map>
 #include <string>

@@ -11,7 +11,7 @@
 // bus is destroyed at exit.
 // -----------------------------------------------------------------------
 
-#include "ports/IEventBus.h"
+#include "rootstock/core/IEventBus.h"
 
 #include <string>
 #include <utility>

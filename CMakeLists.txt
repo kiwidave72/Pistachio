@@ -269,6 +269,11 @@ if(USE_OPENCASCADE)
 endif()
 
 # -------------------------
+# Rootstock, the plugin framework. Never includes Pistachio code.
+# -------------------------
+add_subdirectory(libs/rootstock)
+
+# -------------------------
 # pistachio_core (SHARED)
 # -------------------------
 file(GLOB_RECURSE SOLVER_SOURCES
@@ -301,16 +306,11 @@ add_library(pistachio_core SHARED
 
     # Core
     src/core/Application.cpp
-    src/core/ConfigStore.cpp
     src/core/rendering/SketchRenderBuilder.cpp
-    src/core/TaskRunner.cpp
     src/core/ThreadPool.cpp
     src/core/FileDialog.cpp
 
     # Adapters
-    src/adapters/eventbus/EventBus.cpp
-    src/adapters/console/TaskProgressReporterConsole.cpp
-
     src/adapters/loaders/StlMeshLoader.cpp
     src/adapters/loaders/StlLoaderAdapter.cpp
 
@@ -348,6 +348,7 @@ endif()
 
 # Must stay free of ImGui and OpenGL, so that it also works without a window.
 target_link_libraries(pistachio_core PUBLIC
+    rootstock_core
     nlohmann_json
     Threads::Threads
 )
@@ -436,8 +437,6 @@ add_executable(${PROJECT_NAME}
     src/adapters/ui/TaskProgressReporterImGui.cpp
     src/adapters/ui/plugins/UiPluginLoader.cpp
     src/adapters/ui/plugins/UiPluginRegistry.cpp
-    src/adapters/plugins/ServiceModuleLoader.cpp
-    src/adapters/plugins/ServiceModuleRegistry.cpp
 
     # --- OpenGL 3D viewport (offscreen FBO -> ImGui::Image) ---
     src/adapters/rendering/GLLoader.cpp
@@ -740,8 +739,6 @@ endforeach()
 # -------------------------
 add_executable(pistachio_cli
     src/cli/main.cpp
-    src/adapters/plugins/ServiceModuleLoader.cpp
-    src/adapters/plugins/ServiceModuleRegistry.cpp
 )
 
 target_link_libraries(pistachio_cli PRIVATE

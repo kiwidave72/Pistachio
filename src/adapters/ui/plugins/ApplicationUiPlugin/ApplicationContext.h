@@ -1,11 +1,11 @@
 #pragma once
 
-#include "core/IApplication.h"
-#include "core/ServiceRegistry.h"
+#include "rootstock/core/IApplication.h"
+#include "rootstock/core/ServiceRegistry.h"
 #include "domain/ModelCache.h"
 #include "domain/WorkspaceStore.h"
-#include "ports/IConfigPort.h"
-#include "ports/IEventBus.h"
+#include "rootstock/core/IConfigPort.h"
+#include "rootstock/core/IEventBus.h"
 #include "ports/INavigation.h"
 #include "ports/IRecentWorkspaces.h"
 #include "ports/IStlLibrary.h"

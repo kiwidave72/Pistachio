@@ -1,4 +1,4 @@
-#include "core/ConfigStore.h"
+#include "rootstock/core/ConfigStore.h"
 
 #include <fstream>
 #include <algorithm>
