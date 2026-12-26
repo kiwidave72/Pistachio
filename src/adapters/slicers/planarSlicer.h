@@ -1,7 +1,7 @@
 #pragma once
 #include "ports/ISlicerPort.h"
-#include "core/ConfigStore.h"
-#include "ports/IConfigPort.h"
+#include "rootstock/core/ConfigStore.h"
+#include "rootstock/core/IConfigPort.h"
 
 namespace adapters
 {

@@ -6,7 +6,7 @@
 
 #include <glm/vec3.hpp>
 
-#include "adapters/ui/IGuiHost.h"
+#include "rootstock/ui/IGuiHost.h"
 #include "adapters/ui/SketchTooling.h"
 #include "adapters/rendering/Sketch3DPlane.h"
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ports/IConfigPort.h"
+#include "rootstock/core/IConfigPort.h"
 #include "ports/IRecentWorkspaces.h"
 
 #include <cstddef>

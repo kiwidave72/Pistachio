@@ -2,18 +2,18 @@
 #include <windows.h>
 #endif
 
-#include "adapters/plugins/ServiceModuleApi.h"
-#include "core/TaskRunner.h"
-#include "core/IApplication.h"
-#include "core/ServiceRegistry.h"
+#include "rootstock/core/ServiceModuleApi.h"
+#include "rootstock/core/TaskRunner.h"
+#include "rootstock/core/IApplication.h"
+#include "rootstock/core/ServiceRegistry.h"
 #include "core/ParallelFor.h"
 
 #include "domain/ModelCache.h"
 #include "domain/WorkspaceStore.h"
 #include "domain/ToolpathStore.h"
-#include "ports/IConfigPort.h"
-#include "ports/IEventBus.h"
-#include "ports/EventSubscriptions.h"
+#include "rootstock/core/IConfigPort.h"
+#include "rootstock/core/IEventBus.h"
+#include "rootstock/core/EventSubscriptions.h"
 #include "adapters/plugins/ToolpathEnginePlugin/ImportPhase.h"
 #include "adapters/plugins/ToolpathEnginePlugin/LayerHeights.h"
 #include "adapters/plugins/ToolpathEnginePlugin/ValidationPhase.h"
@@ -480,14 +480,14 @@ private:
 // Required exports
 // -----------------------------------------------------------------------
 extern "C" __declspec(dllexport)
-IServiceModule* pistachio_create_service_module()
+IServiceModule* rootstock_create_service_module()
 {
-    printf("[ToolpathEngine] pistachio_create_service_module called\n");
+    printf("[ToolpathEngine] rootstock_create_service_module called\n");
     return new ToolpathEnginePlugin();
 }
 
 extern "C" __declspec(dllexport)
-void pistachio_destroy_service_module(IServiceModule* m) { delete m; }
+void rootstock_destroy_service_module(IServiceModule* m) { delete m; }
 
 static const ServicePluginManifestV1 g_manifest = {
     sizeof(ServicePluginManifestV1), 1,
@@ -495,4 +495,4 @@ static const ServicePluginManifestV1 g_manifest = {
 };
 
 extern "C" __declspec(dllexport)
-const ServicePluginManifestV1* pistachio_get_service_manifest() { return &g_manifest; }
+const ServicePluginManifestV1* rootstock_get_service_manifest() { return &g_manifest; }

@@ -10,13 +10,12 @@
 // plugins is hidden, or goes to stderr with --verbose.
 // -----------------------------------------------------------------------
 
-#include "adapters/console/TaskProgressReporterConsole.h"
-#include "adapters/plugins/ServiceModuleRegistry.h"
+#include "rootstock/core/TaskProgressReporterConsole.h"
 #include "core/Application.h"
 #include "domain/ToolpathBinaryIO.h"
 #include "domain/ToolpathSerialization.h"
 #include "domain/WorkspaceStore.h"
-#include "ports/EventSubscriptions.h"
+#include "rootstock/core/EventSubscriptions.h"
 #include "ports/IStlLibrary.h"
 #include "ports/IWorkspaceService.h"
 
@@ -195,7 +194,7 @@ namespace {
         subscriptions.add(eventBus, "toolpathStore.updated", [&](const std::string&) { sliced = true; });
 
         eventBus.publish("run.pipeline", buildPlateId);
-        finishTasks(*app.taskRunner, reporter);
+        finishTasks(app.taskRunner(), reporter);
 
         auto toolpath = require<domain::v1::ToolpathStore>(services, "toolpath store").get();
         if (!sliced || !toolpath) throw std::runtime_error("slicing failed, use --verbose to see why");
@@ -214,9 +213,9 @@ namespace {
         // Workspaces find their parts in the library. The folder is only set
         // for this run: IStlLibrary::setFolder() would save it.
         if (!options.library.empty())
-            app.getConfig()->set("slicer.library", "folder", std::filesystem::path(options.library).u8string());
+            app.config().set("slicer.library", "folder", std::filesystem::path(options.library).u8string());
         library.scan();
-        finishTasks(*app.taskRunner, reporter);
+        finishTasks(app.taskRunner(), reporter);
         if (library.status().failed)
             throw std::runtime_error("could not scan the STL folder " + library.folder());
         fprintf(out, "STL library: %d file(s) in %s\n", library.status().fileCount, library.folder().c_str());
@@ -317,13 +316,11 @@ int main(int argc, char** argv)
         FILE* out = takeOverStdout(options.verbose);
 
         core::Application app;
-        ServiceModuleRegistry plugins;
         try
         {
-            if (!app.initialize()) throw std::runtime_error(app.getStatus());
             app.attachTaskProgressReporter(
-                std::make_unique<adapters::console::TaskProgressReporterConsole>(*app.taskRunner));
-            plugins.loadAll(app);
+                std::make_unique<adapters::console::TaskProgressReporterConsole>(app.taskRunner()));
+            if (!app.initialize()) throw std::runtime_error(app.getStatus());
             run(app, options, out);
         }
         catch (const std::exception& e)
@@ -333,9 +330,7 @@ int main(int argc, char** argv)
             exitCode = 1;
         }
 
-        // Tasks are code inside the plugins, so they have to end first.
         app.shutdown();
-        plugins.unloadAll(app);
         fclose(out);
     }
     catch (const std::exception& e)

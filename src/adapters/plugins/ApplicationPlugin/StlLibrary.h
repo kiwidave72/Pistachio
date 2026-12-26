@@ -2,8 +2,8 @@
 
 #include "domain/ModelCache.h"
 #include "domain/Project.h"
-#include "ports/IConfigPort.h"
-#include "ports/IEventBus.h"
+#include "rootstock/core/IConfigPort.h"
+#include "rootstock/core/IEventBus.h"
 #include "ports/IStlLibrary.h"
 
 #include <memory>

@@ -19,7 +19,7 @@
 
 #include "domain/AdvancedTopology.h"
 #include "domain/Toolpath.h"
-#include "ports/IConfigPort.h"
+#include "rootstock/core/IConfigPort.h"
 #include "domain/WallGenerationResult.h"
 
 #include <vector>

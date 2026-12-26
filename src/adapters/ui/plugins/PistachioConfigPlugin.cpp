@@ -1,11 +1,10 @@
-#include "UiModuleApi.h"
-#include "core/Application.h"
-#include "ports/IConfigPort.h"
+#include "rootstock/ui/UiModuleApi.h"
+#include "rootstock/core/IConfigPort.h"
 #include "adapters/ui/ColourUtils.h"
-#include "ports/IMenuHost.h"
-#include "ports/IRibbonHost.h"
-#include "adapters/ui/HostMenuRibbonImp.h"
-#include "adapters/ui/ContributionRegistry.h"
+#include "rootstock/ui/IMenuHost.h"
+#include "rootstock/ui/IRibbonHost.h"
+#include "rootstock/ui/HostMenuRibbonImp.h"
+#include "rootstock/ui/ContributionRegistry.h"
 
 #include <imgui.h>
 #include <cstdio>
@@ -38,11 +37,10 @@ public:
     PistachioConfigPlugin() = default;
     ~PistachioConfigPlugin() override = default;
 
-    void onLoad(UiHostServices& svc, domain::DataContext& dataContext) override
+    void onLoad(UiHostServices& svc) override
     {
 
         printf("[ConfigPlugin] onLoad\n");
-        m_app = reinterpret_cast<core::Application*>(svc.app);
         m_config = reinterpret_cast<ports::IConfigPort*>(svc.config);
         m_registry = reinterpret_cast<adapters::ContributionRegistry*>(svc.registry);
 
@@ -69,7 +67,7 @@ public:
 
     }
 
-    void onUnload(UiHostServices& svc,domain::DataContext& dataContext ) override
+    void onUnload(UiHostServices& svc) override
     {
         printf("[ConfigPlugin] onUnload\n");
         auto* registry = reinterpret_cast<adapters::ContributionRegistry*>(svc.registry);
@@ -79,17 +77,15 @@ public:
         m_menuContrib = nullptr;
         m_ribbonContrib = nullptr;
         m_registry = nullptr;
-        m_app = nullptr;
         m_config = nullptr;
     }
 
-    void render(UiHostServices&,domain::DataContext& dataContext) override
+    void render(UiHostServices&) override
     {
         renderConfigEditor();
     }
 
 private:
-    core::Application* m_app = nullptr;
     ports::IConfigPort* m_config = nullptr;
     adapters::ContributionRegistry* m_registry = nullptr;
     ports::MenuContribution* m_menuContrib = nullptr;
@@ -453,7 +449,7 @@ private:
             ImGui::SameLine(); ImGui::Checkbox("Only Modified", &s_onlyModified);
             ImGui::SameLine(); ImGui::Checkbox("Icons", &s_showIcons);
             ImGui::SameLine();
-            if (ImGui::Button("Save") && m_app) m_app->saveConfigNow();
+            if (ImGui::Button("Save")) m_config->save();
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Save to pistachio.config.json");
             ImGui::SameLine();
             if (ImGui::Button("Reset Filtered")) {
@@ -633,10 +629,10 @@ private:
 // Required exports
 // -----------------------------------------------------------------------
 extern "C" __declspec(dllexport)
-IUiModule* pistachio_create_ui_module() { return new PistachioConfigPlugin(); }
+IUiModule* rootstock_create_ui_module() { return new PistachioConfigPlugin(); }
 
 extern "C" __declspec(dllexport)
-void pistachio_destroy_ui_module(IUiModule* m) { delete m; }
+void rootstock_destroy_ui_module(IUiModule* m) { delete m; }
 
 static const UiPluginManifestV1 g_manifest = {
     sizeof(UiPluginManifestV1), 1,
@@ -644,4 +640,4 @@ static const UiPluginManifestV1 g_manifest = {
 };
 
 extern "C" __declspec(dllexport)
-const UiPluginManifestV1* pistachio_get_ui_manifest() { return &g_manifest; }
+const UiPluginManifestV1* rootstock_get_ui_manifest() { return &g_manifest; }

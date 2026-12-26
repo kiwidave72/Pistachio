@@ -2,8 +2,8 @@
 
 #include "core/commands/CommandHistory.h"
 #include "domain/ModelCache.h"
-#include "ports/IConfigPort.h"
-#include "ports/IEventBus.h"
+#include "rootstock/core/IConfigPort.h"
+#include "rootstock/core/IEventBus.h"
 #include "ports/IWorkspaceHistory.h"
 
 #include <unordered_map>

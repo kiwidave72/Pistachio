@@ -24,7 +24,7 @@
 // -----------------------------------------------------------------------
 
 #include "Workspace.h"
-#include "ports/IEventBus.h"
+#include "rootstock/core/IEventBus.h"
 
 #include <functional>
 #include <memory>

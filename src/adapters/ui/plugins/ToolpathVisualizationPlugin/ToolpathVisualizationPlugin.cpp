@@ -1,14 +1,14 @@
-#include "adapters/ui/plugins/UiModuleApi.h"
+#include "rootstock/ui/UiModuleApi.h"
 #include "adapters/ui/plugins/ToolpathVisualizationPlugin/TestGridGLRender.h"
 #include "adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathRibbonGLRender.h"
 #include "adapters/ui/plugins/ToolpathVisualizationPlugin/DebugComparisonGLRender.h"
 
-#include "core/IApplication.h"
+#include "rootstock/core/IApplication.h"
 #include "ports/IViewportRendererRegistry.h"
-#include "ports/IConfigPort.h"
-#include "core/ServiceRegistry.h"
-#include "ports/IEventBus.h"
-#include "ports/EventSubscriptions.h"
+#include "rootstock/core/IConfigPort.h"
+#include "rootstock/core/ServiceRegistry.h"
+#include "rootstock/core/IEventBus.h"
+#include "rootstock/core/EventSubscriptions.h"
 #include "domain/ToolpathStore.h"
 #include "domain/ToolpathBinaryIO.h"
 
@@ -33,7 +33,7 @@
 class ToolpathVisualizationPlugin final : public IUiModule
 {
 public:
-    void onLoad(UiHostServices& svc, domain::DataContext& dataContext) override
+    void onLoad(UiHostServices& svc) override
     {
         printf("[ToolpathVisualization] onLoad\n");
 
@@ -113,7 +113,7 @@ public:
             });
     }
 
-    void onUnload(UiHostServices& svc, domain::DataContext& dataContext) override
+    void onUnload(UiHostServices& svc) override
     {
         printf("[ToolpathVisualization] onUnload\n");
         m_subscriptions.clear();
@@ -128,7 +128,7 @@ public:
         m_testGrid.reset();
     }
 
-    void render(UiHostServices& svc, domain::DataContext& dataContext) override
+    void render(UiHostServices& svc) override
     {
         // Deliberately empty — see header comment.
     }
@@ -146,16 +146,16 @@ private:
 // -----------------------------------------------------------------------
 // Required exports
 // -----------------------------------------------------------------------
-IUiModule* pistachio_create_ui_module()
+IUiModule* rootstock_create_ui_module()
 {
     return new ToolpathVisualizationPlugin();
 }
 
-void pistachio_destroy_ui_module(IUiModule* m) { delete m; }
+void rootstock_destroy_ui_module(IUiModule* m) { delete m; }
 
 static const UiPluginManifestV1 g_manifest = {
     sizeof(UiPluginManifestV1), 1,
     "pistachio.toolpath_visualization", "Toolpath Visualization", "0.1.0", "Slicer"
 };
 
-const UiPluginManifestV1* pistachio_get_ui_manifest() { return &g_manifest; }
+const UiPluginManifestV1* rootstock_get_ui_manifest() { return &g_manifest; }

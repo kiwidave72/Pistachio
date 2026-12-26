@@ -2,13 +2,12 @@
 #include <windows.h>
 #include "core/Application.h"
 #include "adapters/ui/ImGuiAdapter.h"
-#include "adapters/ui/IGuiHost.h"
-#include "adapters/ui/plugins/UiModuleApi.h"
-#include "ports/IConfigPort.h"
+#include "rootstock/ui/IGuiHost.h"
+#include "rootstock/ui/UiModuleApi.h"
+#include "rootstock/core/IConfigPort.h"
 #include "adapters/ui/ColourUtils.h"
 #include "core/Mesh.cpp"
 
-#include "domain/DataContext.h"
 
 #include <iostream>
 #include <sstream>
@@ -32,7 +31,7 @@ public:
     PistachioUiModule() = default;
     ~PistachioUiModule() override = default;
 
-    void onLoad(UiHostServices& svc, domain::DataContext& dataContext) override {
+    void onLoad(UiHostServices& svc) override {
         if (m_adapter) {
             printf("[UiModule] NO m_adapter \n");
 
@@ -46,7 +45,7 @@ public:
 
         printf("[UiModule] onLoad: setting up app,win,host, and adapture\n");
 
-        auto* app = reinterpret_cast<core::Application*>(svc.app);
+        auto* app = static_cast<core::Application*>(svc.application);
         m_app = app;
         auto* win = reinterpret_cast<GLFWwindow*>(svc.window);
         auto* host = reinterpret_cast<IGuiHost*>(svc.guiHost);
@@ -135,12 +134,12 @@ public:
         printf("[UiModule] onLoad: done\n");
     }
 
-    void onUnload(UiHostServices& svc, domain::DataContext& dataContext) override {
-        auto* app = reinterpret_cast<core::Application*>(svc.app);
+    void onUnload(UiHostServices& svc) override {
+        auto* app = static_cast<core::Application*>(svc.application);
         if (app) {
 
-            printf("[UIModule] unload: calling dropToolbarMenus\n");
-            app->dropToolbarMenus();
+            printf("[UIModule] unload: calling setMenubarCallback\n");
+            app->setMenubarCallback([]() {});
             
             printf("[UIModule] unload: calling setRibbonbarCallback\n");
             app->setRibbonbarCallback([]() {});
@@ -151,7 +150,7 @@ public:
         m_config = nullptr;
     }
 
-    void render(UiHostServices&, domain::DataContext& dataContext) override {
+    void render(UiHostServices&) override {
         if (!m_adapter) return;
         IM_ASSERT(ImGui::GetCurrentContext() != nullptr);
         IM_ASSERT(ImGui::GetFrameCount() >= 0); // should be increasing each frame
@@ -1223,12 +1222,12 @@ private:
 // ------------------------------
 // Required exports the loader wants
 // ------------------------------
-PISTACHIO_UI_EXPORT IUiModule* pistachio_create_ui_module()
+ROOTSTOCK_UI_EXPORT IUiModule* rootstock_create_ui_module()
 {
     return new PistachioUiModule();
 }
 
-PISTACHIO_UI_EXPORT void pistachio_destroy_ui_module(IUiModule* m)
+ROOTSTOCK_UI_EXPORT void rootstock_destroy_ui_module(IUiModule* m)
 {
     delete m;
 }
@@ -1246,7 +1245,7 @@ static const UiPluginManifestV1 g_manifest = {
     "Sketching"
 };
 
-PISTACHIO_UI_EXPORT const UiPluginManifestV1* pistachio_get_ui_manifest()
+ROOTSTOCK_UI_EXPORT const UiPluginManifestV1* rootstock_get_ui_manifest()
 {
     return &g_manifest;
 }

@@ -1,7 +1,7 @@
 #include "adapters/plugins/ApplicationPlugin/StlLibrary.h"
 
 #include "adapters/scanning/CachedFolderScanner.h"
-#include "core/TaskRunner.h"
+#include "rootstock/core/TaskRunner.h"
 
 #include <nlohmann/json.hpp>
 

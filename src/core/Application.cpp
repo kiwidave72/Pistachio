@@ -1,6 +1,5 @@
 
 #include "core/Application.h"
-#include "adapters/eventbus/EventBus.h"
 #include "domain/WorkspaceStore.h"
 #include <algorithm>
 #include <variant>
@@ -13,7 +12,7 @@
 namespace core {
 
     Application::Application()
-        : m_statusMessage("Ready"),
+        : Runtime("pistachio.config.json"),
         m_isLoading(false),
         m_loadingProgress(0.0f){
     }
@@ -21,81 +20,31 @@ namespace core {
         if (m_loadingThread.joinable()) {
             m_loadingThread.join();
         }
+        releaseUIAdapter();
     }
-    
-    void Application::registerCoreServices() {
-        m_services.registerService<ports::IConfigPort>(getConfig());
-        m_services.registerService<TaskRunner>(taskRunner.get());
 
-        m_eventBus = std::make_unique<adapters::EventBus>();
-        m_services.registerService<ports::IEventBus>(m_eventBus.get());
-
+    bool Application::registerServices() {
         m_modelCache = std::make_unique<domain::v1::ModelCache>();
-        m_services.registerService<domain::v1::ModelCache>(m_modelCache.get());
+        services().registerService<domain::v1::ModelCache>(m_modelCache.get());
 
-        m_workspaceStore = std::make_unique<domain::v1::WorkspaceStore>(m_eventBus.get());
-        m_services.registerService<domain::v1::WorkspaceStore>(m_workspaceStore.get());
+        m_workspaceStore = std::make_unique<domain::v1::WorkspaceStore>(&eventBus());
+        services().registerService<domain::v1::WorkspaceStore>(m_workspaceStore.get());
 
         m_viewportRendererRegistry = std::make_unique<core::ViewportRendererRegistry>();
-        m_services.registerService<ports::IViewportRendererRegistry>(m_viewportRendererRegistry.get());
+        services().registerService<ports::IViewportRendererRegistry>(m_viewportRendererRegistry.get());
 
- 
-        m_toolpathStore = std::make_unique<domain::v1::ToolpathStore>(m_eventBus.get());
-        m_services.registerService<domain::v1::ToolpathStore>(m_toolpathStore.get());
-    }
-    void Application::attachTaskProgressReporter(std::unique_ptr<ports::ITaskProgressReporter> reporter)
-    {
-        m_taskProgressReporter = std::move(reporter);
-        m_services.registerService<ports::ITaskProgressReporter>(m_taskProgressReporter.get());
-    }
+        m_toolpathStore = std::make_unique<domain::v1::ToolpathStore>(&eventBus());
+        services().registerService<domain::v1::ToolpathStore>(m_toolpathStore.get());
 
-    void Application::setSlicerAdapter(std::unique_ptr<ports::ISlicerPort> slicer) {
-        m_slicerAdapter = std::move(slicer);
-    }
-
-    void Application::setResolverAdapter(std::unique_ptr<ports::ISketchResolverPort> resolver) {
-        m_resolverAdapter = std::move(resolver);
-    }
-
-    void Application::setUIAdapter(std::unique_ptr<ports::IUIPort> uiAdapter) {
-        m_uiAdapter = std::move(uiAdapter);
-    }
-
-    void Application::setRenderer(std::unique_ptr<ports::IRendererPort> renderer) {
-        m_renderer = std::move(renderer);
-    }
-
-    void Application::addFileLoader(std::unique_ptr<ports::IFileLoaderPort> loader) {
-        m_loaders.push_back(std::move(loader));
-    }
- 
-    void Application::addExporter(std::unique_ptr<ports::IExporterPort> exporter) {
-        m_exporters.push_back(std::move(exporter));
-    }
-
-     
-
-    bool Application::initialize() {
-        std::cout << "\n=== APPLICATION INITIALIZATION ===" << std::endl;
-
-        initializeConfig();
-        registerCoreServices();
-
-        // ------------------------------------------------------------
-        // 1) Slicer  MAY NEED TO MOVE
-        // ------------------------------------------------------------
-
-        if (m_slicerAdapter && !m_slicerAdapter->initialize(m_config)) {
-            m_statusMessage = "Error: Failed to initialize slicer";
+        if (m_slicerAdapter && !m_slicerAdapter->initialize(config())) {
+            updateStatus("Error: Failed to initialize slicer");
             std::cout << "[X] Slicer initialization failed" << std::endl;
             return false;
         }
 
-        // ------------------------------------------------------------
-        // 2) Renderer (creates window + GL context)
-        // ------------------------------------------------------------
+        // Creates its own window and GL context, before the UI adapter.
         if (m_renderer && !m_renderer->initialize()) {
-            m_statusMessage = "Error: Failed to initialize renderer";
+            updateStatus("Error: Failed to initialize renderer");
             std::cout << "[X] Renderer initialization failed" << std::endl;
             return false;
         }
@@ -108,29 +57,41 @@ namespace core {
                 << std::endl;
         }
 
-        // ------------------------------------------------------------
-        // 3) UI adapter AFTER window/context exists
-        // ------------------------------------------------------------
-        if (!m_uiAdapter) {
-            std::cout << "[OK] No UI adapter, running without a window" << std::endl;
-        }
-        else if (!m_uiAdapter->initialize()) {
-            m_statusMessage = "Error: Failed to initialize UI";
-            std::cout << "[X] UI initialization failed" << std::endl;
-            return false;
-        }
-        else {
-            std::cout << "[OK] UI initialized" << std::endl;
-        }
-
         // Ensure there's always a sketch document so the 2D sketch UI has something to show.
         if (!m_sketchDoc) {
             createDefaultSketchDocument();
         }
-
-        m_statusMessage = "Application initialized";
-        std::cout << "=================================\n" << std::endl;
         return true;
+    }
+
+    void Application::beforeShutdown() {
+        if (m_loadingThread.joinable()) {
+            m_loadingThread.join();
+        }
+
+        if (m_renderer) {
+            m_renderer->shutdown();
+        }
+    }
+
+    void Application::setSlicerAdapter(std::unique_ptr<ports::ISlicerPort> slicer) {
+        m_slicerAdapter = std::move(slicer);
+    }
+
+    void Application::setResolverAdapter(std::unique_ptr<ports::ISketchResolverPort> resolver) {
+        m_resolverAdapter = std::move(resolver);
+    }
+
+    void Application::setRenderer(std::unique_ptr<ports::IRendererPort> renderer) {
+        m_renderer = std::move(renderer);
+    }
+
+    void Application::addFileLoader(std::unique_ptr<ports::IFileLoaderPort> loader) {
+        m_loaders.push_back(std::move(loader));
+    }
+ 
+    void Application::addExporter(std::unique_ptr<ports::IExporterPort> exporter) {
+        m_exporters.push_back(std::move(exporter));
     }
 
     void Application::createDefaultSketchDocument() {
@@ -190,91 +151,6 @@ namespace core {
         m_sketchDoc = std::move(doc);
 
         updateStatus("Created default sketch document");
-    }
-
-    void Application::run() {
-        if (!m_uiAdapter) return;
-
-
-        //// Trigger hot reload 3 seconds after startup for testing
-        //std::thread([this]() {
-        //    std::this_thread::sleep_for(std::chrono::seconds(5));
-        //    printf("[Application] auto-triggering hot reload\n");
-        //     m_uiAdapter->requestHotReloadUiPlugin();
-        //    }).detach();
-
-      
-
-        std::cout << "Starting main loop...\n" << std::endl;
-
-
-
-        while (!m_uiAdapter->shouldClose()) {
-            m_uiAdapter->beginFrame();
-
-            // UI adapter will call renderer in DrawViewport()
-            m_uiAdapter->render();
-            
-            
-
-            m_uiAdapter->endFrame();
-        }
-
-
-    }
-
-    void Application::shutdown() {
-        // Everything below can wait for background work, with the window still
-        // on screen. This shows that the app is closing.
-        if (m_uiAdapter) m_uiAdapter->showWaitCursor();
-
-        if (m_loadingThread.joinable()) {
-            m_loadingThread.join();
-        }
-
-        if (m_renderer) {
-            m_renderer->shutdown();
-        }
-
-        // Before the UI adapter, which unloads the plugins the tasks belong to.
-        taskRunner->shutdown();
-
-        if (m_uiAdapter) {
-            m_uiAdapter->shutdown();
-
-            // Best-effort persist user config values. Not without a UI: values
-            // set by the command line are only for that run.
-            (void)m_config.saveToFile(m_configPath);
-        }
-
-        m_statusMessage = "Application shut down";
-    }
-
-    void Application::updateStatus(const std::string& message) {
-        std::lock_guard<std::mutex> lock(m_statusMutex);
-        m_statusMessage = message;
-    }
-
-    void Application::setRibbonbarCallback(const std::function<void()>& ribbonbarCallback)
-    {
-        if (m_uiAdapter) {
-
-            printf("[application] setRibbonbarCallback: calling m_uiAdapter.setRibbonbarCallback.\n");
-            printf("[application] setRibbonbarCallback: m_uiAdapter=%p\n", (void*)m_uiAdapter.get());
-
-           
-            m_uiAdapter-> setRibbonbarCallback(ribbonbarCallback);
-            printf("[application] setRibbonbarCallback: calling m_uiAdapter.setRibbonbarCallback.Done.\n");
-        }
-        else {
-            printf("[application] setRibbonbarCallback: FAILED .\n");
-
-        }
-    }
-
-    void Application::saveConfigNow()
-    {
-        (void)m_config.saveToFile(m_configPath);
     }
 
     bool Application::loadFile(const std::string& filepath) {
@@ -352,24 +228,24 @@ namespace core {
 
     bool Application::exportFile(const std::string& filepath, const std::string& format) {
         if (!m_currentModel || m_currentModel->isEmpty()) {
-            m_statusMessage = "Error: No model to export";
+            updateStatus("Error: No model to export");
             return false;
         }
 
         auto exporter = findExporterForFormat(format);
         if (!exporter) {
-            m_statusMessage = "Error: No exporter found for format: " + format;
+            updateStatus("Error: No exporter found for format: " + format);
             return false;
         }
 
         try {
             if (exporter->exportModel(*m_currentModel, filepath)) {
-                m_statusMessage = "Exported: " + filepath;
+                updateStatus("Exported: " + filepath);
                 return true;
             }
         }
         catch (const std::exception& e) {
-            m_statusMessage = "Error exporting file: " + std::string(e.what());
+            updateStatus("Error exporting file: " + std::string(e.what()));
         }
 
         return false;
@@ -385,11 +261,6 @@ namespace core {
     ports::ISlicerPort* Application::getSlicer()  {
         return m_slicerAdapter.get();
     }
-    std::string Application::getStatus() const {
-        std::lock_guard<std::mutex> lock(m_statusMutex);
-        return m_statusMessage;
-    }
-
     bool Application::isLoading() const {
         return m_isLoading;
     }
@@ -414,10 +285,6 @@ namespace core {
             }
         }
         return nullptr;
-    }
-    void Application::dropToolbarMenus() {
-        m_uiAdapter->setMenubarCallback([]() {});
-
     }
     bool Application::runSolver() {
         std::cout << "\n=== RUNING BASIC RESOLVER ===" << std::endl;
@@ -538,23 +405,23 @@ namespace core {
         return m_sketchDoc;
     }
 
-    void Application::initializeConfig() {
+    void Application::registerSettings() {
         // Register a few host-level settings.
         // These persist even if the UI plugin hot-reloads.
         using ports::SettingInfo;
         using ports::SettingType;
         using ports::NamespaceInfo;
 
-        m_config.registerNamespace(NamespaceInfo("pistachio.UI.theme.selections", "pistachio", "", "", 0));
+        config().registerNamespace(NamespaceInfo("pistachio.UI.theme.selections", "pistachio", "", "", 0));
        
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "pistachio.UI.theme.selections.0", "name", "name", "UI theme name", "UI", SettingType::String, "DARK", "", false
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "pistachio.UI.theme.selections.1", "name", "name", "UI theme name", "UI", SettingType::String, "WHITE", "", false
         ));
 
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "pistachio.UI", "theme", "Theme", "UI theme name", "UI", SettingType::Enum, "DARK", "pistachio.UI.theme.selections", false
         ));
 
@@ -564,18 +431,18 @@ namespace core {
 
       
 
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "pistachio.Sketch", "grid.spacing", "Grid spacing", "Grid spacing in sketch units", "Sketch", SettingType::Float, 10.0, "", false
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "pistachio.Sketch", "snap.enabled", "Snap", "Enable snapping in the sketch canvas", "Sketch", SettingType::Bool, true, "", false
         ));
 
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "pistachio.Render", "msaa.samples", "MSAA samples", "Multisample AA samples (restart may be required)", "Rendering", SettingType::Int, 4,"", true
         ));
 
-        /* m_config.registerSetting(SettingInfo(
+        /* config().registerSetting(SettingInfo(
              "plugin.Render", "plugin.msaa.samples", "MSAA samples", "Multisample AA samples (restart may be required)", "Render", SettingType::Int, 4, true
          ));*/
 
@@ -583,52 +450,52 @@ namespace core {
 
 
 
-        m_config.registerNamespace(NamespaceInfo("slicer.Settings", "slicer", "Slicer Settings", "", 0));
+        config().registerNamespace(NamespaceInfo("slicer.Settings", "slicer", "Slicer Settings", "", 0));
 
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "slicer.Settings", "bed.size.X", "Bed Size X", "Printable Bed Size in X", "Printable Bed Size", SettingType::Int, 250,"", false
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "slicer.Settings", "bed.size.Y", "Bed Size Y", "Printable Bed Size in Y", "Printable Bed Size", SettingType::Int, 250, "",false
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "slicer.Settings", "bed.size.Z", "Bed Size Z", "Printable height above the bed", "Printable Bed Size", SettingType::Int, 300, "", false
         ));
 
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "slicer.Settings", "bed.temp", "Bed Temp C", "Bed Temp in C", "", SettingType::Int, 250, "",false
         ));
 
 
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "slicer.Settings", "slicer.firstLayerHeight", "First Layer Height", "", SettingType::Float, 0.2, "",false
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "slicer.Settings", "slicer.layerHeight", "Layer Height", "", SettingType::Float, 0.2, "", false
         ));
         
 
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "slicer.Settings", "slicer.wallCount", "Wall Count", "Number of perimeter loops", "Walls", SettingType::Int, 2, "", false
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "slicer.Settings", "slicer.topLayerCount", "Top Layers", "Solid layers before top surface", "Walls", SettingType::Int, 4, "", false
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "slicer.Settings", "slicer.bottomLayerCount", "Bottom Layers", "Solid layers before infill begins", "Walls", SettingType::Int, 4, "", false
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "slicer.Settings", "slicer.maxSpeed", "Max Speed", "Global speed ceiling (mm/s) — may be overridden by printer/kinematics profile later", "Speed", SettingType::Float, 100.0, "", false
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "slicer.Settings", "slicer.infill", "Infill", "Which registered infill strategy is currently in use", "Infill", SettingType::String, "rectilinear", "", false
         ));
 
         
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "slicer.infill.rectilinear.settings", "density", "Infill Density", "Percentage fill (0-100)", "Infill", SettingType::Float, 20.0, "", false
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             "slicer.infill.rectilinear.settings", "angle", "Infill Angle", "Degrees, alternates 90 per layer for cross-hatching", "Infill", SettingType::Float, 45.0, "", false
         ));
 
@@ -637,33 +504,6 @@ namespace core {
 
         initializeConfigToolhead(0);
         initializeConfigToolhead(1);
-
-
-        
-        std::vector<ports::SettingInfo> allSettings = m_config.listSettings();
-
-        std::cout << "=== CONFIGURATION INITIALIZATION ===" << std::endl;
-
-        std::cout << "=== Settings ===" << std::endl;
-
-        for (const auto& s : allSettings)
-        {
-            std::cout << s.ns << "->" << s.key << std::endl;
-        }
-        
-        std::cout << "=== Namespaces ===" << std::endl;
-        std::vector<ports::NamespaceInfo> allNamespaces = m_config.listNamespaces();
-        for (const auto& s : allNamespaces)
-        {
-            std::cout << s.ns << "->" << s.parentNs << "->" << s.displayName << std::endl;
-        }
-
-        std::cout << "=== CONFIGURATION END ===" << std::endl;
-
-        // Load persisted config (values only). Settings metadata is registered
-        // by the host and by plugins at runtime.
-        (void)m_config.loadFromFile(m_configPath);
-        std::cout << "=== CONFIGURATION FILE LOADED ===" << std::endl;
     }
 
     void Application::initializeConfigFilament(int index,std::string name )  {
@@ -675,18 +515,18 @@ namespace core {
 
         std::string ns = "filament.Settings." + std::to_string(index);
          
-        m_config.registerNamespace(NamespaceInfo(ns , "filament.Settings", "Filament " + std::to_string(index), "", 0));
-        m_config.registerNamespace(NamespaceInfo(ns +".generalSettings", ns, "General Settings"));
+        config().registerNamespace(NamespaceInfo(ns , "filament.Settings", "Filament " + std::to_string(index), "", 0));
+        config().registerNamespace(NamespaceInfo(ns +".generalSettings", ns, "General Settings"));
 
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             ns + ".generalSettings", "name", "Filament Name", "Generic ABS,PLA,ect", "", SettingType::String, name, "", false
         ));
 
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             ns + ".generalSettings", "colour", "Filament Colour", "", "", SettingType::Colour,"#FF6600FF", "", false
         ));
 
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             ns + ".generalSettings", "temp", "Filament Temp", "", "", SettingType::Int, 230, "",false
         ));
 
@@ -700,44 +540,44 @@ namespace core {
 
         std::string ns = "slicer.toolheads." + std::to_string(index);
 
-        m_config.registerNamespace(NamespaceInfo(ns, "slicer.toolheads", "Toolhead " + std::to_string(index), "toolicon", 0));
-        m_config.registerNamespace(NamespaceInfo(ns + ".generalSettings", ns, "General Settings"));
+        config().registerNamespace(NamespaceInfo(ns, "slicer.toolheads", "Toolhead " + std::to_string(index), "toolicon", 0));
+        config().registerNamespace(NamespaceInfo(ns + ".generalSettings", ns, "General Settings"));
 
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             ns +".generalSettings", "nozzle.size", "Nozzle Size", "Nozzle Size (0.2 mm, 0.4 mm, 0.5 mm) - Description", "Tool Head "+ std::to_string(index) +" Nozzle", SettingType::Float, 0.2, "",false
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             ns+".generalSettings", "hotEndMaxTemp", "HotEnd Max Temp C", "HotEnd Max Temp C - Description", "Tool Head " + std::to_string(index) + " HotEnd", SettingType::Int, 250, "", false
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             ns + ".generalSettings", "hotEndFanSpeed", "HotEnd Fan Speed", "HotEnd Fan Speed - Description", "Tool Head " + std::to_string(index) + " HotEnd", SettingType::Int, 250, "", false
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             ns + ".generalSettings", "hotEndFanSpeedLayers", "HotEnd Fan Speed Override Layers", "HotEnd Fan Speed for layers - Description", "Tool Head " + std::to_string(index) + " HotEnd Fan Speed Overrides", SettingType::String, "0,1,2,3", "", true
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             ns + ".generalSettings", "hotEndFanSpeedLayersSpeed", "HotEnd Fan Speed Override", "HotEnd Fan Speed for layers - Description", "Tool Head " + std::to_string(index) + " HotEnd Fan Speed Overrides", SettingType::Int, 80, "", true
         ));
 
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             ns + ".generalSettings", "toolHead.ExtrusionMaxSpeed", "Extrusion Max Speed", "Extrusion Max Speed in mm3 sec - Description", "Tool Head " + std::to_string(index) + " Flow", SettingType::Int, 250, "", true
         ));
 
 
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             ns + ".generalSettings", "extrusionWidth.percent", "Extrusion Width", "% of nozzle diameter (100% = nozzle.size) - Description", "Tool Head " + std::to_string(index) + " Extrusion", SettingType::Float, 112.0, "", false
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             ns + ".generalSettings", "speeds.perimeter.percent", "Perimeter Speed", "% of slicer.maxSpeed - Description", "Tool Head " + std::to_string(index) + " Speed", SettingType::Float, 60.0, "", true
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             ns + ".generalSettings", "speeds.infill.percent", "Infill Speed", "% of slicer.maxSpeed - Description", "Tool Head " + std::to_string(index) + " Speed", SettingType::Float, 100.0, "", true
         ));
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             ns + ".generalSettings", "speeds.travel.percent", "Travel Speed", "% of slicer.maxSpeed - Description", "Tool Head " + std::to_string(index) + " Speed", SettingType::Float, 100.0, "", true
         ));
         
-        m_config.registerSetting(SettingInfo(
+        config().registerSetting(SettingInfo(
             ns + ".generalSettings", "filament", "Filament", "Printing Filament",  SettingType::Enum, "ABS", "filament.Settings", false
         ));
 

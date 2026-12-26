@@ -1,10 +1,9 @@
 #include <windows.h>
 
-#include "UiModuleApi.h"
+#include "rootstock/ui/UiModuleApi.h"
 #include "core/Application.h"
-#include "ports/IConfigPort.h"
+#include "rootstock/core/IConfigPort.h"
 #include "adapters/ui/ColourUtils.h"
-#include "domain/DataContext.h"
 #include <imgui.h>
 #include <cstdio>
 #include <string>
@@ -37,10 +36,10 @@ public:
     StubUiModule() = default;
     ~StubUiModule() override = default;
 
-    void onLoad(UiHostServices& svc, domain::DataContext& dataContext) override
+    void onLoad(UiHostServices& svc) override
     {
         printf("[StubModule] onLoad\n");
-        m_app = reinterpret_cast<core::Application*>(svc.app);
+        m_app = static_cast<core::Application*>(svc.application);
         m_config = reinterpret_cast<ports::IConfigPort*>(svc.config);
 
         if (m_app)
@@ -50,17 +49,17 @@ public:
         printf("[StubModule] onLoad done\n");
     }
 
-    void onUnload(UiHostServices& svc, domain::DataContext& dataContext) override
+    void onUnload(UiHostServices& svc) override
     {
         printf("[StubModule] onUnload\n");
-        auto* app = reinterpret_cast<core::Application*>(svc.app);
+        auto* app = static_cast<core::Application*>(svc.application);
         if (app)
             app->setRibbonbarCallback([]() {});
         m_app = nullptr;
         m_config = nullptr;
     }
 
-    void render(UiHostServices&, domain::DataContext& dataContext) override
+    void render(UiHostServices&) override
     {
         renderConfigEditor();
     }
@@ -404,7 +403,7 @@ private:
             ImGui::SameLine(); ImGui::Checkbox("Only Modified", &s_onlyModified);
             ImGui::SameLine(); ImGui::Checkbox("Icons", &s_showIcons);
             ImGui::SameLine();
-            if (ImGui::Button("Save") && m_app) m_app->saveConfigNow();
+            if (ImGui::Button("Save")) m_config->save();
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Save to pistachio.config.json");
             ImGui::SameLine();
             if (ImGui::Button("Reset Filtered")) {
@@ -584,13 +583,13 @@ private:
 // Required exports
 // -----------------------------------------------------------------------
 extern "C" __declspec(dllexport)
-IUiModule* pistachio_create_ui_module() { 
-    printf("[StubModule] pistachio_create_ui_module called\n");
+IUiModule* rootstock_create_ui_module() { 
+    printf("[StubModule] rootstock_create_ui_module called\n");
     return new StubUiModule();
 }
 
 extern "C" __declspec(dllexport)
-void pistachio_destroy_ui_module(IUiModule* m) { delete m; }
+void rootstock_destroy_ui_module(IUiModule* m) { delete m; }
 
 static const UiPluginManifestV1 g_manifest = {
     sizeof(UiPluginManifestV1), 1,
@@ -598,4 +597,4 @@ static const UiPluginManifestV1 g_manifest = {
 };
 
 extern "C" __declspec(dllexport)
-const UiPluginManifestV1* pistachio_get_ui_manifest() { return &g_manifest; }
+const UiPluginManifestV1* rootstock_get_ui_manifest() { return &g_manifest; }

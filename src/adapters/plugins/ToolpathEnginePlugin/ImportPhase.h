@@ -22,7 +22,7 @@
 #include "domain/UnifiedGeometry.h"
 #include "domain/ModelCache.h"
 #include "domain/BuildPlate.h"
-#include "ports/IConfigPort.h"
+#include "rootstock/core/IConfigPort.h"
 
 #include <vector>
 
