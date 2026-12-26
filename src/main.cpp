@@ -35,7 +35,7 @@
 
 #include "adapters/slicers/planarSlicer.h"
 
-#include "../Walnut-Icon.embed"
+#include "../PistachioIcon.embed"
 
 int main(int argc, char** argv)
 {
@@ -70,8 +70,8 @@ int main(int argc, char** argv)
         adapters::WindowOptions window;
         window.windowTitle = "Pistachio - CAD Converter";
         window.title = "Pistachio";
-        window.logoPng = g_WalnutIcon;
-        window.logoPngSize = sizeof(g_WalnutIcon);
+        window.logoPng = g_PistachioIcon;
+        window.logoPngSize = sizeof(g_PistachioIcon);
 
         app->setUIAdapter(std::make_unique<adapters::DesktopUi>(*app, window, std::vector<std::string>{
             "pistachio_ui.dll",      // old single plugin, replaced by the others

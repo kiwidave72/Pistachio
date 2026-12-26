@@ -463,6 +463,9 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
 
 if(WIN32)
     target_link_libraries(${PROJECT_NAME} PRIVATE opengl32)
+
+    # The program icon
+    target_sources(${PROJECT_NAME} PRIVATE src/Pistachio.rc)
 endif()
 
 # Assets and pistachio.config.json are found relative to the working directory,
