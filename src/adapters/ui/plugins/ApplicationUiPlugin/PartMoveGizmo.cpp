@@ -80,9 +80,9 @@ bool PartMoveGizmo::render(BuildPlateViews& views, WorkspaceActions& actions, Im
         const glm::vec2 offset = m_offset;
         m_offset = glm::vec2(0.0f);
         if (glm::length(offset) >= k_smallestMove)
-            actions.moveSelectedParts(offset);   // refreshes the views
+            actions.moveParts(views.finishDrag());   // refreshes the views
         else
-            views.setDragOffset(m_offset);
+            views.cancelDrag();
     }
     return ImGuizmo::IsOver();
 }
@@ -95,5 +95,5 @@ void PartMoveGizmo::cancel(BuildPlateViews& views)
     ImGuizmo::Enable(true);
     m_dragging = false;
     m_offset = glm::vec2(0.0f);
-    views.setDragOffset(m_offset);
+    views.cancelDrag();
 }

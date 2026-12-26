@@ -18,12 +18,15 @@
 #include "core/CubicEasedTransition.h"
 #include "adapters/rendering/RaycastHit.h"
 #include "ports/BedSize.h"
+#include "ports/IWorkspaceService.h"   // PartMove
 
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <optional>
+#include <unordered_map>
 #include <vector>
 
 // -----------------------------------------------------------------------
@@ -270,7 +273,7 @@ public:
             if (p.plateModel)
             {
                 const glm::vec2 size(p.plateMeshBounds.size());
-                volume.draw(p.worldCenter, size, m_buildHeight, p.parts.allOnPlate(size), p.ghostFactor);
+                volume.draw(p.worldCenter, size, m_buildHeight, allPartsOnPlate(p), p.ghostFactor);
             }
     }
 
@@ -421,12 +424,73 @@ public:
                 part.model->animateColorTo(ids.count(part.id) ? kSelectedPartColor : part.color, 0.15f);
     }
 
-    // The plate shown in this layout, or null.
-    PlateEntry* findPlate(const std::string& plateId)
+    // -----------------------------------------------------------------
+    // Dragging parts. A part goes over to another plate as soon as the box
+    // around it enters that plate, see updateDragTarget(). Until the drag is
+    // finished only the glass boxes show that.
+    // -----------------------------------------------------------------
+
+    // Around all these parts together, without the drag offset. Empty if none
+    // is shown. In coordinates of the plate that has `plateOrigin`, although
+    // the parts can be on several plates.
+    std::optional<domain::v1::BoundingBox> boundsOf(const std::unordered_set<std::string>& ids,
+        glm::vec2& plateOrigin) const
+    {
+        std::optional<domain::v1::BoundingBox> all;
+        for (auto& p : m_plates)
+        {
+            const auto bounds = p.parts.boundsOf(ids);
+            if (!bounds) continue;
+            if (!all)
+            {
+                all = bounds;
+                plateOrigin = p.instanceRenderCenter;
+                continue;
+            }
+            const auto box = domain::v1::movedBy(*bounds, offsetBetween(p.instanceRenderCenter, plateOrigin));
+            all->min = glm::min(all->min, box.min);
+            all->max = glm::max(all->max, box.max);
+        }
+        return all;
+    }
+
+    void setDragOffset(const std::unordered_set<std::string>& ids, glm::vec2 offset)
     {
         for (auto& p : m_plates)
-            if (p.plateId == plateId) return &p;
-        return nullptr;
+        {
+            for (auto& part : p.parts)
+                if (ids.count(part.id) && !m_dragTargets.count(part.id))
+                    m_dragTargets[part.id] = { p.plateId, platesUnder(p, part.bounds) };
+
+            p.parts.setDragOffset(ids, offset);
+            for (auto& part : p.parts)
+                if (ids.count(part.id)) updateDragTarget(p, part);
+        }
+    }
+
+    // Where the dragged parts have to go in the workspace. They stay where they
+    // are drawn until the layout is created again.
+    std::vector<ports::PartMove> finishDrag()
+    {
+        std::vector<ports::PartMove> moves;
+        for (auto& p : m_plates)
+            for (auto& part : p.parts)
+            {
+                const auto target = m_dragTargets.find(part.id);
+                if (target == m_dragTargets.end()) continue;
+                const auto* plate = findPlate(target->second.plateId);
+                if (!plate) continue;   // hidden or removed during the drag
+                moves.push_back({ part.id, plate->plateId, part.currentPosition()
+                    + offsetBetween(p.instanceRenderCenter, plate->instanceRenderCenter) });
+            }
+        m_dragTargets.clear();
+        return moves;
+    }
+
+    void cancelDrag()
+    {
+        m_dragTargets.clear();
+        for (auto& p : m_plates) p.parts.setDragOffset({}, glm::vec2(0.0f));
     }
 
     void setActivePlateId(const std::string& plateId)
@@ -628,6 +692,86 @@ public:
     }
 
 private:
+    struct DragTarget
+    {
+        std::string plateId;                      // the plate the part belongs to now
+        std::unordered_set<std::string> under;    // the plates that were under the part last time
+    };
+
+    const PlateEntry* findPlate(const std::string& plateId) const
+    {
+        for (auto& p : m_plates)
+            if (p.plateId == plateId) return &p;
+        return nullptr;
+    }
+
+    // What to add to a position on one plate to get the same place in
+    // coordinates of another. Plate Y runs against world Z.
+    static glm::vec2 offsetBetween(glm::vec2 fromOrigin, glm::vec2 toOrigin)
+    {
+        return glm::vec2(fromOrigin.x - toOrigin.x, toOrigin.y - fromOrigin.y);
+    }
+
+    // `box` is in coordinates of plate `from`.
+    static float areaOver(const PlateEntry& plate, const PlateEntry& from, const domain::v1::BoundingBox& box)
+    {
+        return domain::v1::areaOverPlate(
+            domain::v1::movedBy(box, offsetBetween(from.instanceRenderCenter, plate.instanceRenderCenter)),
+            glm::vec2(plate.plateMeshBounds.size()));
+    }
+
+    std::unordered_set<std::string> platesUnder(const PlateEntry& from, const domain::v1::BoundingBox& box) const
+    {
+        std::unordered_set<std::string> under;
+        for (auto& p : m_plates)
+            if (areaOver(p, from, box) > 0.0f) under.insert(p.plateId);
+        return under;
+    }
+
+    // A part changes plate when it enters another one, or when it leaves its own
+    // while it is still over another. Not just because it is over another one:
+    // a big part can be over two plates at once, and would keep changing.
+    void updateDragTarget(const PlateEntry& from, const PlacedPart& part)
+    {
+        DragTarget& target = m_dragTargets[part.id];
+        const auto box = part.currentBounds();
+        auto under = platesUnder(from, box);
+        const bool leftOwnPlate = !under.count(target.plateId);
+
+        float largest = 0.0f;
+        std::string next = target.plateId;
+        for (auto& p : m_plates)
+        {
+            if (p.plateId == target.plateId || !under.count(p.plateId)) continue;
+            if (!leftOwnPlate && target.under.count(p.plateId)) continue;   // not new
+            const float area = areaOver(p, from, box);
+            if (area <= largest) continue;
+            largest = area;
+            next = p.plateId;
+        }
+        target.plateId = next;
+        target.under = std::move(under);
+    }
+
+    // Counts a dragged part for the plate it would go to.
+    bool allPartsOnPlate(const PlateEntry& plate) const
+    {
+        const glm::vec2 size(plate.plateMeshBounds.size());
+        if (m_dragTargets.empty()) return plate.parts.allOnPlate(size);
+
+        for (auto& p : m_plates)
+            for (auto& part : p.parts)
+            {
+                const auto target = m_dragTargets.find(part.id);
+                const std::string& plateId = target != m_dragTargets.end() ? target->second.plateId : p.plateId;
+                if (plateId != plate.plateId) continue;
+
+                const glm::vec2 offset = offsetBetween(p.instanceRenderCenter, plate.instanceRenderCenter);
+                if (!domain::v1::isOnPlate(domain::v1::movedBy(part.currentBounds(), offset), size)) return false;
+            }
+        return true;
+    }
+
     static PlatePlinths::Plate plinthPlate(const PlateEntry& p)
     {
         const glm::vec3 size = p.plateMeshBounds.size();
@@ -713,6 +857,7 @@ private:
     }
 
     std::vector<PlateEntry> m_plates;
+    std::unordered_map<std::string, DragTarget> m_dragTargets;   // by part id, empty if nothing is being dragged
     AxisArrows m_axisArrows;   // the same arrows are drawn on every plate
 
     glm::vec3 m_sceneCenter{ 0.0f };

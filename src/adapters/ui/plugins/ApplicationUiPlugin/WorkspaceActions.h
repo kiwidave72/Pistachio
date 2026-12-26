@@ -41,8 +41,9 @@ public:
     void addParts(const std::vector<std::string>& stlPaths);
     // Adds them as chosen in the dialog, then shows all plates.
     void distributeParts(const std::vector<std::string>& stlPaths, const DistributePartsDialog::Choice& choice);
-    // Along the X and Y of the plate, in mm. Leaves out hidden parts.
-    void moveSelectedParts(glm::vec2 offset);
+    // One undo step. If none of the parts is on the current plate any more, the
+    // plate they went to becomes the current one. They stay selected.
+    void moveParts(const std::vector<ports::PartMove>& moves);
     void setPartVisible(const std::string& instanceId, bool visible);
     void setPlateVisible(const std::string& buildPlateId, bool visible);
     // Leaves out hidden parts. Only shows a notice if the plate or all its parts

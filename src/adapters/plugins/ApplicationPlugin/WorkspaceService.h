@@ -22,8 +22,7 @@ public:
     ports::ArrangeResult addPartsByFolder(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
         const std::vector<std::string>& stlPaths) override;
     ports::ArrangeResult arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId) override;
-    void moveParts(domain::v1::WorkspaceStore& store, const std::vector<std::string>& instanceIds,
-        glm::vec2 offset) override;
+    void moveParts(domain::v1::WorkspaceStore& store, const std::vector<ports::PartMove>& moves) override;
     void setPartVisible(domain::v1::WorkspaceStore& store, const std::string& instanceId, bool visible) override;
     void setPlateVisible(domain::v1::WorkspaceStore& store, const std::string& buildPlateId, bool visible) override;
     bool updateBedSize(domain::v1::WorkspaceStore& store) override;
