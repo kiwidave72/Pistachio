@@ -187,6 +187,10 @@ public:
     // How high the printer can print, in mm.
     void setBuildHeight(float height) { m_buildHeight = height; }
 
+    // Off: the glass box only appears, in red, on a plate that a selected part
+    // hangs over.
+    void setBuildVolumeShown(bool shown) { m_buildVolumeShown = shown; }
+
     void tick(float dt)
     {
         if (m_ghostAnimating)
@@ -272,8 +276,9 @@ public:
         for (auto& p : m_plates)
             if (p.plateModel)
             {
-                const glm::vec2 size(p.plateMeshBounds.size());
-                volume.draw(p.worldCenter, size, m_buildHeight, allPartsOnPlate(p), p.ghostFactor);
+                const bool onPlate = selectedPartsOnPlate(p);
+                if (m_buildVolumeShown || !onPlate)
+                    volume.draw(p.worldCenter, glm::vec2(p.plateMeshBounds.size()), m_buildHeight, onPlate, p.ghostFactor);
             }
     }
 
@@ -427,7 +432,7 @@ public:
     // -----------------------------------------------------------------
     // Dragging parts. A part goes over to another plate as soon as the box
     // around it enters that plate, see updateDragTarget(). Until the drag is
-    // finished only the glass boxes show that.
+    // finished only the red glass box shows that.
     // -----------------------------------------------------------------
 
     // Around all these parts together, without the drag offset. Empty if none
@@ -754,14 +759,15 @@ private:
     }
 
     // Counts a dragged part for the plate it would go to.
-    bool allPartsOnPlate(const PlateEntry& plate) const
+    bool selectedPartsOnPlate(const PlateEntry& plate) const
     {
         const glm::vec2 size(plate.plateMeshBounds.size());
-        if (m_dragTargets.empty()) return plate.parts.allOnPlate(size);
+        if (m_dragTargets.empty()) return plate.parts.allOnPlate(m_selectedIds, size);
 
         for (auto& p : m_plates)
             for (auto& part : p.parts)
             {
+                if (!m_selectedIds.count(part.id)) continue;
                 const auto target = m_dragTargets.find(part.id);
                 const std::string& plateId = target != m_dragTargets.end() ? target->second.plateId : p.plateId;
                 if (plateId != plate.plateId) continue;
@@ -872,6 +878,7 @@ private:
     // More room between rows, so that a plate does not hide the plinth behind it.
     static constexpr float m_rowPadding = 200.0f;
     float m_buildHeight = ports::k_defaultBuildHeight;
+    bool m_buildVolumeShown = false;
 
     // Matches I3DViewportGLRender's own default*() conventions (radians) --
     // NOT the raw-degrees-into-a-radians-field bug in the old dead

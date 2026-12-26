@@ -250,7 +250,7 @@ void BuildVolume::begin(uint32_t width, uint32_t height, const domain::v1::Rende
     glBindVertexArray(m_vao);
 }
 
-void BuildVolume::draw(glm::vec2 center, glm::vec2 size, float height, bool allPartsOnPlate, float opacity)
+void BuildVolume::draw(glm::vec2 center, glm::vec2 size, float height, bool partsOnPlate, float opacity)
 {
     if (!m_vao || opacity <= 0.0f) return;
 
@@ -261,7 +261,7 @@ void BuildVolume::draw(glm::vec2 center, glm::vec2 size, float height, bool allP
         glUseProgram(program);
         glUniform3fv(glGetUniformLocation(program, "uBoxMin"), 1, glm::value_ptr(boxMin));
         glUniform3fv(glGetUniformLocation(program, "uBoxMax"), 1, glm::value_ptr(boxMax));
-        glUniform3fv(glGetUniformLocation(program, "uColor"), 1, glm::value_ptr(allPartsOnPlate ? kColor : kWarningColor));
+        glUniform3fv(glGetUniformLocation(program, "uColor"), 1, glm::value_ptr(partsOnPlate ? kColor : kWarningColor));
         glUniform1f(glGetUniformLocation(program, "uOpacity"), opacity);
     }
 

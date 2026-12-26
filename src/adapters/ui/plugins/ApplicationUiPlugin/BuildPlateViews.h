@@ -63,6 +63,10 @@ public:
     std::vector<ports::PartMove> finishDrag();
     void cancelDrag();
 
+    // The clear glass box around the build volume of every plate. For a menu
+    // item. update() saves a change in the settings.
+    bool* buildVolumeShown() { return &m_buildVolumeShown; }
+
     bool isEditableActive() const { return m_controller.activeId() == "editable_scene"; }
     bool isMultiPlateActive() const { return m_controller.activeId() == "multi_plate_scene"; }
 
@@ -96,6 +100,9 @@ private:
     // (it's the one drawing itself translucent), so the renderer swap is
     // deferred until the fade completes rather than happening immediately.
     bool m_pendingSwitchToEditable = false;
+
+    bool m_buildVolumeShown = false;
+    bool m_savedBuildVolumeShown = false;
 
     float m_aspect = 16.0f / 9.0f;
 

@@ -37,6 +37,10 @@ public:
     // How high the printer can print, in mm.
     void setBuildHeight(float height) { m_buildHeight = height; }
 
+    // Off: the glass box only appears, in red, on a plate that a selected part
+    // hangs over.
+    void setBuildVolumeShown(bool shown) { m_buildVolumeShown = shown; }
+
     void setActiveBuildPlate(domain::v1::BuildPlate* plate, domain::v1::ModelCache& cache)
     {
         m_parts.clear();
@@ -255,7 +259,8 @@ public:
     {
         if (!m_plateModel) return;
         const glm::vec2 size = m_plateHalfSize * 2.0f;
-        volume.draw(glm::vec2(0.0f), size, m_buildHeight, m_parts.allOnPlate(size));
+        const bool onPlate = m_parts.allOnPlate(m_selectedIds, size);
+        if (m_buildVolumeShown || !onPlate) volume.draw(glm::vec2(0.0f), size, m_buildHeight, onPlate);
     }
 
     // Parts always take priority over the bare plate underneath them --
@@ -316,6 +321,7 @@ private:
     glm::vec2 m_plateHalfSize = kDefaultPlateHalfSize;
     domain::v1::BoundingBox m_plateMeshBounds{};
     float m_buildHeight = ports::k_defaultBuildHeight;
+    bool m_buildVolumeShown = false;
 
     std::shared_ptr<IModelRenderStrategy> m_standardStrategy = std::make_shared<StandardModelRenderStrategy>();
     std::shared_ptr<PlateModelRenderStrategy> m_plateStrategy = std::make_shared<PlateModelRenderStrategy>();

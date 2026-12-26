@@ -10,10 +10,17 @@
 #include <string>
 #include <vector>
 
+namespace {
+    constexpr const char* k_settingsNamespace = "pistachio.UI";
+    constexpr const char* k_buildVolumeKey = "views.buildVolume";
+}
+
 BuildPlateViews::BuildPlateViews(ApplicationContext& ctx)
     : m_ctx(ctx)
     , m_controller(*ctx.renderers)
 {
+    const nlohmann::json shown = ctx.config->get(k_settingsNamespace, k_buildVolumeKey);
+    m_buildVolumeShown = m_savedBuildVolumeShown = shown.is_boolean() && shown.get<bool>();
 }
 
 BuildPlateViews::~BuildPlateViews()
@@ -84,6 +91,13 @@ void BuildPlateViews::update()
     }
     m_wasCameraAnimating = animatingNow;
 
+    if (m_buildVolumeShown != m_savedBuildVolumeShown)
+    {
+        m_savedBuildVolumeShown = m_buildVolumeShown;
+        m_ctx.config->set(k_settingsNamespace, k_buildVolumeKey, m_buildVolumeShown);
+        m_ctx.config->save();
+    }
+
     if (!ready()) return;
 
     followBedSize();
@@ -91,6 +105,8 @@ void BuildPlateViews::update()
     const float buildHeight = ports::buildHeight(*m_ctx.config);
     m_editableScene->sceneLayout().setBuildHeight(buildHeight);
     m_multiPlateScene->sceneLayout().setBuildHeight(buildHeight);
+    m_editableScene->sceneLayout().setBuildVolumeShown(m_buildVolumeShown);
+    m_multiPlateScene->sceneLayout().setBuildVolumeShown(m_buildVolumeShown);
 
     // The project panel and the viewport only change navigation(); this is what
     // makes the 3D scenes follow it. Leaves the camera where it is.

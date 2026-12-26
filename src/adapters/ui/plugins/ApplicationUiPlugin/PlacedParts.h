@@ -62,10 +62,11 @@ public:
         }
     }
 
-    bool allOnPlate(glm::vec2 plateSize) const
+    // Only looks at these parts.
+    bool allOnPlate(const std::unordered_set<std::string>& ids, glm::vec2 plateSize) const
     {
         return std::all_of(m_parts.begin(), m_parts.end(), [&](const PlacedPart& part)
-            { return domain::v1::isOnPlate(part.currentBounds(), plateSize); });
+            { return !ids.count(part.id) || domain::v1::isOnPlate(part.currentBounds(), plateSize); });
     }
 
     // Around all these parts together, at their place in the workspace. Empty

@@ -258,7 +258,7 @@ When the camera goes below the plate, the plate becomes see-through, so that the
 
 Three arrows start at position 0, 0, 0 and show where the axes point: X is red, Y is green and Z is blue. They are 50 mm long on every plate size. They are only drawn (`src/adapters/rendering/AxisArrows.h`), so they cannot be selected, arranged or sliced.
 
-A glass box on every plate shows its build volume: Bed Size X by Y, and Bed Size Z high. `BuildVolume` (`src/adapters/rendering`) draws it last in both 3D views, with a thin haze that gets denser the further you look through the box, a shine on the sides and lines along the edges. Parts hide the haze behind them, so they keep their own color. The box is only drawn, so it does not get in the way of the mouse. A new height shows straight away. The toolpath view does not have the box.
+A glass box shows the build volume of a plate: Bed Size X by Y, and Bed Size Z high. It is off by default. **Views > Build Volume** shows it on every plate, and is saved in `pistachio.config.json` (`pistachio.UI`, `views.buildVolume`). While it is off, the box still appears in red on a plate that a selected part hangs over, see [Moving parts](#moving-parts). `BuildVolume` (`src/adapters/rendering`) draws it last in both 3D views, with a thin haze that gets denser the further you look through the box, a shine on the sides and lines along the edges. Parts hide the haze behind them, so they keep their own color. The box is only drawn, so it does not get in the way of the mouse. A new height shows straight away. The toolpath view does not have the box.
 
 Every plate stands on a **plinth**, in both 3D views: four planes that slope down and out from the bottom edges of the plate at 35 degrees and meet at the corners. The front one has the name of the plate in purple Arial. "In front" is the side that is nearest in the default view.
 
@@ -270,7 +270,7 @@ Every plate stands on a **plinth**, in both 3D views: four planes that slope dow
 
 In the default view, X runs from front to back on the screen and Y from left to right.
 
-**Current limit:** nothing checks the build height, and slicing does not check the plate size. Parts that hang over the edge turn the glass box red, see below, but can still be sliced.
+**Current limit:** nothing checks the build height, and slicing does not check the plate size. A selected part that hangs over the edge brings up a red glass box, see below, but can still be sliced.
 
 ## Moving parts
 
@@ -278,8 +278,8 @@ Selected parts have handles in both 3D views: a red arrow to drag them along X, 
 
 - **Handles:** drawn by ImGuizmo (`external/ImGuizmo`), used in `PartMoveGizmo`. It gets a camera in plate coordinates, so the distances it shows are along the X and Y of the plate.
 - **During a drag** only the 3D views change. The workspace changes when the mouse button is released, through `ports::IWorkspaceService::moveParts()`, so a drag is one undo step, also if it changes the plate.
-- **Over the edge:** the glass box of a plate is red while a part on it is not completely above the plate, also during the drag. `domain::v1::isOnPlate()` (`src/domain/PlateFit.h`) compares the box around the part with Bed Size X and Y. That box includes the rotation and scale of the part. Hidden parts do not count, and neither does the height.
-- **To another plate:** in the all-plates view, a part goes over to another plate as soon as the box around it enters that plate. During the drag only the glass boxes show this. When the mouse button is released, the part moves to the other plate in the workspace and the tree, at the place where it was dropped, and that plate becomes the current one. Arrange does not run.
+- **Over the edge:** a plate has a red glass box while a selected part on it is not completely above the plate, also during the drag. `domain::v1::isOnPlate()` (`src/domain/PlateFit.h`) compares the box around the part with Bed Size X and Y. That box includes the rotation and scale of the part. Parts that are not selected or are hidden do not count, and neither does the height.
+- **To another plate:** in the all-plates view, a part goes over to another plate as soon as the box around it enters that plate. During the drag only the red box shows this. When the mouse button is released, the part moves to the other plate in the workspace and the tree, at the place where it was dropped, and that plate becomes the current one. Arrange does not run.
   - A big part can be over two plates at once. It belongs to the one it entered last, or to the one that is left when it leaves the other. Between plates it stays with the last one.
   - Of several selected parts, each goes to the plate that its own box enters.
   - `MultiPlateSceneLayout::updateDragTarget()` decides this. Parts never go to a hidden plate.
