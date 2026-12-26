@@ -155,7 +155,7 @@ The Slice button shows why. It raises the event `run.pipeline` today, and if not
 
 `pistachio_core` and the service plugins build without ImGui or OpenGL (**done**). `CMakeLists.txt` no longer links either to the core, so using one there is a build error.
 
-- **OpenGL drawing code** is in `src/adapters/rendering`: `RenderModel`, `AnimatedModel`, `PartEdgeRenderer` (the black edge lines on parts), `AxisArrows` (the X, Y and Z arrows on the plates), `PlatePlinths` (the strips with the plate names), `SceneShader` (the shader for parts and plates), `PlateReflection` (the parts mirrored in the plate), the camera, and interfaces such as `I3DViewportGLRender`. It is built into the UI plugins that use it.
+- **OpenGL drawing code** is in `src/adapters/rendering`: `RenderModel`, `AnimatedModel`, `PartEdgeRenderer` (the black edge lines on parts), `AxisArrows` (the X, Y and Z arrows on the plates), `PlatePlinths` (the sloped planes around the plates, with their names), `SceneShader` (the shader for parts and plates), `PlateReflection` (the parts mirrored in the plate), the camera, and interfaces such as `I3DViewportGLRender`. It is built into the UI plugins that use it.
 - **ImGui helpers** such as `ColourUtils.h` are in `src/adapters/ui`.
 - `IViewportRendererRegistry` is still in the core. It only stores pointers and needs neither library.
 
@@ -247,12 +247,13 @@ Three arrows start at position 0, 0, 0 and show where the axes point: X is red, 
 
 A glass box on every plate shows its build volume: Bed Size X by Y, and Bed Size Z high. `BuildVolume` (`src/adapters/rendering`) draws it last in both 3D views, with a thin haze that gets denser the further you look through the box, a shine on the sides and lines along the edges. Parts hide the haze behind them, so they keep their own color. The box is only drawn, so it does not get in the way of the mouse. A new height shows straight away. The toolpath view does not have the box.
 
-Every plate has a **plinth** with its name in purple Arial, in both 3D views. It is a white trapezoid that slopes down from the front edge of the plate at 35 degrees, so it faces the viewer and never hides a part. "In front" is the side that is nearest in the default view.
+Every plate stands on a **plinth**, in both 3D views: four planes that slope down and out from the bottom edges of the plate at 35 degrees and meet at the corners. The front one has the name of the plate in purple Arial. "In front" is the side that is nearest in the default view.
 
-- **Size:** the top is as wide as the plate, and the bottom reaches 20 mm further on each side. For a longer name the plinth grows on both sides, up to 25 mm each. Then the name wraps onto more lines and the plinth gets deeper. After three lines the name is cut off with dots. With these limits plinths never touch in the all-plates view. The rows there are 200 mm apart, so that a plate does not hide the plinth behind it.
-- **Code** (`src/adapters/rendering`): `FontFace` reads `arial.ttf` from the Windows fonts folder with FreeType and turns the name into a picture. `PlatePlinths` draws the trapezoid and puts that picture on it, with its own shaders. All sizes are constants in `PlatePlinths.h`. The form is described by `PlatePlinths::Shape` only, so a 3D model can replace the trapezoid later.
-- **Cameras** include the plinth when they zoom to fit. The back of the plinth has no name, and is see-through from below, like the plate.
-- A computer without Arial shows no plinths. The toolpath view does not have them.
+- **Look:** the plinth has the color of the plate, also when the plate is blue because it is active, and the same soft light and mirrored parts. The shader code for this is shared (`k_plateSurfaceGLSL` in `SceneShader.h`). The name is dark purple on a silver plate and light purple on a blue one, because the purple of the parts is hard to read on both.
+- **Size:** the planes are 46 mm deep along the slope. A name that is wider than the plate wraps onto more lines, and only the front plane gets deeper. After three lines the name is cut off with dots. With these limits plinths never touch in the all-plates view. The rows there are 200 mm apart, so that a plate does not hide the plinth behind it.
+- **Code** (`src/adapters/rendering`): `FontFace` reads `arial.ttf` from the Windows fonts folder with FreeType and turns the name into a picture. `PlatePlinths` draws the planes and puts that picture on the front one, with its own shaders. All sizes are constants in `PlatePlinths.h`. The form is described by `PlatePlinths::Face` only, so a 3D model can replace the planes later.
+- **Cameras** include the front plane when they zoom to fit. From below, the plinth is see-through like the plate, except planes whose outside faces the camera.
+- On a computer without Arial the plinths have no names. The toolpath view has no plinths.
 
 In the default view, X runs from front to back on the screen and Y from left to right.
 

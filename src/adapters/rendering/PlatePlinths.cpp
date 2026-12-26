@@ -19,15 +19,15 @@ namespace {
     constexpr int k_fontPixels = 128;        // sharp until a name nearly fills the view
     constexpr float k_mmPerPixel = PlatePlinths::kFontSize / (float)k_fontPixels;
 
-    // Right on the screen in the default view, where towards the camera is +X.
-    const glm::vec3 k_right(0.0f, 0.0f, -1.0f);
+    constexpr float k_underlap = 2.0f;       // mm that the planes start under the plate, behind its rounded edge
 
     const char* k_plinthVS = R"GLSL(
 #version 330 core
 uniform mat4 uViewProj;
 uniform vec3 uTop, uRight, uDown;   // middle of the top edge, and directions along the face
-uniform float uTopWidth, uBottomWidth, uDepth;   // mm
+uniform vec2 uFrom, uTo;            // of the part to draw: depth along the face and width there, mm
 out vec2 vPos;   // mm from uTop, along uRight and uDown
+out vec3 vWorldPos;
 
 const vec2 kCorners[6] = vec2[6](
     vec2(0, 0), vec2(1, 0), vec2(1, 1),
@@ -35,27 +35,32 @@ const vec2 kCorners[6] = vec2[6](
 
 void main() {
     vec2 corner = kCorners[gl_VertexID];
-    vPos = vec2((corner.x - 0.5) * mix(uTopWidth, uBottomWidth, corner.y), corner.y * uDepth);
-    gl_Position = uViewProj * vec4(uTop + uRight * vPos.x + uDown * vPos.y, 1.0);
+    vec2 edge = mix(uFrom, uTo, corner.y);
+    vPos = vec2((corner.x - 0.5) * edge.y, edge.x);
+    vWorldPos = uTop + uRight * vPos.x + uDown * vPos.y;
+    gl_Position = uViewProj * vec4(vWorldPos, 1.0);
 }
 )GLSL";
 
-    const char* k_plinthFS = R"GLSL(
-#version 330 core
+    const std::string k_plinthFS = "#version 330 core\n" + k_plateSurfaceGLSL + R"GLSL(
 in vec2 vPos;
 uniform sampler2D uText;
 uniform vec2 uTextSize;   // mm
-uniform float uDepth;
-uniform bool uShowText;
-uniform vec3 uColor, uTextColor;
+uniform float uTextDepth;   // of the middle of the text
+uniform bool uIsFront, uShowText;
+uniform vec3 uColor, uTextColor, uNormal;
 uniform float uOpacity;
 out vec4 FragColor;
 void main() {
-    vec2 texCoord = (vPos - vec2(0.0, 0.5 * uDepth)) / uTextSize + 0.5;   // 0, 0 is the top left of the text
+    vec2 texCoord = (vPos - vec2(0.0, uTextDepth)) / uTextSize + 0.5;   // 0, 0 is the top left of the text
     // A little sharper than OpenGL would choose for a surface seen at an angle.
     float letter = texture(uText, texCoord, -0.5).r;
     if (!uShowText || any(lessThan(texCoord, vec2(0.0))) || any(greaterThan(texCoord, vec2(1.0)))) letter = 0.0;
-    FragColor = vec4(mix(uColor, uTextColor, letter), uOpacity);
+    vec3 color = uColor * k_minLight;   // like the top of the plate
+    // Nearly the normal of the plate, so that its reflections run on over the
+    // plinth, with a small step that shows where the plinth bends.
+    if (uIsFront) color = addReflections(color, normalize(mix(vec3(0.0, 1.0, 0.0), uNormal, 0.25)));
+    FragColor = vec4(mix(color, uTextColor, letter), uOpacity);
 }
 )GLSL";
 
@@ -68,7 +73,7 @@ void main() {
     // Pixels that a line of text can use on the plinth of a plate this wide.
     int maxTextWidth(float plateWidth)
     {
-        return (int)((plateWidth + 2.0f * (PlatePlinths::kMaxGrowth - PlatePlinths::kSideMargin)) / k_mmPerPixel);
+        return (int)((plateWidth - 2.0f * PlatePlinths::kSideMargin) / k_mmPerPixel);
     }
 
     GLuint compileShader(GLenum type, const char* source)
@@ -145,7 +150,7 @@ PlatePlinths::~PlatePlinths()
 
 void PlatePlinths::create()
 {
-    if (!m_program) m_program = buildProgram(k_plinthVS, k_plinthFS);
+    if (!m_program) m_program = buildProgram(k_plinthVS, k_plinthFS.c_str());
     if (!m_vao) glGenVertexArrays(1, &m_vao);
     ensureFont();
 }
@@ -157,45 +162,63 @@ bool PlatePlinths::ensureFont()
         m_triedFont = true;
         const std::string path = FontFace::arialPath();
         m_hasFont = m_font.load(path);
-        if (!m_hasFont) printf("[PlatePlinths] cannot read %s, plates will not show their names\n", path.c_str());
+        if (!m_hasFont) printf("[PlatePlinths] cannot read %s, plinths will have no names\n", path.c_str());
     }
     return m_hasFont;
 }
 
-PlatePlinths::Shape PlatePlinths::shapeFor(glm::vec2 textSize, glm::vec2 center, glm::vec2 size)
+std::array<PlatePlinths::Face, 4> PlatePlinths::facesFor(const Plate& plate)
 {
     const float tilt = glm::radians(kTiltDegrees);
-    Shape shape;
-    shape.top = glm::vec3(center.x + size.x * 0.5f, 0.0f, center.y);
-    shape.down = glm::vec3(std::cos(tilt), -std::sin(tilt), 0.0f);
-    shape.topWidth = (std::max)(size.y, textSize.x + 2.0f * kSideMargin);
-    shape.bottomWidth = shape.topWidth + 2.0f * kFlare;
-    shape.depth = textSize.y + 2.0f * kEdgeMargin;
-    return shape;
+    const glm::vec3 up(0.0f, 1.0f, 0.0f);
+
+    std::array<Face, 4> faces;
+    glm::vec3 out(1.0f, 0.0f, 0.0f);   // towards the camera in the default view
+    for (Face& face : faces)
+    {
+        const bool alongX = std::abs(out.x) > 0.5f;
+        const float reach = 0.5f * (alongX ? plate.size.x : plate.size.z) - k_underlap;
+        face.right = glm::cross(up, out);
+        face.down = out * std::cos(tilt) - up * std::sin(tilt);
+        face.top = glm::vec3(plate.center.x, -plate.size.y, plate.center.y) + out * reach;
+        face.depth = kDepth;
+        face.topWidth = (alongX ? plate.size.z : plate.size.x) - 2.0f * k_underlap;
+        // As much wider as the planes beside it reach out, so that they meet.
+        face.bottomWidth = face.topWidth + 2.0f * kDepth * std::cos(tilt);
+        out = face.right;
+    }
+    return faces;
 }
 
-std::array<glm::vec3, 4> PlatePlinths::corners(const std::string& name, glm::vec2 center, glm::vec2 size)
+float PlatePlinths::frontDepth(glm::vec2 textSize)
+{
+    return (std::max)(kDepth, textSize.y + 2.0f * kEdgeMargin);
+}
+
+std::array<glm::vec3, 4> PlatePlinths::frontCorners(const Plate& plate)
 {
     glm::vec2 textSize(0.0f);
     if (ensureFont())
     {
-        const TextImage text = m_font.measure(shownName(name), k_fontPixels, maxTextWidth(size.y), kMaxLines);
+        const TextImage text = m_font.measure(shownName(plate.name), k_fontPixels, maxTextWidth(plate.size.z), kMaxLines);
         textSize = glm::vec2(text.width, text.height) * k_mmPerPixel;
     }
-    const Shape shape = shapeFor(textSize, center, size);
-    const glm::vec3 bottom = shape.top + shape.down * shape.depth;
-    const glm::vec3 halfTop = k_right * (shape.topWidth * 0.5f), halfBottom = k_right * (shape.bottomWidth * 0.5f);
-    return { shape.top - halfTop, shape.top + halfTop, bottom - halfBottom, bottom + halfBottom };
+    const Face face = facesFor(plate)[0];
+    const glm::vec3 bottom = face.top + face.down * frontDepth(textSize);
+    const glm::vec3 halfTop = face.right * (face.topWidth * 0.5f), halfBottom = face.right * (face.bottomWidth * 0.5f);
+    return { face.top - halfTop, face.top + halfTop, bottom - halfBottom, bottom + halfBottom };
 }
 
-void PlatePlinths::begin(const domain::v1::RenderCameraContext& cameraContext)
+void PlatePlinths::begin(uint32_t width, uint32_t height, const domain::v1::RenderCameraContext& cameraContext,
+    GLuint reflection)
 {
     const glm::mat4 viewProj = cameraContext.proj * cameraContext.view;
     glUseProgram(m_program);
     glUniformMatrix4fv(glGetUniformLocation(m_program, "uViewProj"), 1, GL_FALSE, glm::value_ptr(viewProj));
-    glUniform3fv(glGetUniformLocation(m_program, "uColor"), 1, glm::value_ptr(kColor));
-    glUniform3fv(glGetUniformLocation(m_program, "uTextColor"), 1, glm::value_ptr(kTextColor));
-    glUniform3fv(glGetUniformLocation(m_program, "uRight"), 1, glm::value_ptr(k_right));
+    glUniform3fv(glGetUniformLocation(m_program, "uCamPos"), 1, glm::value_ptr(cameraContext.camPos));
+    glUniform2f(glGetUniformLocation(m_program, "uViewport"), (float)width, (float)height);
+    glUniform1i(glGetUniformLocation(m_program, "uHasReflection"), reflection ? 1 : 0);
+    glUniform1i(glGetUniformLocation(m_program, "uReflection"), 1);
     glUniform1i(glGetUniformLocation(m_program, "uText"), 0);
 
     m_blendWasEnabled = glIsEnabled(GL_BLEND) == GL_TRUE;
@@ -204,39 +227,68 @@ void PlatePlinths::begin(const domain::v1::RenderCameraContext& cameraContext)
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
     m_camPos = cameraContext.camPos;
     m_belowOpacity = plateOpacity(cameraContext);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, reflection);
     glActiveTexture(GL_TEXTURE0);
     glBindVertexArray(m_vao);
 }
 
-void PlatePlinths::draw(const std::string& name, glm::vec2 center, glm::vec2 size, float opacity)
+void PlatePlinths::draw(const Plate& plate)
 {
-    if (!m_hasFont) return;
-    const Label& label = labelFor(shownName(name), maxTextWidth(size.y));
-    if (!label.texture || opacity <= 0.0f) return;
+    if (plate.opacity <= 0.0f) return;
 
-    const Shape shape = shapeFor(label.size, center, size);
-
-    // The back has no name, and is see-through from below like the plate, so
-    // that it does not hide the parts.
-    const bool seenFromFront = glm::dot(m_camPos - shape.top, glm::cross(shape.down, k_right)) > 0.0f;
-    if (!seenFromFront) opacity *= m_belowOpacity;
-    glDepthMask(seenFromFront || m_belowOpacity >= 1.0f ? GL_TRUE : GL_FALSE);
-
+    Label label;
+    if (m_hasFont) label = labelFor(shownName(plate.name), maxTextWidth(plate.size.z));
     glBindTexture(GL_TEXTURE_2D, label.texture);
-    glUniform3fv(glGetUniformLocation(m_program, "uTop"), 1, glm::value_ptr(shape.top));
-    glUniform3fv(glGetUniformLocation(m_program, "uDown"), 1, glm::value_ptr(shape.down));
-    glUniform1f(glGetUniformLocation(m_program, "uTopWidth"), shape.topWidth);
-    glUniform1f(glGetUniformLocation(m_program, "uBottomWidth"), shape.bottomWidth);
-    glUniform1f(glGetUniformLocation(m_program, "uDepth"), shape.depth);
-    glUniform2fv(glGetUniformLocation(m_program, "uTextSize"), 1, glm::value_ptr(label.size));
-    glUniform1i(glGetUniformLocation(m_program, "uShowText"), seenFromFront ? 1 : 0);
-    glUniform1f(glGetUniformLocation(m_program, "uOpacity"), opacity);
+    glUniform3fv(glGetUniformLocation(m_program, "uColor"), 1, glm::value_ptr(plate.color));
+    const float brightness = glm::dot(plate.color, glm::vec3(0.21f, 0.72f, 0.07f));
+    const glm::vec3 textColor = glm::mix(kTextOnDark, kTextOnLight, glm::smoothstep(0.65f, 0.85f, brightness));
+    glUniform3fv(glGetUniformLocation(m_program, "uTextColor"), 1, glm::value_ptr(textColor));
+
+    const std::array<Face, 4> faces = facesFor(plate);
+    for (const Face& face : faces)
+    {
+        const bool hasText = &face == &faces[0] && label.texture;
+        const glm::vec3 normal = glm::cross(face.down, face.right);
+
+        // The back is plain, and see-through from below like the plate, so
+        // that it does not hide the parts.
+        const bool isFront = glm::dot(m_camPos - face.top, normal) > 0.0f;
+        glDepthMask(isFront || m_belowOpacity >= 1.0f ? GL_TRUE : GL_FALSE);
+        glUniform1f(glGetUniformLocation(m_program, "uOpacity"), plate.opacity * (isFront ? 1.0f : m_belowOpacity));
+        glUniform1i(glGetUniformLocation(m_program, "uIsFront"), isFront ? 1 : 0);
+        glUniform1i(glGetUniformLocation(m_program, "uShowText"), isFront && hasText ? 1 : 0);
+        glUniform3fv(glGetUniformLocation(m_program, "uNormal"), 1, glm::value_ptr(normal));
+
+        const float depth = hasText ? frontDepth(label.size) : face.depth;
+        if (hasText)
+        {
+            glUniform2fv(glGetUniformLocation(m_program, "uTextSize"), 1, glm::value_ptr(label.size));
+            glUniform1f(glGetUniformLocation(m_program, "uTextDepth"), depth * 0.5f);
+        }
+        drawPart(face, 0.0f, face.depth, face.topWidth, face.bottomWidth);
+        // Room for more lines. Straight down, because the plinth of the next
+        // plate is close.
+        if (depth > face.depth) drawPart(face, face.depth, depth, face.bottomWidth, face.bottomWidth);
+    }
+}
+
+void PlatePlinths::drawPart(const Face& face, float from, float to, float fromWidth, float toWidth)
+{
+    glUniform3fv(glGetUniformLocation(m_program, "uTop"), 1, glm::value_ptr(face.top));
+    glUniform3fv(glGetUniformLocation(m_program, "uRight"), 1, glm::value_ptr(face.right));
+    glUniform3fv(glGetUniformLocation(m_program, "uDown"), 1, glm::value_ptr(face.down));
+    glUniform2f(glGetUniformLocation(m_program, "uFrom"), from, fromWidth);
+    glUniform2f(glGetUniformLocation(m_program, "uTo"), to, toWidth);
     glDrawArrays(GL_TRIANGLES, 0, 6);
 }
 
 void PlatePlinths::end()
 {
     glBindTexture(GL_TEXTURE_2D, 0);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glActiveTexture(GL_TEXTURE0);
     glBindVertexArray(0);
     glDepthMask(GL_TRUE);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

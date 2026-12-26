@@ -48,7 +48,7 @@ void MultiPlateSceneGLRender::ensureGl()
     if (!glad_glCreateProgram) { printf("[MultiPlateSceneGLRender] GL not available\n"); return; }
     try {
         unsigned int vs = compileShader(GL_VERTEX_SHADER, k_sceneVS);
-        unsigned int fs = compileShader(GL_FRAGMENT_SHADER, k_sceneFS);
+        unsigned int fs = compileShader(GL_FRAGMENT_SHADER, k_sceneFS.c_str());
         m_shader = linkProgram(vs, fs);
         glDeleteShader(vs); glDeleteShader(fs);
         m_partEdges.create();
@@ -119,7 +119,7 @@ void MultiPlateSceneGLRender::render(uint32_t width, uint32_t height, const Came
     m_sceneLayout.renderPartEdges(m_partEdges, cameraContext);
     m_partEdges.end();
 
-    m_platePlinths.begin(cameraContext);
+    m_platePlinths.begin(width, height, cameraContext, m_plateReflection.texture());
     m_sceneLayout.renderPlinths(m_platePlinths);
     m_platePlinths.end();
 
