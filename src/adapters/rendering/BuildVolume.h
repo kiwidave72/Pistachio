@@ -26,9 +26,9 @@ public:
 
     void begin(uint32_t width, uint32_t height, const domain::v1::RenderCameraContext& cameraContext);
     // `center` and `size` are those of the plate, along world X and Z. The box
-    // stands on world Y = 0, the top of the plate. It turns red if not all parts
-    // are on the plate.
-    void draw(glm::vec2 center, glm::vec2 size, float height, bool allPartsOnPlate, float opacity = 1.0f);
+    // stands on world Y = 0, the top of the plate. It is red if a selected
+    // part is not completely on the plate.
+    void draw(glm::vec2 center, glm::vec2 size, float height, bool partsOnPlate, float opacity = 1.0f);
     void end();
 
 private:

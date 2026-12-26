@@ -176,6 +176,9 @@ private:
             nullptr,
             [this]() { return m_ui->views.ready() && !m_ui->ctx.recentWorkspaces()->paths().empty(); });
 
+        m_registry->contributeMenu(k_pluginId, "Views", 200)->addToggle(
+            "build_volume", "Build Volume", 10, m_ui->views.buildVolumeShown());
+
         m_registry->contributeMenu(k_pluginId, "Help", 900)->addItem(
             "splash_screen", "Splash Screen", 10,
             [this]() { m_ui->splash.open(m_ui->ctx.library()->folder()); });
