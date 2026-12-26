@@ -58,6 +58,7 @@ bool PlateReflection::ensureFramebuffer(uint32_t width, uint32_t height)
 
 bool PlateReflection::begin(GLuint shader, uint32_t width, uint32_t height, const domain::v1::RenderCameraContext& cameraContext)
 {
+    m_isDrawn = false;
     glUseProgram(shader);
     glUniform1i(glGetUniformLocation(shader, "uReflection"), 0);
     glUniform1i(glGetUniformLocation(shader, "uHasReflection"), 0);
@@ -86,4 +87,5 @@ void PlateReflection::end(GLuint shader)
     glUniform1i(glGetUniformLocation(shader, "uMirrored"), 0);
     glUniform1i(glGetUniformLocation(shader, "uHasReflection"), 1);
     glBindTexture(GL_TEXTURE_2D, m_colorTexture);
+    m_isDrawn = true;
 }

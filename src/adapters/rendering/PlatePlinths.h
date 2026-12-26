@@ -4,38 +4,49 @@
 #include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <array>
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 
-// The plinth of a build plate, with the name of the plate. It is a white
-// trapezoid that slopes down from the edge of the plate to the viewer, on the
-// side that is nearest in the default view. Its top is as wide as the plate
-// and grows on both sides for a longer name, up to a maximum. Then the name is
-// wrapped and the plinth gets deeper. It is only drawn, so it cannot be
-// selected.
+// The plinth of a build plate: four planes that slope down and out from its
+// bottom edges, with the color and the shine of the plate. The one on the side
+// that is nearest in the default view has the name of the plate. A name that
+// is wider than the plate is wrapped, and that plane gets deeper. The plinth is
+// only drawn, so it cannot be selected.
 //
-// Shape is all that the drawing knows about the form, so that a 3D model can
-// take the place of the trapezoid and still get the name in the right spot.
+// Face is all that the drawing knows about the form, so that a 3D model can
+// take the place of the planes and still get the name in the right spot.
 //
 // Draw it after the parts and the plates.
 class PlatePlinths
 {
 public:
-    static inline const glm::vec3 kColor{ 1.0f };
-    static inline const glm::vec3 kTextColor{ 0.65f, 0.35f, 0.85f };   // like new parts
+    // The purple of new parts, darker or lighter so that it can be read on the
+    // silver plates and on the blue one that is active in the all-plates view.
+    static inline const glm::vec3 kTextOnLight{ 0.27f, 0.06f, 0.42f };
+    static inline const glm::vec3 kTextOnDark{ 0.88f, 0.76f, 1.0f };
 
     // In mm.
     static constexpr float kFontSize = 32.0f;   // capital letters are 0.7 of this
     static constexpr float kSideMargin = 10.0f; // next to the name
     static constexpr float kEdgeMargin = 5.0f;  // above and below the name
-    static constexpr float kMaxGrowth = 25.0f;  // how far the top can reach past the plate, on each side
-    static constexpr float kFlare = 20.0f;      // how much further the bottom reaches, on each side
+    static constexpr float kDepth = 46.0f;      // along the slope, deeper in front for more than one line
     static constexpr int kMaxLines = 3;
     static constexpr float kTiltDegrees = 35.0f;
 
     // Plates next to each other need this much room, so that their plinths
-    // stay apart.
-    static constexpr float kMinPlateGap = 2.0f * (kMaxGrowth + kFlare);
+    // stay apart. 0.82 is the cosine of the tilt, rounded up.
+    static constexpr float kMinPlateGap = 2.0f * 0.82f * kDepth;
+
+    // Center and size along world X, Y and Z. The top of a plate is at Y = 0.
+    struct Plate
+    {
+        std::string name;
+        glm::vec2 center{ 0.0f };   // X and Z
+        glm::vec3 size{ 0.0f };
+        glm::vec3 color{ 1.0f };
+        float opacity = 1.0f;
+    };
 
     PlatePlinths() = default;
     ~PlatePlinths();
@@ -43,27 +54,29 @@ public:
     PlatePlinths& operator=(const PlatePlinths&) = delete;
 
     // Needs OpenGL to be loaded. Throws std::runtime_error if a shader fails.
-    // Without the font there are no plinths, but that is not an error.
+    // Without the font the plinths have no names, but that is not an error.
     void create();
 
-    // The corners of a plate's plinth in the world, for cameras that have to
-    // show it. Does not need OpenGL. `center` and `size` are those of the
-    // plate, along world X and Z.
-    std::array<glm::vec3, 4> corners(const std::string& name, glm::vec2 center, glm::vec2 size);
+    // The corners of the plane with the name in the world, for cameras that
+    // have to show it. Does not need OpenGL.
+    std::array<glm::vec3, 4> frontCorners(const Plate& plate);
 
-    void begin(const domain::v1::RenderCameraContext& cameraContext);
-    void draw(const std::string& name, glm::vec2 center, glm::vec2 size, float opacity = 1.0f);
+    // `reflection` is the texture with the mirrored parts, or 0.
+    void begin(uint32_t width, uint32_t height, const domain::v1::RenderCameraContext& cameraContext, GLuint reflection);
+    void draw(const Plate& plate);
     void end();
 
 private:
-    // The front of the plinth, a trapezoid. Sizes in mm.
-    struct Shape
+    // One plane of the plinth, a trapezoid. Sizes in mm.
+    struct Face
     {
-        glm::vec3 top;      // middle of the edge at the plate
-        glm::vec3 down;     // from there along the face, length 1
+        glm::vec3 top;           // middle of the edge at the plate
+        glm::vec3 right, down;   // along the face, seen from outside, length 1
         float topWidth, bottomWidth, depth;
     };
-    static Shape shapeFor(glm::vec2 textSize, glm::vec2 center, glm::vec2 size);
+    static std::array<Face, 4> facesFor(const Plate& plate);   // the first one gets the name
+    static float frontDepth(glm::vec2 textSize);
+    void drawPart(const Face& face, float from, float to, float fromWidth, float toWidth);
 
     struct Label
     {

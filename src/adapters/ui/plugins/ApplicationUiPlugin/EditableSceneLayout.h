@@ -241,14 +241,11 @@ public:
 
     void renderPlinths(PlatePlinths& plinths)
     {
-        if (m_plateModel) plinths.draw(m_activePlate->name, glm::vec2(0.0f), m_plateHalfSize * 2.0f);
+        if (m_plateModel) plinths.draw(plinthPlate());
     }
 
-    // The plinth of the active plate, for cameras.
-    std::array<glm::vec3, 4> plinthCorners(PlatePlinths& plinths) const
-    {
-        return plinths.corners(m_activePlate ? m_activePlate->name : std::string(), glm::vec2(0.0f), m_plateHalfSize * 2.0f);
-    }
+    // The front of the plinth of the active plate, for cameras.
+    std::array<glm::vec3, 4> plinthCorners(PlatePlinths& plinths) const { return plinths.frontCorners(plinthPlate()); }
 
     void renderBuildVolume(BuildVolume& volume)
     {
@@ -288,6 +285,15 @@ public:
     }
 
 private:
+    PlatePlinths::Plate plinthPlate() const
+    {
+        PlatePlinths::Plate plate;
+        plate.size = glm::vec3(m_plateHalfSize.x * 2.0f, m_plateMeshBounds.size().z, m_plateHalfSize.y * 2.0f);
+        if (m_activePlate) plate.name = m_activePlate->name;
+        if (m_plateModel) plate.color = m_plateModel->currentColor();
+        return plate;
+    }
+
     domain::v1::BuildPlate* m_activePlate = nullptr;
     std::shared_ptr<AnimatedModel> m_plateModel;
     AxisArrows m_axisArrows;

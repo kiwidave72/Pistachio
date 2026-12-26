@@ -27,10 +27,14 @@ public:
     bool begin(GLuint shader, uint32_t width, uint32_t height, const domain::v1::RenderCameraContext& cameraContext);
     void end(GLuint shader);
 
+    // The mirrored parts of this frame, 0 if there are none.
+    GLuint texture() const { return m_isDrawn ? m_colorTexture : 0; }
+
 private:
     bool ensureFramebuffer(uint32_t width, uint32_t height);
     void destroyFramebuffer();
 
+    bool m_isDrawn = false;   // in this frame
     uint32_t m_width = 0, m_height = 0;
     GLuint m_fbo = 0, m_colorTexture = 0, m_depthRenderbuffer = 0;
 };

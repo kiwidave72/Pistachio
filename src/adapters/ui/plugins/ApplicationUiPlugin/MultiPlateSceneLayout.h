@@ -264,7 +264,7 @@ public:
     {
         for (auto& p : m_plates)
             if (p.plateModel)
-                plinths.draw(p.name, p.worldCenter, glm::vec2(p.plateMeshBounds.size()), p.ghostFactor);
+                plinths.draw(plinthPlate(p));
     }
 
     void renderBuildVolume(BuildVolume& volume)
@@ -589,7 +589,7 @@ public:
         for (auto& p : m_plates)
         {
             if (!p.plateModel) continue;
-            const auto plinth = plinths.corners(p.name, p.worldCenter, glm::vec2(p.plateMeshBounds.size()));
+            const auto plinth = plinths.frontCorners(plinthPlate(p));
             fitDistance = (std::max)(fitDistance, distanceToFit(plinth, s, fovYRadians, aspect));
         }
 
@@ -621,6 +621,12 @@ public:
     }
 
 private:
+    static PlatePlinths::Plate plinthPlate(const PlateEntry& p)
+    {
+        const glm::vec3 size = p.plateMeshBounds.size();
+        return { p.name, p.worldCenter, glm::vec3(size.x, size.z, size.y), p.plateModel->currentColor(), p.ghostFactor };
+    }
+
     void applyGhostFactors()
     {
         for (auto& p : m_plates)

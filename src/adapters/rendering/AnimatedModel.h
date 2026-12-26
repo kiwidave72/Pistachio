@@ -38,6 +38,7 @@ public:
     }
     void setImmediateTransform(const Transform& t) { m_transformFrom = m_transformTarget = t; }
     void setImmediateColor(glm::vec3 c) { m_colorFrom = m_colorTarget = c; }
+    glm::vec3 currentColor() const { return lerpColor(m_colorFrom, m_colorTarget, m_colorTransition->progress()); }
     void setGhostFactor(float g) { m_ghostFactor = g; }
 
     void render(GLuint shader, const domain::v1::RenderCameraContext& cameraContext, glm::vec2 center)
@@ -87,7 +88,6 @@ public:
 
 private:
     Transform currentTransform() const { return lerpTransform(m_transformFrom, m_transformTarget, m_transformTransition->progress()); }
-    glm::vec3 currentColor() const { return lerpColor(m_colorFrom, m_colorTarget, m_colorTransition->progress()); }
 
     std::shared_ptr<IDrawable> m_drawable;
     std::shared_ptr<IModelRenderStrategy> m_strategy;
