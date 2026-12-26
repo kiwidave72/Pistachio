@@ -8,6 +8,28 @@ namespace domain::v1 {
 
     struct RenderCameraContext { glm::mat4 view; glm::mat4 proj; glm::vec3 camPos; glm::vec3 target; };
 
+    // False if a box, given in the space of modelMatrix, is certainly not on
+    // the screen. Can be true for a box just outside a corner of the view.
+    inline bool isBoxInView(const RenderCameraContext& cameraContext, const glm::mat4& modelMatrix,
+        const glm::vec3& boxMin, const glm::vec3& boxMax)
+    {
+        const glm::mat4 toClip = cameraContext.proj * cameraContext.view * modelMatrix;
+        int outside[6] = {};   // corners beyond each side of the view
+        for (int i = 0; i < 8; ++i)
+        {
+            const glm::vec4 corner = toClip * glm::vec4(
+                (i & 1) ? boxMax.x : boxMin.x, (i & 2) ? boxMax.y : boxMin.y, (i & 4) ? boxMax.z : boxMin.z, 1.0f);
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                if (corner[axis] < -corner.w) outside[axis * 2]++;
+                if (corner[axis] > corner.w) outside[axis * 2 + 1]++;
+            }
+        }
+        for (int count : outside)
+            if (count == 8) return false;
+        return true;
+    }
+
     // Diagnostic mode names. Mode 0 ("Default") is the confirmed-correct
     // convention already baked into buildCameraContext() below -- the
     // other modes are exploratory variations relative to THAT baseline,

@@ -279,6 +279,8 @@ With many parts, the all-plates view can get slow. **Lighter all-plates view** i
 - **No parts mirrored in the plates.** The reflection draws every part a second time and blurs the picture for each pixel of the plates. The soft light on the plates stays.
 - **Black edge lines only on selected parts.** The lines of all parts are about half of what the graphics card has to calculate for the shapes.
 
+With the setting on or off, parts outside the view are not drawn (`AnimatedModel::isInView()`), and triangles of one flat face share their corners (`StlLoaderAdapter`), so the graphics card has fewer to calculate.
+
 Only drawing changes: selecting, moving and slicing parts work the same. The one-plate view always has the full look, so the reflection and the lines appear at the end of the zoom to one plate. `BuildPlateViews::update()` reads the setting, and `MultiPlateSceneGLRender::setLightweight()` applies it.
 
 ## Moving parts

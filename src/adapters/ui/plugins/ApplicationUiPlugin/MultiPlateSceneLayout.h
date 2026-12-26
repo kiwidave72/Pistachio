@@ -230,7 +230,9 @@ public:
                 }
                 m_axisArrows.render(shader, cameraContext, p.instanceRenderCenter, p.ghostFactor);
             }
-            for (auto& part : p.parts) part.model->render(shader, cameraContext, p.instanceRenderCenter);
+            for (auto& part : p.parts)
+                if (part.model->isInView(cameraContext, p.instanceRenderCenter))
+                    part.model->render(shader, cameraContext, p.instanceRenderCenter);
         }
     }
 
@@ -247,7 +249,8 @@ public:
         }
     }
 
-    // Without the build plates. Leaves out plates that have faded away.
+    // Without the build plates. Leaves out plates that have faded away, but not
+    // parts outside the view: this is for the reflection, where they can show.
     void renderParts(GLuint shader, const domain::v1::RenderCameraContext& cameraContext)
     {
         for (auto& p : m_plates)
@@ -262,7 +265,8 @@ public:
     {
         for (auto& p : m_plates)
             for (auto& part : p.parts)
-                if (!selectedOnly || m_selectedIds.count(part.id))
+                if ((!selectedOnly || m_selectedIds.count(part.id))
+                    && part.model->isInView(cameraContext, p.instanceRenderCenter))
                     part.model->renderEdges(edges, cameraContext, p.instanceRenderCenter);
     }
 

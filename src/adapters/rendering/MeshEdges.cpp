@@ -38,8 +38,8 @@ std::vector<MeshEdge> buildMeshEdges(const domain::v1::Mesh& mesh)
 {
     const size_t triangleCount = mesh.indices.size() / 3;
 
-    // The STL loader gives every triangle its own three vertices, so find out
-    // which ones are the same point before looking for shared edges.
+    // The STL loader makes separate vertices for faces that point different ways,
+    // so find out which ones are the same point before looking for shared edges.
     std::unordered_map<glm::vec3, uint32_t, PositionHash> pointIds;
     pointIds.reserve(triangleCount);
     std::vector<glm::vec3> points;

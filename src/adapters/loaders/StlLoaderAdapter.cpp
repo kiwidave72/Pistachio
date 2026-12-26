@@ -1,5 +1,44 @@
 #include "StlLoaderAdapter.h"
 
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <unordered_map>
+
+namespace {
+    // Corners at exactly the same place, on faces that point the same way, are
+    // one vertex. Normals only have to match to about 0.1 degrees, because
+    // rounding makes them differ a little between triangles of one flat face.
+    struct CornerKey
+    {
+        float position[3];
+        int32_t normal[3];
+
+        CornerKey(const glm::vec3& p, const glm::vec3& n)
+        {
+            for (int i = 0; i < 3; ++i)
+            {
+                position[i] = p[i] + 0.0f;   // turns -0 into 0, which hash differently
+                normal[i] = (int32_t)std::lround(n[i] * 1000.0f);
+            }
+        }
+        bool operator==(const CornerKey& other) const { return std::memcmp(this, &other, sizeof(*this)) == 0; }
+    };
+    static_assert(sizeof(CornerKey) == 24, "compared and hashed as bytes");
+
+    struct CornerHash
+    {
+        size_t operator()(const CornerKey& key) const noexcept
+        {
+            uint32_t words[6];
+            std::memcpy(words, &key, sizeof(words));
+            uint64_t h = 14695981039346656037ull;
+            for (uint32_t w : words) { h ^= w; h *= 1099511628211ull; h ^= h >> 32; }
+            return (size_t)h;
+        }
+    };
+}
+
 StlLoaderAdapter::StlLoaderAdapter(ModelCache& cache)
     : m_cache(cache)
 {
@@ -118,30 +157,34 @@ bool StlLoaderAdapter::load(const std::string& filePath)
 
     glm::vec3 minP{ 1e30f }, maxP{ -1e30f };
 
+    std::unordered_map<CornerKey, uint32_t, CornerHash> corners;
+    corners.reserve(rawTris.size() * 2);
+    m_mesh->indices.reserve(rawTris.size() * 3);
+
     for (const auto& raw : rawTris)
     {
         // Recompute face normal for robustness
         glm::vec3 e1 = raw.v[1] - raw.v[0];
         glm::vec3 e2 = raw.v[2] - raw.v[0];
         glm::vec3 n = glm::normalize(glm::cross(e1, e2));
-        if (glm::length(n) < 0.5f) n = raw.normal;
+        // Also true for NaN, which a triangle without an area gives.
+        if (!(glm::length(n) >= 0.5f)) n = raw.normal;
+        if (!(glm::length(n) <= 2.0f)) n = glm::vec3(0.0f);   // nonsense in the file
 
-        // Flat (non-deduplicated) — each triangle gets 3 unique vertices
-        // so face normals are sharp. Swap to a map for smooth normals later.
-        uint32_t baseIdx = (uint32_t)m_mesh->vertices.size();
-
-        Vertex v0, v1, v2;
-        v0.position = raw.v[0]; v0.normal = n;
-        v1.position = raw.v[1]; v1.normal = n;
-        v2.position = raw.v[2]; v2.normal = n;
-
-        m_mesh->vertices.push_back(v0);
-        m_mesh->vertices.push_back(v1);
-        m_mesh->vertices.push_back(v2);
-
-        m_mesh->indices.push_back(baseIdx + 0);
-        m_mesh->indices.push_back(baseIdx + 1);
-        m_mesh->indices.push_back(baseIdx + 2);
+        // Faces that point different ways do not share corners, so that the
+        // edges between them stay sharp.
+        for (const glm::vec3& position : raw.v)
+        {
+            const auto found = corners.emplace(CornerKey(position, n), (uint32_t)m_mesh->vertices.size());
+            if (found.second)
+            {
+                Vertex vertex;
+                vertex.position = position;
+                vertex.normal = n;
+                m_mesh->vertices.push_back(vertex);
+            }
+            m_mesh->indices.push_back(found.first->second);
+        }
 
         minP = glm::min(minP, glm::min(raw.v[0], glm::min(raw.v[1], raw.v[2])));
         maxP = glm::max(maxP, glm::max(raw.v[0], glm::max(raw.v[1], raw.v[2])));
