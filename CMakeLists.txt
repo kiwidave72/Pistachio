@@ -224,12 +224,17 @@ add_library(imgui SHARED
 
     # stb_image implementation TU (required for stbi_* exports)
     "${IMGUI_CUSTOM_DIR}/StbImageImpl.cpp"
+
+    # Handles for moving things in a 3D view. In this DLL because its header
+    # exports through IMGUI_API, like ImGui itself.
+    "${EXTERNAL_DIR}/ImGuizmo/ImGuizmo.cpp"
 )
 
 target_include_directories(imgui PUBLIC
     "${IMGUI_DIR}"
     "${IMGUI_DIR}/backends"
     "${IMGUI_CUSTOM_DIR}"
+    "${EXTERNAL_DIR}/ImGuizmo"
     "${GLM_DIR}"
     "${STB_DIR}"
 )
@@ -682,6 +687,7 @@ add_library(pistachio_application_ui SHARED
     src/adapters/ui/plugins/ApplicationUiPlugin/ModalPanel.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/MultiPlateMinimap.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/MultiPlateSceneGLRender.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/PartMoveGizmo.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/PlateCycler.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/StartupSplash.cpp

@@ -238,7 +238,6 @@ void BuildVolume::begin(uint32_t width, uint32_t height, const domain::v1::Rende
         glUseProgram(program);
         glUniformMatrix4fv(glGetUniformLocation(program, "uViewProj"), 1, GL_FALSE, glm::value_ptr(viewProj));
         glUniform3fv(glGetUniformLocation(program, "uCamPos"), 1, glm::value_ptr(m_camPos));
-        glUniform3fv(glGetUniformLocation(program, "uColor"), 1, glm::value_ptr(kColor));
     }
     glUniform2f(glGetUniformLocation(m_edgeProgram, "uViewport"), (float)width, (float)height);
     glUniform1f(glGetUniformLocation(m_edgeProgram, "uWidth"), kEdgeWidthPixels);
@@ -251,7 +250,7 @@ void BuildVolume::begin(uint32_t width, uint32_t height, const domain::v1::Rende
     glBindVertexArray(m_vao);
 }
 
-void BuildVolume::draw(glm::vec2 center, glm::vec2 size, float height, float opacity)
+void BuildVolume::draw(glm::vec2 center, glm::vec2 size, float height, bool allPartsOnPlate, float opacity)
 {
     if (!m_vao || opacity <= 0.0f) return;
 
@@ -262,6 +261,7 @@ void BuildVolume::draw(glm::vec2 center, glm::vec2 size, float height, float opa
         glUseProgram(program);
         glUniform3fv(glGetUniformLocation(program, "uBoxMin"), 1, glm::value_ptr(boxMin));
         glUniform3fv(glGetUniformLocation(program, "uBoxMax"), 1, glm::value_ptr(boxMax));
+        glUniform3fv(glGetUniformLocation(program, "uColor"), 1, glm::value_ptr(allPartsOnPlate ? kColor : kWarningColor));
         glUniform1f(glGetUniformLocation(program, "uOpacity"), opacity);
     }
 

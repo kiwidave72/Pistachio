@@ -6,6 +6,7 @@
 #include "adapters/rendering/BuildVolume.h"
 #include "adapters/rendering/PlatePlinths.h"
 #include "adapters/rendering/RenderModel.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/PlacedParts.h"
 #include "domain/BuildPlate.h"
 #include "domain/ModelCache.h"
 #include "domain/PlateOffsets.h"
@@ -38,8 +39,7 @@ public:
 
     void setActiveBuildPlate(domain::v1::BuildPlate* plate, domain::v1::ModelCache& cache)
     {
-        m_instanceModels.clear();
-        m_instanceInfo.clear();
+        m_parts.clear();
         m_plateModel.reset();
         m_activePlate = plate;
         m_plateOffset = glm::vec2(0.0f);
@@ -171,8 +171,7 @@ public:
                 std::make_unique<core::CubicEasedTransition>(), std::make_unique<core::CubicEasedTransition>());
             anim->setImmediateTransform(instance->transform);
             anim->setImmediateColor(m_selectedIds.count(instance->id) ? kSelectedPartColor : instance->color);
-            m_instanceModels.push_back(anim);
-            m_instanceInfo.push_back({ instance->id, instance->color });
+            m_parts.add(*instance, *model->mesh, anim);
             added++;
 
             printf("[EditableSceneLayout]   instance %s: added (local pos=%.2f,%.2f,%.2f mesh verts=%zu)\n",
@@ -191,17 +190,22 @@ public:
         if (ids == m_selectedIds) return;
         m_selectedIds = ids;
 
-        for (size_t i = 0; i < m_instanceModels.size(); ++i)
-            m_instanceModels[i]->animateColorTo(
-                ids.count(m_instanceInfo[i].id) ? kSelectedPartColor : m_instanceInfo[i].color, 0.15f);
+        for (auto& part : m_parts)
+            part.model->animateColorTo(ids.count(part.id) ? kSelectedPartColor : part.color, 0.15f);
     }
+
+    const PlacedParts& parts() const { return m_parts; }
+    PlacedParts& parts() { return m_parts; }
+
+    // World X and Z of position 0, 0 on the plate.
+    glm::vec2 plateOrigin() const { return m_instanceOffset; }
 
     static inline const glm::vec3 kSelectedPartColor{ 1.0f, 0.6f, 0.15f };
 
     void tick(float dt)
     {
         if (m_plateModel) m_plateModel->tick(dt);
-        for (auto& m : m_instanceModels) m->tick(dt);
+        for (auto& part : m_parts) part.model->tick(dt);
     }
 
     void render(GLuint shader, const domain::v1::RenderCameraContext& cameraContext)
@@ -230,13 +234,13 @@ public:
 
     void renderParts(GLuint shader, const domain::v1::RenderCameraContext& cameraContext)
     {
-        for (auto& m : m_instanceModels) m->render(shader, cameraContext, m_instanceOffset);
+        for (auto& part : m_parts) part.model->render(shader, cameraContext, m_instanceOffset);
     }
 
     // Parts only, the build plate has no edge lines.
     void renderPartEdges(PartEdgeRenderer& edges, const domain::v1::RenderCameraContext& cameraContext)
     {
-        for (auto& m : m_instanceModels) m->renderEdges(edges, cameraContext, m_instanceOffset);
+        for (auto& part : m_parts) part.model->renderEdges(edges, cameraContext, m_instanceOffset);
     }
 
     void renderPlinths(PlatePlinths& plinths)
@@ -249,7 +253,9 @@ public:
 
     void renderBuildVolume(BuildVolume& volume)
     {
-        if (m_plateModel) volume.draw(glm::vec2(0.0f), m_plateHalfSize * 2.0f, m_buildHeight);
+        if (!m_plateModel) return;
+        const glm::vec2 size = m_plateHalfSize * 2.0f;
+        volume.draw(glm::vec2(0.0f), size, m_buildHeight, m_parts.allOnPlate(size));
     }
 
     // Parts always take priority over the bare plate underneath them --
@@ -260,10 +266,10 @@ public:
         closest.hit = false;
         closest.distance = (std::numeric_limits<float>::max)();
 
-        for (auto& m : m_instanceModels)
+        for (auto& part : m_parts)
         {
             RaycastHit hit;
-            if (m->raycast(rayOrigin, rayDirection, m_instanceOffset, hit) && hit.distance < closest.distance)
+            if (part.model->raycast(rayOrigin, rayDirection, m_instanceOffset, hit) && hit.distance < closest.distance)
             {
                 closest = hit;
                 closest.isPlateHit = false;
@@ -297,10 +303,7 @@ private:
     domain::v1::BuildPlate* m_activePlate = nullptr;
     std::shared_ptr<AnimatedModel> m_plateModel;
     AxisArrows m_axisArrows;
-    std::vector<std::shared_ptr<AnimatedModel>> m_instanceModels;
-
-    struct InstanceInfo { std::string id; glm::vec3 color; };
-    std::vector<InstanceInfo> m_instanceInfo;        // parallel to m_instanceModels
+    PlacedParts m_parts;
     std::unordered_set<std::string> m_selectedIds;
 
     // See the long comment in setActiveBuildPlate() -- these are

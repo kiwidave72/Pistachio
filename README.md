@@ -65,9 +65,10 @@ For Visual Studio 2022, use `-G "Visual Studio 17 2022"`.
 
 ### Third-party code
 
-Libraries are git submodules under `external`. Two exceptions:
+Libraries are git submodules under `external`. Three exceptions:
 
 - `external/glad-generated` holds the generated OpenGL 3.3 core loader (GLAD 0.1.36) and is committed.
+- `external/ImGuizmo` (MIT license) holds the source of [ImGuizmo](https://github.com/CedricGuillemet/ImGuizmo) 1.91.3 WIP and is committed. It works with the ImGui 1.87 used here.
 - The `glad` submodule isn't used by the build and is skipped.
 
 In a clone from before FreeType was used, `external/freetype` is still skipped. `build.ps1` takes care of that. Without the script, run `git submodule update --init --depth 1 --checkout external/freetype` once.

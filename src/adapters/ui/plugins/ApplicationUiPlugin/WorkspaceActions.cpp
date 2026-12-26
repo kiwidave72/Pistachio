@@ -206,6 +206,22 @@ void WorkspaceActions::addUnreadableToNotice(const std::vector<std::string>& fil
     m_notice += "Not added, because Pistachio could not read a model from:" + listed(fileNames);
 }
 
+void WorkspaceActions::moveSelectedParts(glm::vec2 offset)
+{
+    const auto* buildPlate = m_ctx.navigation().currentBuildPlate();
+    if (!buildPlate) return;
+
+    std::vector<std::string> ids;
+    for (const auto& part : buildPlate->modelInstances)
+        if (part && part->visible && m_ctx.navigation().selection().isSelected(part->id)) ids.push_back(part->id);
+    if (ids.empty()) return;
+
+    dismissNotice();
+    // Scenes are refreshed by k_workspaceHistoryChanged.
+    m_ctx.history()->execute(*m_ctx.workspace, ids.size() == 1 ? "Move Part" : "Move Parts",
+        [&]() { m_ctx.workspaces()->moveParts(*m_ctx.workspace, ids, offset); });
+}
+
 void WorkspaceActions::setPartVisible(const std::string& instanceId, bool visible)
 {
     dismissNotice();

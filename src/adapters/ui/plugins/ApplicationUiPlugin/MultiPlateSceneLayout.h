@@ -6,6 +6,7 @@
 #include "adapters/rendering/BuildVolume.h"
 #include "adapters/rendering/PlatePlinths.h"
 #include "adapters/rendering/RenderModel.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/PlacedParts.h"
 #include "domain/BuildPlate.h"
 #include "domain/ModelCache.h"
 #include "domain/PlateOffsets.h"
@@ -63,10 +64,7 @@ public:
 
         std::shared_ptr<PlateModelRenderStrategy> plateStrategy;
         std::shared_ptr<AnimatedModel> plateModel;
-        std::vector<std::shared_ptr<AnimatedModel>> instanceModels;
-
-        struct InstanceInfo { std::string id; glm::vec3 color; };
-        std::vector<InstanceInfo> instanceInfo;    // parallel to instanceModels
+        PlacedParts parts;
 
         // Per-plate ghost state -- see animateGhostOutExcept() below for
         // why this needs to be per-plate rather than one scene-wide value.
@@ -170,8 +168,7 @@ public:
                     std::make_unique<core::CubicEasedTransition>(), std::make_unique<core::CubicEasedTransition>());
                 anim->setImmediateTransform(instance->transform);
                 anim->setImmediateColor(m_selectedIds.count(instance->id) ? kSelectedPartColor : instance->color);
-                entry.instanceModels.push_back(anim);
-                entry.instanceInfo.push_back({ instance->id, instance->color });
+                entry.parts.add(*instance, *model->mesh, anim);
             }
 
             m_plates.push_back(std::move(entry));
@@ -208,7 +205,7 @@ public:
         for (auto& p : m_plates)
         {
             if (p.plateModel) p.plateModel->tick(dt);
-            for (auto& m : p.instanceModels) m->tick(dt);
+            for (auto& part : p.parts) part.model->tick(dt);
         }
     }
 
@@ -226,7 +223,7 @@ public:
                 }
                 m_axisArrows.render(shader, cameraContext, p.instanceRenderCenter, p.ghostFactor);
             }
-            for (auto& m : p.instanceModels) m->render(shader, cameraContext, p.instanceRenderCenter);
+            for (auto& part : p.parts) part.model->render(shader, cameraContext, p.instanceRenderCenter);
         }
     }
 
@@ -249,7 +246,7 @@ public:
         for (auto& p : m_plates)
         {
             if (p.ghostFactor <= 0.0f) continue;
-            for (auto& m : p.instanceModels) m->render(shader, cameraContext, p.instanceRenderCenter);
+            for (auto& part : p.parts) part.model->render(shader, cameraContext, p.instanceRenderCenter);
         }
     }
 
@@ -257,7 +254,7 @@ public:
     void renderPartEdges(PartEdgeRenderer& edges, const domain::v1::RenderCameraContext& cameraContext)
     {
         for (auto& p : m_plates)
-            for (auto& m : p.instanceModels) m->renderEdges(edges, cameraContext, p.instanceRenderCenter);
+            for (auto& part : p.parts) part.model->renderEdges(edges, cameraContext, p.instanceRenderCenter);
     }
 
     void renderPlinths(PlatePlinths& plinths)
@@ -271,7 +268,10 @@ public:
     {
         for (auto& p : m_plates)
             if (p.plateModel)
-                volume.draw(p.worldCenter, glm::vec2(p.plateMeshBounds.size()), m_buildHeight, p.ghostFactor);
+            {
+                const glm::vec2 size(p.plateMeshBounds.size());
+                volume.draw(p.worldCenter, size, m_buildHeight, p.parts.allOnPlate(size), p.ghostFactor);
+            }
     }
 
     // Parts always take priority over the bare plate underneath them --
@@ -296,10 +296,10 @@ public:
 
         for (auto& p : m_plates)
         {
-            for (auto& m : p.instanceModels)
+            for (auto& part : p.parts)
             {
                 RaycastHit hit;
-                if (m->raycast(rayOrigin, rayDirection, p.instanceRenderCenter, hit) && hit.distance < closest.distance)
+                if (part.model->raycast(rayOrigin, rayDirection, p.instanceRenderCenter, hit) && hit.distance < closest.distance)
                 {
                     closest = hit;
                     closest.isPlateHit = false;
@@ -382,7 +382,7 @@ public:
                 p.plateId.c_str(), p.worldCenter.x, p.worldCenter.y,
                 p.plateRenderCenter.x, p.plateRenderCenter.y,
                 p.instanceRenderCenter.x, p.instanceRenderCenter.y,
-                p.plateModel ? 1 : 0, p.instanceModels.size(), p.ghostFactor);
+                p.plateModel ? 1 : 0, p.parts.size(), p.ghostFactor);
 
             if (p.plateModel)
             {
@@ -417,9 +417,16 @@ public:
         m_selectedIds = ids;
 
         for (auto& p : m_plates)
-            for (size_t i = 0; i < p.instanceModels.size(); ++i)
-                p.instanceModels[i]->animateColorTo(
-                    ids.count(p.instanceInfo[i].id) ? kSelectedPartColor : p.instanceInfo[i].color, 0.15f);
+            for (auto& part : p.parts)
+                part.model->animateColorTo(ids.count(part.id) ? kSelectedPartColor : part.color, 0.15f);
+    }
+
+    // The plate shown in this layout, or null.
+    PlateEntry* findPlate(const std::string& plateId)
+    {
+        for (auto& p : m_plates)
+            if (p.plateId == plateId) return &p;
+        return nullptr;
     }
 
     void setActivePlateId(const std::string& plateId)
@@ -522,7 +529,7 @@ public:
     // overlay (see renderMultiPlateMinimap()).
     // Deliberately just id+worldCenter rather than handing out
     // PlateEntry itself: the minimap has no business touching
-    // plateModel/instanceModels/ghost state, only the same worldCenter
+    // plateModel/parts/ghost state, only the same worldCenter
     // used for layout/camera framing elsewhere in this class.
     // -----------------------------------------------------------------
     struct PlateMapEntry
@@ -632,7 +639,7 @@ private:
         for (auto& p : m_plates)
         {
             if (p.plateModel) p.plateModel->setGhostFactor(p.ghostFactor);
-            for (auto& m : p.instanceModels) m->setGhostFactor(p.ghostFactor);
+            for (auto& part : p.parts) part.model->setGhostFactor(p.ghostFactor);
         }
     }
 
