@@ -6,6 +6,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/MultiPlateSceneGLRender.h"
 
 #include <memory>
+#include <optional>
 
 // The two 3D scenes of the open workspace, the camera they share, and
 // switching between them:
@@ -42,6 +43,19 @@ public:
 
     // No animation. For the plate cycler.
     void showPlateNow(domain::v1::BuildPlate* plate);
+
+    // The selected parts of the current plate, as far as the active view shows
+    // them. Empty if it shows none, or is still switching to another view.
+    struct SelectedParts
+    {
+        domain::v1::BoundingBox bounds;   // around all of them, in plate coordinates, without the drag offset
+        glm::vec2 plateOrigin;            // world X and Z of position 0, 0 on the plate
+    };
+    std::optional<SelectedParts> selectedParts();
+
+    // Shows the selected parts away from their place, while the workspace stays
+    // as it is. In mm along the X and Y of the plate.
+    void setDragOffset(glm::vec2 offset);
 
     bool isEditableActive() const { return m_controller.activeId() == "editable_scene"; }
     bool isMultiPlateActive() const { return m_controller.activeId() == "multi_plate_scene"; }

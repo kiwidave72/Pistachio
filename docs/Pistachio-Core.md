@@ -179,7 +179,8 @@ The first three take the workspace to work on, and build plates are passed by id
 | --- | --- |
 | `ApplicationUiPlugin` | Creates the parts below and connects them to the menus, the ribbon and events |
 | `ApplicationContext` | The services and stores that the parts share |
-| `WorkspaceActions` | What the menus and buttons do: new, open, save, undo, arrange, add parts, slice |
+| `WorkspaceActions` | What the menus and buttons do: new, open, save, undo, arrange, add and move parts, slice |
+| `PartMoveGizmo` | Handles to drag the selected parts over the plate |
 | `PartsPanel` | The "Slicer" window: the tree, the properties and the part preview |
 | `BuildPlateViews` | The one-plate and all-plates 3D scenes, their camera, and switching between them |
 | `BuildPlateViewport` | The "Build Plate" window: draws the view and handles the mouse |
@@ -257,7 +258,18 @@ Every plate stands on a **plinth**, in both 3D views: four planes that slope dow
 
 In the default view, X runs from front to back on the screen and Y from left to right.
 
-**Current limit:** slicing and Arrange do not check the build height, and slicing does not check the plate size, so there is no warning about parts that are too high or hang over the edge.
+**Current limit:** nothing checks the build height, and slicing does not check the plate size. Parts that hang over the edge turn the glass box red, see below, but can still be sliced.
+
+## Moving parts
+
+Selected parts have handles in both 3D views: a red arrow to drag them along X, a green one along Y, and a blue square for both at once. The height does not change. With several parts selected, the handles are in the middle of them and they move together. Hidden parts do not move.
+
+- **Handles:** drawn by ImGuizmo (`external/ImGuizmo`), used in `PartMoveGizmo`. It gets a camera in plate coordinates, so the distances it shows are along the X and Y of the plate.
+- **During a drag** only the 3D views change. The workspace changes when the mouse button is released, through `ports::IWorkspaceService::moveParts()`, so a drag is one undo step.
+- **Over the edge:** the glass box of a plate is red while a part on it is not completely above the plate, also during the drag. `domain::v1::isOnPlate()` (`src/domain/PlateFit.h`) compares the box around the part with Bed Size X and Y. That box includes the rotation and scale of the part. Hidden parts do not count, and neither does the height.
+- **All-plates view:** a part dragged over another plate still belongs to its own plate, which turns red.
+
+**Current limit:** opening a workspace and adding parts both run Arrange, which replaces the positions that were set by hand.
 
 ## Hiding parts and plates
 

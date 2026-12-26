@@ -13,6 +13,7 @@ class BuildVolume
 {
 public:
     static inline const glm::vec3 kColor{ 0.62f, 0.82f, 1.0f };
+    static inline const glm::vec3 kWarningColor{ 1.0f, 0.12f, 0.08f };
     static constexpr float kEdgeWidthPixels = 1.5f;
 
     BuildVolume() = default;
@@ -25,8 +26,9 @@ public:
 
     void begin(uint32_t width, uint32_t height, const domain::v1::RenderCameraContext& cameraContext);
     // `center` and `size` are those of the plate, along world X and Z. The box
-    // stands on world Y = 0, the top of the plate.
-    void draw(glm::vec2 center, glm::vec2 size, float height, float opacity = 1.0f);
+    // stands on world Y = 0, the top of the plate. It turns red if not all parts
+    // are on the plate.
+    void draw(glm::vec2 center, glm::vec2 size, float height, bool allPartsOnPlate, float opacity = 1.0f);
     void end();
 
 private:

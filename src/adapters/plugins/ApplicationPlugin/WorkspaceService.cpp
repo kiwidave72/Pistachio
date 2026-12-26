@@ -425,6 +425,25 @@ ports::ArrangeResult WorkspaceService::arrange(domain::v1::WorkspaceStore& store
     return result;
 }
 
+void WorkspaceService::moveParts(domain::v1::WorkspaceStore& store, const std::vector<std::string>& instanceIds,
+    glm::vec2 offset)
+{
+    store.commit([&](domain::v1::Workspace& ws)
+        {
+            for (auto* project : ws.projects)
+            {
+                if (!project) continue;
+                for (auto* plate : project->buildPlates)
+                {
+                    if (!plate) continue;
+                    for (auto& instance : plate->modelInstances)
+                        if (instance && std::find(instanceIds.begin(), instanceIds.end(), instance->id) != instanceIds.end())
+                            instance->transform.position += glm::vec3(offset, 0.0f);
+                }
+            }
+        });
+}
+
 void WorkspaceService::setPartVisible(domain::v1::WorkspaceStore& store, const std::string& instanceId, bool visible)
 {
     store.commit([&](domain::v1::Workspace& ws)

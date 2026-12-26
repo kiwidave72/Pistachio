@@ -4,6 +4,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/CameraGizmoOverlay.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/PartMoveGizmo.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
 
 // The "Build Plate" window: draws the active 3D view with its overlays, and
@@ -34,6 +35,7 @@ private:
     WorkspaceActions& m_actions;
     adapters::ContributionRegistry* m_registry;
     CameraGizmoOverlay m_gizmo;
+    PartMoveGizmo m_moveGizmo;
     bool m_open = true;
 
     // Camera drag state. "Armed" means the button-down that

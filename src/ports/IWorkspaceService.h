@@ -17,6 +17,8 @@
 
 #include "domain/WorkspaceStore.h"
 
+#include <glm/glm.hpp>
+
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -77,6 +79,11 @@ namespace ports {
         // are. Parts bigger than an
         // empty plate stay with this one, placed next to it.
         virtual ArrangeResult arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId) = 0;
+
+        // Moves parts over their plate, by this many mm along its X and Y. They
+        // can end up beside the plate.
+        virtual void moveParts(domain::v1::WorkspaceStore& store, const std::vector<std::string>& instanceIds,
+            glm::vec2 offset) = 0;
 
         // Shows or hides a part. A hidden part is not drawn and not sliced, but
         // keeps its place on the plate, also when arranging.

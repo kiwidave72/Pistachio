@@ -109,6 +109,9 @@ void BuildPlateViewport::renderView(bool inputEnabled)
     renderHiddenPlateMessage(viewportTopLeft, avail);
     renderNotice(viewportTopLeft, avail);
 
+    // Not a widget for ImGui, so IsAnyItemHovered() does not know about it.
+    const bool onMoveHandle = m_moveGizmo.render(m_views, m_actions, viewportTopLeft, avail, inputEnabled);
+
     // Everything that can visually sit on top of the viewport this
     // frame (gizmo, layer sliders, debug checkboxes) has now been
     // submitted, so IsAnyItemHovered() correctly reflects whether the
@@ -120,7 +123,7 @@ void BuildPlateViewport::renderView(bool inputEnabled)
 
     if (viewportInputAllowed)
     {
-        if (leftClicked)
+        if (leftClicked && !onMoveHandle)
         {
             m_orbitArmed = !(haveClickHit && clickHit.hit && !clickHit.isPlateHit);   // hit a part -> don't arm orbit
             m_orbiting = true;
@@ -160,7 +163,7 @@ void BuildPlateViewport::renderView(bool inputEnabled)
         // whichever plate is active at world origin (see its
         // m_plateOffset derivation), independent of where that same
         // plate happened to sit in the grid a moment ago.
-        if (leftDoubleClicked && haveClickHit && clickHit.hit && !clickHit.buildPlateId.empty()
+        if (leftDoubleClicked && !onMoveHandle && haveClickHit && clickHit.hit && !clickHit.buildPlateId.empty()
             && m_views.isMultiPlateActive())
         {
             auto* project = m_ctx.navigation().currentProject();

@@ -139,6 +139,43 @@ void BuildPlateViews::update()
     }
 }
 
+std::optional<BuildPlateViews::SelectedParts> BuildPlateViews::selectedParts()
+{
+    if (!ready()) return std::nullopt;
+
+    const PlacedParts* parts = nullptr;
+    glm::vec2 plateOrigin(0.0f);
+    if (isEditableActive())
+    {
+        const auto& layout = m_editableScene->sceneLayout();
+        parts = &layout.parts();
+        plateOrigin = layout.plateOrigin();
+    }
+    else if (isMultiPlateActive() && !m_multiPlateScene->sceneLayout().isGhostAnimating())
+    {
+        if (const auto* plate = m_multiPlateScene->sceneLayout().findPlate(m_ctx.navigation().currentBuildPlateId()))
+        {
+            parts = &plate->parts;
+            plateOrigin = plate->instanceRenderCenter;
+        }
+    }
+    if (!parts) return std::nullopt;
+
+    const auto bounds = parts->boundsOf(m_ctx.navigation().selection().selectedIds());
+    if (!bounds) return std::nullopt;
+    return SelectedParts{ *bounds, plateOrigin };
+}
+
+void BuildPlateViews::setDragOffset(glm::vec2 offset)
+{
+    if (!ready()) return;
+
+    const auto& selectedIds = m_ctx.navigation().selection().selectedIds();
+    m_editableScene->sceneLayout().parts().setDragOffset(selectedIds, offset);
+    if (auto* plate = m_multiPlateScene->sceneLayout().findPlate(m_ctx.navigation().currentBuildPlateId()))
+        plate->parts.setDragOffset(selectedIds, offset);
+}
+
 // Animated via ViewportController::animateTo() so the camera eases between
 // views instead of cutting, and via MultiPlateSceneLayout::
 // animateGhostOutExcept()/animateGhostAllTo() so the multi-plate scene itself
