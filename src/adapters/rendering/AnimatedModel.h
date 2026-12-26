@@ -48,12 +48,20 @@ public:
         m_drawable->draw(*m_strategy, ds, cameraContext, t, shader, center);
     }
 
+    // Which mesh render() and renderEdges() use, until the next call.
+    void chooseMesh(SimplifiedParts& simplifiedParts, glm::vec2 center)
+    {
+        auto* rm = dynamic_cast<RenderModel*>(m_drawable.get());
+        if (!rm || !rm->model) return;
+        rm->simplified = simplifiedParts.pick(rm->model->mesh, m_strategy->computeModelMatrix(currentTransform(), center));
+    }
+
     // Draws the edges over what render() drew. Between edges.begin() and end().
     void renderEdges(PartEdgeRenderer& edges, const domain::v1::RenderCameraContext& cameraContext, glm::vec2 center) const
     {
         auto* rm = dynamic_cast<RenderModel*>(m_drawable.get());
         if (!rm || !rm->model) return;
-        edges.draw(rm->model->mesh, m_strategy->computeModelMatrix(currentTransform(), center), cameraContext, m_ghostFactor);
+        edges.draw(rm->simplified ? rm->simplified->mesh : rm->model->mesh, m_strategy->computeModelMatrix(currentTransform(), center), cameraContext, m_ghostFactor);
     }
 
     // Raycasts against the underlying RenderModel using this animated

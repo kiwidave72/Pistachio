@@ -15,9 +15,9 @@ namespace {
     constexpr const char* k_buildVolumeKey = "views.buildVolume";
 
     // Registered by core::Application, with its default.
-    bool isAllPlatesLightweight(const ports::IConfigPort& config)
+    bool isOptimizationOn(const ports::IConfigPort& config, const char* key)
     {
-        const nlohmann::json value = config.get("pistachio.Optimizations", "allPlates.lightweight");
+        const nlohmann::json value = config.get("pistachio.Optimizations", key);
         return value.is_boolean() && value.get<bool>();
     }
 }
@@ -114,7 +114,9 @@ void BuildPlateViews::update()
     m_multiPlateScene->sceneLayout().setBuildHeight(buildHeight);
     m_editableScene->sceneLayout().setBuildVolumeShown(m_buildVolumeShown);
     m_multiPlateScene->sceneLayout().setBuildVolumeShown(m_buildVolumeShown);
-    m_multiPlateScene->setLightweight(isAllPlatesLightweight(*m_ctx.config));
+    m_multiPlateScene->setLightweight(isOptimizationOn(*m_ctx.config, "allPlates.lightweight"));
+    m_multiPlateScene->setMeshLodService(
+        isOptimizationOn(*m_ctx.config, "allPlates.simplifiedParts") ? m_ctx.meshLod() : nullptr);
 
     // The project panel and the viewport only change navigation(); this is what
     // makes the 3D scenes follow it. Leaves the camera where it is.

@@ -167,7 +167,7 @@ The Slice button shows why. It raises the event `run.pipeline` today, and if not
 
 `pistachio_core` and the service plugins build without ImGui or OpenGL (**done**). `CMakeLists.txt` no longer links either to the core, so using one there is a build error.
 
-- **OpenGL drawing code** is in `src/adapters/rendering`: `RenderModel`, `AnimatedModel`, `PartEdgeRenderer` (the black edge lines on parts), `AxisArrows` (the X, Y and Z arrows on the plates), `PlatePlinths` (the sloped planes around the plates, with their names), `SceneShader` (the shader for parts and plates), `PlateReflection` (the parts mirrored in the plate), the camera, and interfaces such as `I3DViewportGLRender`. It is built into the UI plugins that use it.
+- **OpenGL drawing code** is in `src/adapters/rendering`: `RenderModel`, `AnimatedModel`, `PartEdgeRenderer` (the black edge lines on parts), `AxisArrows` (the X, Y and Z arrows on the plates), `PlatePlinths` (the sloped planes around the plates, with their names), `SceneShader` (the shader for parts and plates), `PlateReflection` (the parts mirrored in the plate), `SimplifiedParts` (which parts are drawn with fewer triangles), the camera, and interfaces such as `I3DViewportGLRender`. It is built into the UI plugins that use it.
 - **ImGui helpers** such as `ColourUtils.h` are in `src/adapters/ui`.
 - `IViewportRendererRegistry` is still in the core. It only stores pointers and needs neither library.
 
@@ -182,8 +182,9 @@ The app should build and work after every step.
 - `ports::INavigationService`: the current project, build plate and selected parts of each workspace.
 - `ports::IStlLibrary`: the STL folder setting, the background scan and the files found. It publishes `library.scan.finished` when a scan ends.
 - `ports::IRecentWorkspaces`: the list of recently opened or saved workspace files, kept in the config.
+- `ports::IMeshLodService`: simplified copies of meshes, only for drawing. See [Simplified parts](#simplified-parts-level-of-detail).
 
-The first three take the workspace to work on, and build plates are passed by id. The STL library and the recent files are shared by all workspaces. With this, step 1 is done.
+The first three take the workspace to work on, and build plates are passed by id. The STL library, the recent files and the simplified meshes are shared by all workspaces. With this, step 1 is done.
 
 `pistachio_application_ui` is in `src/adapters/ui/plugins/ApplicationUiPlugin`. Each part of the UI has its own file:
 
@@ -280,6 +281,15 @@ With many parts, the all-plates view can get slow. **Lighter all-plates view** i
 - **Black edge lines only on selected parts.** The lines of all parts are about half of what the graphics card has to calculate for the shapes.
 
 Only drawing changes: selecting, moving and slicing parts work the same. The one-plate view always has the full look, so the reflection and the lines appear at the end of the zoom to one plate. `BuildPlateViews::update()` reads the setting, and `MultiPlateSceneGLRender::setLightweight()` applies it.
+
+## Simplified parts (level of detail)
+
+In the all-plates view, parts that are small on screen are drawn with a **simplified mesh**: a copy with far fewer triangles. 42 Voron parts went from 770,000 to 36,000 triangles, about 5%, in 0.3 seconds. **Simplified parts in the all-plates view** in Settings, under Editor > Optimizations, turns it off (`pistachio.Optimizations`, `allPlates.simplifiedParts`, on by default). It works with and without the [lighter all-plates view](#lighter-all-plates-view).
+
+- **Making them:** `ports::IMeshLodService`, in `pistachio_application`, simplifies each mesh once, on its own thread, the first time the all-plates view needs it. All copies of a part share the result. Until it is ready, the original is drawn. `MeshSimplifier` does the work with the meshoptimizer library. The surface may move by about 0.25 mm (`k_maxError`). That is an estimate by the library: in tests it was up to twice as much in a few places.
+- **Choosing:** `SimplifiedParts` (`src/adapters/rendering`) decides for each part and frame. A part is drawn simplified while those 0.25 mm are less than half a pixel on screen, so zooming in brings the original back. The black edge lines and the mirrored parts follow the same choice.
+- **Only for drawing:** slicing, the one-plate view, and clicking on parts always use the original. The simplified meshes are never put in the `ModelCache`, so the slicer cannot pick one up.
+- **Only in memory:** nothing is saved to disk. A simplified mesh is dropped when its original is no longer loaded.
 
 ## Moving parts
 

@@ -192,6 +192,20 @@ foreach(lib ZLIB BZIP2 PNG HARFBUZZ BROTLI)
 endforeach()
 add_subdirectory("${EXTERNAL_DIR}/freetype" "${CMAKE_BINARY_DIR}/freetype" EXCLUDE_FROM_ALL)
 
+# ---- meshoptimizer (simplifies meshes) from submodule ----
+# Static, only pistachio_application uses it.
+if(NOT EXISTS "${EXTERNAL_DIR}/meshoptimizer/CMakeLists.txt")
+    message(FATAL_ERROR
+        "meshoptimizer not found under: ${EXTERNAL_DIR}/meshoptimizer
+"
+        "Run build.ps1, or fetch it with:
+"
+        "  git submodule update --init --depth 1 external/meshoptimizer
+")
+endif()
+set(MESHOPT_INSTALL OFF CACHE BOOL "" FORCE)
+add_subdirectory("${EXTERNAL_DIR}/meshoptimizer" "${CMAKE_BINARY_DIR}/meshoptimizer" EXCLUDE_FROM_ALL)
+
 # ---- nlohmann-json (header-only) ----
 add_library(nlohmann_json INTERFACE)
 target_include_directories(nlohmann_json INTERFACE
@@ -644,6 +658,8 @@ endforeach()
 add_library(pistachio_application SHARED
     src/adapters/plugins/ApplicationPlugin/ApplicationPlugin.cpp
     src/adapters/plugins/ApplicationPlugin/BuildPlateModels.cpp
+    src/adapters/plugins/ApplicationPlugin/MeshLodService.cpp
+    src/adapters/plugins/ApplicationPlugin/MeshSimplifier.cpp
     src/adapters/plugins/ApplicationPlugin/ModelInstanceFactory.cpp
     src/adapters/plugins/ApplicationPlugin/NavigationManager.cpp
     src/adapters/plugins/ApplicationPlugin/PlateArranger.cpp
@@ -660,6 +676,7 @@ target_include_directories(pistachio_application PRIVATE
 
 target_link_libraries(pistachio_application PRIVATE
     pistachio_core
+    meshoptimizer
 )
 
 # Service plugins are loaded from "services", UI plugins from "plugins".
@@ -696,11 +713,13 @@ add_library(pistachio_application_ui SHARED
     src/adapters/rendering/BuildVolume.cpp
     src/adapters/rendering/CameraGizmoGLRender.cpp
     src/adapters/rendering/FontFace.cpp
+    src/adapters/rendering/MeshBuffers.cpp
     src/adapters/rendering/MeshEdges.cpp
     src/adapters/rendering/PartEdgeRenderer.cpp
     src/adapters/rendering/PlatePlinths.cpp
     src/adapters/rendering/PlateReflection.cpp
     src/adapters/rendering/RenderModel.cpp
+    src/adapters/rendering/SimplifiedParts.cpp
 )
 
 target_include_directories(pistachio_application_ui PRIVATE
