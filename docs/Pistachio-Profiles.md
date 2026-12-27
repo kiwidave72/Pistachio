@@ -11,6 +11,8 @@ How Pistachio describes a printer, its toolheads, the filament and the print set
 - Support printers with a single toolhead, several toolheads, extra axes, and several gantries.
 - Start with the single toolhead.
 - Use PrusaSlicer for A/B testing, with an adapter that bridges the two ways of storing profiles.
+- A/B test with the Prusa CORE One profile `preset-printer-coreone-oak.yaml` from PrusaSlicer 3.0.0-beta1.
+- Pass Prusa's profiles through and rely on them by default. When Pistachio implements a setting, the adapter gets an explicit override for it.
 - Have toolhead profiles. A toolhead has the extruder and the nozzle, and a filament is assigned to a toolhead, as in the settings today (Slicer > Toolheads).
 - Build on the config system we have. Each type of profile has its own file, with a header that says its type, and the settings window can show one type at a time. All profile files are loaded or created at startup, so that the app always works.
 - Keep a printer profile in its own file, so that projects can share it. This comes from the comments on the first `PrinterProfile` class, which said to fill it from the settings "for now". The commented-out code is still in `src/adapters/ui/plugins/SlicerCorePlugin/domain/Project.h`.
@@ -129,11 +131,11 @@ Left for later: rotary axes that turn the bed and not the tool, axes shared by t
 These become more settings in the same files, not new formats. A printer gets a namespace for each motion system and each mounted toolhead, and picks its toolhead profiles from a list, the way a toolhead picks its filament today.
 
 - Units are always mm, mm/s, mm³/s and °C. Percentages are kept where the settings use them today: line width (of the nozzle), toolhead speeds (of the max speed) and infill density.
-- No inheritance to start with. PrusaSlicer needs it because it ships thousands of profiles. We can copy a profile and edit it.
+- No inheritance in our files. PrusaSlicer needs it because it ships thousands of profiles, and it can combine them for us (see [the adapter](#the-prusa-adapter)).
 
 ### Resolved settings
 
-Slicing engines should not read keys such as `slicer.toolheads.0`. One step, **resolve**, combines the chosen printer, toolhead, filament and print profiles into plain numbers for each toolhead, with percentages turned into mm and mm/s, checks them, and hands the same result to every engine. That is what makes an A/B test fair.
+Slicing engines should not read keys such as `slicer.toolheads.0`. One step, **resolve**, combines the chosen printer, toolhead, filament and print profiles into plain numbers for each toolhead, with percentages turned into mm and mm/s, checks them, and hands the same result to every engine. The Prusa adapter only sends the settings on its override list, and the Prusa profile decides the rest.
 
 ```text
 printer + toolhead + filament + print profiles
@@ -145,7 +147,7 @@ printer + toolhead + filament + print profiles
         resolved settings
            /          \
           v            v
-      Kinetica    Prusa adapter --> config.ini --> PrusaSlicer
+      Kinetica    Prusa adapter --> overrides on the Prusa profile --> PrusaSlicer
 ```
 
 Checks for a single toolhead:
@@ -155,80 +157,140 @@ Checks for a single toolhead:
 - The bed temperature is within the printer's limit, and the nozzle temperature within the toolhead's.
 - Line width makes sense for the nozzle and layer height.
 
+## The A/B test profile
+
+**From Dave.** The preset files come with PrusaSlicer 3.0.0-beta1, in `resources/presets/prusa-research-fff/PrusaResearch/`:
+
+| Choice | Value | Where it comes from |
+| --- | --- | --- |
+| Printer | Prusa Signature Oak, model `COREONEOAK` | `preset-printer-coreone-oak.yaml`, picked by Dave |
+| Tool | `0.4HF`, a 0.4 mm high-flow nozzle | Prusa's default for this printer, in `vendor.yaml` |
+| Sheet | Satin | The same |
+| Print | `0.20mm BALANCED @COREONE 0.4HF` | Prusa's default for a 0.4 mm nozzle |
+| Filament | Generic PLA | **Proposed**, not chosen yet. Prusa's default is Prusament PLA |
+
+These choices give about 250 settings. The ones that matter first:
+
+| Setting | Value |
+| --- | --- |
+| Bed and height | 250 x 220 x 270 mm |
+| Layer height, first layer | 0.2 mm, 0.2 mm |
+| Walls, top and bottom layers | 2, 5, 3 |
+| Line width | 0.45 mm. First layer 0.5, top 0.42 |
+| Infill | 15 % grid, 45 degrees |
+| Wall generator | Arachne (walls of variable width) |
+| Speed: walls, outer wall, infill, travel | 150, 200, 150, 350 mm/s |
+| Nozzle, bed | 225 °C (230 on the first layer), 60 °C |
+| Max flow | 21 mm³/s |
+| Retraction | 0.7 mm at 45 mm/s |
+
+They were worked out from the files by a test script that follows the rules below. They have not been compared with what PrusaSlicer 3.0 itself comes up with.
+
+Pistachio's own printer must match before a test: the bed in `pistachio.printer.json` is 350 x 350 today, and the nozzle of toolhead 0 is 0.2 mm.
+
 ## How PrusaSlicer stores profiles
 
-Checked with PrusaSlicer 2.7.2 on Linux and the profiles that come with it.
+### Version 3.0: YAML presets
 
-| | Pistachio (proposed) | PrusaSlicer |
+Read from the preset files. A file holds several presets, separated by `---`. Each has a `kind`, an `id` and `values`.
+
+| Kind | Holds |
+| --- | --- |
+| `printer` (in `vendor.yaml`) | Model, number of tools, and features such as `input_shaper` |
+| `tool` (in `vendor.yaml`) | The nozzle: `nozzle_diameter` and `nozzle_high_flow`. Not as settings, but as facts that conditions can ask about |
+| `printer_config` (in `vendor.yaml`) | A ready set: printer, tools and sheet, such as `c1oak` |
+| `printer` (in `preset-printer-*`) | Bed shape, machine limits, start and end G-code |
+| `print` | Layers, walls, widths, speeds, infill, support, and **also retraction** |
+| `tool_print` | Print settings for one tool. Used by the multi-tool XL. For the CORE One it is an empty "no tool" |
+| `filament` | Temperatures, cooling, max flow, pressure advance. Can replace a print setting, such as `travel_max_lift` |
+
+A preset is put together in this order, and a later value wins:
+
+1. The presets in `inherits`, in order. Names like `*common*` are hidden parents.
+2. Its own `values`.
+3. Its `variants`, which can hold more variants. One with a `condition` counts only if that is true, for example `tool.nozzle_diameter == 0.4` or `printer.model == "COREONEOAK"`. One with a visible name is a choice for the user.
+
+So one name can mean different values. Generic PLA has a max flow of 21 mm³/s with the high-flow nozzle and 15 with the normal one.
+
+### Next to our four profiles
+
+| Pistachio | PrusaSlicer 3.0 | PrusaSlicer 2.x |
 | --- | --- | --- |
-| Format | JSON, one file for each type, with a header | `.ini`, a flat list of `key = value` |
-| Kinds | Printer, toolhead, filament, print | Printer, filament, print. **No toolhead** |
-| Reuse | Copy a profile | `inherits`, from one or more parents, some of them hidden (`*common*`) |
-| Which profiles fit together | Checked when resolving | An expression in each profile, `compatible_printers_condition` |
-| Several toolheads | A list of toolheads | One key with comma-separated values, such as `nozzle_diameter = 0.4,0.6` |
-| Bed | Size and origin | Outline, `bed_shape = 0x0,350x0,350x350,0x350` |
-| Several gantries, rotary axes | Motion systems | No setting found for either |
+| Printer | `printer`, `printer_config` | Printer |
+| Toolhead | `tool` for the nozzle. Retraction, widths and speeds are in `print` or `tool_print` | No toolhead. Split over the other three |
+| Filament | `filament` | Filament |
+| Print | `print` | Print |
+| Several gantries, rotary axes | None found in the CORE One files | No setting found |
+| Format | YAML presets | `.ini` |
 
-### Where a toolhead goes in PrusaSlicer
-
-PrusaSlicer has no toolhead profile, so the adapter splits ours over its three kinds:
-
-| Our toolhead | In PrusaSlicer | One value for each tool? |
-| --- | --- | --- |
-| Nozzle size, layer height limits | Printer | Yes |
-| Retraction | Printer | Yes |
-| Offset (from our printer profile) | Printer, `extruder_offset` | Yes |
-| Filament temperature and max flow | Filament | Yes |
-| Line width | Print | **No**, one value for the whole print |
-| Speeds | Print | **No**, one value for the whole print |
-| Max nozzle temperature | No setting found | We check it ourselves |
-
-With one toolhead nothing is lost. With several, two toolheads that need different line widths or speeds can't both be sent exactly. In a test, `infill_extrusion_width = 0.45,0.7` was cut to 0.45 without a message. The adapter should refuse such a print, or warn that the A/B test is not matched. Setting the widths to 0 lets PrusaSlicer pick one for each nozzle (0.45 mm for a 0.4 nozzle, 0.68 mm for 0.6), but those are its widths and not ours.
+Version 3.0 is closer to our model than 2.x, because a print can have settings for one tool. In 2.x, line widths and speeds are one value for the whole print. How well 3.0 handles toolheads that differ is still to be tested, with several toolheads.
 
 ## The Prusa adapter
 
+**From Dave:** Prusa's profiles are passed through and used by default. A setting that Pistachio implements becomes an explicit override in the adapter.
+
 It belongs in the PrusaSlicer plugin. Nothing outside that plugin should know a PrusaSlicer key.
 
-### Out: Pistachio to PrusaSlicer
+```text
+names of the Prusa presets
+        |
+        v
+PrusaSlicer combines them  -->  complete Prusa settings
+                                        |
+Pistachio settings  -->  override list  |
+                              |         |
+                              v         v
+                        Prusa settings with our overrides  -->  PrusaSlicer slices
+                                        |
+                                        v
+                          check that every override arrived
+```
 
-The adapter writes one complete `.ini` file and starts PrusaSlicer with `--load`. Version 2.8 and later can also pick installed profiles by name (`--printer-profile` and two more), but that would test Prusa's profile and not ours.
+### Let PrusaSlicer read its own files
 
-This was tried with a small script on our own `pistachio.config.json` and a 20 mm box. PrusaSlicer sliced it and wrote G-code with our layer height, wall count and line width.
+The adapter should not read the YAML. The rules above are Prusa's, they are new, and they can change before 3.0 is finished. PrusaSlicer can do that work:
 
-| Pistachio | PrusaSlicer | Conversion |
+1. Start PrusaSlicer with the names of the printer, tool, print and filament presets, and `--save` the complete settings.
+2. Change only the settings on the override list.
+3. Slice with `--load` and the changed file.
+
+This way of working comes from [PrusaSlicerMCP](https://github.com/Printerials/PrusaSlicerMCP), a tool that does it with 3.0 alpha 14. Its authors report three things that shape the adapter. **None of this has been tried with beta 1 yet:**
+
+- Settings given on the command line, such as `--perimeters=3`, are ignored without an error. Only a complete settings file works.
+- The saved settings are JSON, in sections. A filament's own value wins over the print setting, so an override must go into every section that has the key.
+- PrusaSlicer can stop without an output file and still report success. So check that the G-code file exists.
+
+Each of our profiles stores the name of the Prusa preset it goes with. The toolhead picks the `tool`, so the nozzle is a choice of preset and not an override.
+
+### The override list
+
+The list is in the adapter's code: one entry for each setting, with our setting, the Prusa key and the conversion. A setting that is not on the list is always Prusa's. An override that does not arrive is an error, not a warning.
+
+It starts empty, so the first test is the Prusa profile, unchanged. Entries are then added one at a time. These come first, because Kinetica already uses them:
+
+| Pistachio | Prusa key | Conversion |
 | --- | --- | --- |
-| Bed size X, Y | `bed_shape` | Size to outline |
-| Height | `max_print_height` | None |
-| Nozzle size | `nozzle_diameter` | None |
 | Layer height, first layer height | `layer_height`, `first_layer_height` | None |
-| Toolhead line width, % of nozzle | `extrusion_width` and six more width keys | **To mm.** See below |
 | Wall count | `perimeters` | None |
-| Top and bottom layers | `top_solid_layers`, `bottom_solid_layers` | Send 0 until Kinetica has phase 6c, so that both do the same |
+| Toolhead line width, % of nozzle | `extrusion_width` and six more width keys | To mm |
 | Infill density, angle | `fill_density`, `fill_angle` | Add the `%` sign |
 | Infill type | `fill_pattern` | By name. Kinetica only has `rectilinear` |
-| Toolhead speeds, % of max speed | `perimeter_speed`, `infill_speed`, `travel_speed` | To mm/s |
-| Filament bed temperature | `bed_temperature`, `first_layer_bed_temperature` | None |
-| Filament temperature | `temperature`, `first_layer_temperature` | None |
-| Toolhead retraction (new) | `retract_length`, `retract_speed` | None |
+
+These wait until Pistachio does something with them: speeds, temperatures, retraction, cooling and max flow. Until then Prusa's values are used.
+
+A few overrides are needed for the test itself, not for a Pistachio setting. They go in a separate, named list:
+
+- **Text G-code:** this profile makes binary G-code (`binary_gcode: 1`), which our comparison can't read. In 3.0 the output name must also end in `.gcode`.
+- **Matched test:** Kinetica has no top and bottom layers, supports or walls of variable width yet, so turn those off and use `perimeter_generator = classic`.
 
 ### Traps
 
-1. **A width in % means something else.** We use a percentage of the nozzle. PrusaSlicer uses a percentage of the layer height. With a 0.4 mm nozzle and 0.2 mm layers, our 112 % is 0.448 mm, but PrusaSlicer turned `112%` into 0.22 mm. Always send mm.
-2. **PrusaSlicer fills in what is missing, without saying so.** An unknown key is ignored, and a missing key gets a default: 3 walls, `stars` infill, 200 °C. A whole vendor file given to `--load` was ignored too, and only defaults came out. All three finished without an error. So the adapter must write every setting that matters, then compare them with the settings that PrusaSlicer lists at the end of its G-code file.
-3. **PrusaSlicer does more than Kinetica by default.** For a matched test, turn off the skirt, brim, supports, gap fill, thin walls, infill overlap and elephant foot correction, and use `perimeter_generator = classic`.
+1. **A width in % may mean something else.** We use a percentage of the nozzle. PrusaSlicer 2.7.2 uses a percentage of the layer height: it turned `112%` into 0.22 mm where we mean 0.448 mm. Always send mm, whatever 3.0 does.
+2. **PrusaSlicer 2.7.2 ignores what it does not know, without saying so.** An unknown key is dropped and a missing key gets a default. So read the settings back after writing them, and compare.
+3. **The start G-code is for one printer.** It checks for the model `COREONEOAK` and the nozzle type. Don't print the test G-code on another printer.
+4. **Our defaults are not ready to be overrides.** Hot end fan 250 and max flow 250 mm³/s would replace good Prusa values. Another reason to add one setting at a time.
+5. **The presets can be updated.** Prusa's file says version 1.0.22. Save the version and the complete settings with each test result, so that a test can be repeated.
 
-### In: PrusaSlicer to Pistachio
-
-Useful to start from a tested profile, such as the stock Voron one, instead of typing it in.
-
-- Take a printer, print and filament profile, follow `inherits`, and convert the keys in the table above.
-- Make a toolhead profile from the nozzle and retraction settings of the printer, and the line width and speeds of the print profile.
-- Keep the keys that Pistachio does not know, in a `prusaSlicer` section of our file, so they are not lost and can be sent back.
-- Report what was converted, kept or skipped.
-
-A test script did the first part for the Voron v2 350 with a 0.4 mm nozzle, 0.2 mm layers and ABS: 61 printer, 111 print and 40 filament settings. PrusaSlicer sliced the result.
-
-The Pistachio profile is the source of truth. Importing is a one-time copy, not a two-way sync.
 
 ## A difference the A/B test will show at once
 
@@ -237,33 +299,36 @@ With the same settings, the walls will not line up:
 | 0.224 mm lines, 0.2 mm layers | Distance between walls |
 | --- | --- |
 | Kinetica (read from `WallGenerationPhase.cpp`) | 0.224 mm, the full line width |
-| PrusaSlicer (measured in its G-code) | 0.181 mm |
+| PrusaSlicer 2.7.2 (measured in its G-code) | 0.181 mm |
 
 PrusaSlicer treats a line as having rounded sides, and moves the lines closer so that they press together. The distance is `width - layer height x (1 - pi/4)`. Kinetica places them a full width apart, which would leave small gaps between walls. This is worth changing in Kinetica, and should not be hidden in the adapter.
 
 ## Two kinds of A/B test
 
-- **Matched (first):** both slicers get the same resolved settings, and the extras are off. This checks Kinetica.
-- **As tuned (later):** PrusaSlicer uses its own profile with everything on. This shows how far Kinetica is from a good print.
+- **Matched (first):** the Prusa profile with all overrides on the list, and the extras that Kinetica lacks turned off. This checks Kinetica.
+- **As tuned:** the Prusa profile with no overrides except text G-code. This shows how far Kinetica is from a good print.
 
-PrusaSlicer has no setting for several gantries or rotary axes, so those printers can't be A/B tested with it. The test can cover single toolhead printers, and later several toolheads that print one at a time: a two-toolhead `.ini` with different nozzles did slice with tool changes.
+Every setting that we implement moves the two closer together.
+
+No PrusaSlicer setting was found for several gantries or rotary axes, so those printers can't be A/B tested with it.
 
 ## Order of work, single toolhead
 
 1. **Profile files** (**done**): one file for each type, created when missing, and a settings window that filters by type.
 2. **Profiles you can manage:** names for toolheads, showing every profile that is in a file, and adding, copying and deleting them. A printer picks its toolhead.
-3. **Resolve:** a service in `pistachio_application`. Kinetica and the build plates use its result in place of `slicer.toolheads.0` and `bed.size`. Slices must come out the same as before.
-4. **Prusa adapter, out:** write the `.ini`. Add an option to `pistachio_cli` that saves it, so it can be tested without the app.
-5. **Prusa adapter, in:** import the Voron profile.
+3. **Prusa adapter, pass-through:** slice with the CORE One profile and no overrides, from `pistachio_cli`. First check with beta 1 how presets are chosen, saved and loaded.
+4. **Resolve:** a service in `pistachio_application`. Kinetica and the build plates use its result in place of `slicer.toolheads.0` and the bed size settings. Slices must come out the same as before.
+5. **Prusa adapter, overrides:** add the settings in the table one at a time, each with a test that it arrives.
 6. **Choosing a printer for a workspace:** the choice is saved in the workspace.
 
-Running PrusaSlicer and reading its G-code come after step 4. They are steps 2 and 3 of the order of work in [Pistachio-Design](Pistachio-Design.md#order-of-work-proposed).
+Reading Prusa's G-code into a toolpath comes after step 3. Running PrusaSlicer and reading its G-code are steps 2 and 3 of the order of work in [Pistachio-Design](Pistachio-Design.md#order-of-work-proposed).
 
 After that: several toolheads (needs a toolhead for each part, and layers matched by height), then several gantries and multi-axis.
 
 ## Open questions
 
-- Which printer comes first? The example is a Voron 2.4 350, because the bed size in the settings is 350 x 350.
+- Which filament is used for the A/B test? Generic PLA is proposed.
+- Should Pistachio's own defaults change to the CORE One (bed 250 x 220 x 270, 0.4 mm nozzle)?
 - Should the profile files be in git? They are not ignored and not added yet.
 - Should a project keep its own copy of the profiles, so that an old project slices the same after a profile is edited?
-- Which PrusaSlicer version do we test against? Its defaults and keys can change between versions.
+- When do we move from 3.0.0-beta1 to a newer version? Keys and presets can still change.

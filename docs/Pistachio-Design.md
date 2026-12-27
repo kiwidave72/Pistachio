@@ -25,7 +25,7 @@ The first goal is small on purpose: a simple planar 3D slicer inside a solid cor
 | [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica, phases 0 to 9, from importing a mesh to machine output: what is built, what is planned, and the settings each phase uses. Proposed: preparing parts as soon as they are placed, and sharing the result between copies. Also which phases carry over to non-planar and multi-axis printing |
 | [Pistachio-CAD](Pistachio-CAD.md) | Sketching, constraints, features and the original CAD roadmap |
 | [Pistachio-Automation](Pistachio-Automation.md) | Proposed: automatic tests with the command line program, an MCP server in the app, and querying several running apps |
-| [Pistachio-Profiles](Pistachio-Profiles.md) | The printer, toolhead, filament and print profile files. Proposed: the full profile model, starting with a single toolhead, and the adapter that turns profiles into PrusaSlicer settings |
+| [Pistachio-Profiles](Pistachio-Profiles.md) | The printer, toolhead, filament and print profile files. Proposed: the full profile model, starting with a single toolhead, and the adapter that uses a Prusa profile with our settings as overrides |
 | [AI rules](../ai_rules.md) | Rules for AI tools working on this code |
 | [README](../README.md) | How to build and run |
 
@@ -115,7 +115,7 @@ Preparing parts early, tighter arranging and the extra build plate views also ha
 - Are `pistachio_application` and `pistachio_application_ui` the final names for the two new plugins? See [Pistachio-Core](Pistachio-Core.md#splitting-slicercoreplugin).
 - Should the mesh cache belong to each workspace or to the whole application? See [Pistachio-Core](Pistachio-Core.md#mesh-cache-and-folder-scanner).
 - Are external slicers the main path or a comparison tool? The AI rules and Pistachio-CAD say all slicing goes through command-line tools. Pistachio-Slicer describes our own engine. This document assumes our own engine, with external slicers for comparison.
-- Which settings must match for a fair A/B test? [Pistachio-Profiles](Pistachio-Profiles.md#out-pistachio-to-prusaslicer) has a proposed list.
+- Which settings must match for a fair A/B test? [Pistachio-Profiles](Pistachio-Profiles.md#the-override-list) has a proposed list.
 - What do we compare? For example print time, filament used, travel distance and the toolpath seen layer by layer.
 - Does the default slicer ship as a plugin, or is it built in?
 - Code comments in the slicing engine refer to a more detailed "design doc" that is not in this repository. Should it be added here?
