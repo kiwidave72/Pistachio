@@ -26,6 +26,16 @@ namespace ports {
         std::string settingsFile;
     };
 
+    enum class ExternalSettings
+    {
+        // The slicer's own profile, unchanged.
+        Own,
+
+        // The same walls as Pistachio: our layer heights, line width and
+        // number of walls, and nothing else is printed. For comparing walls.
+        OurWallsOnly
+    };
+
     class IExternalSlicer
     {
     public:
@@ -39,7 +49,7 @@ namespace ports {
         // gcodeFile is UTF-8, has to end in .gcode, and is replaced if it
         // exists.
         virtual ExternalSliceResult slice(const domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
-            const std::string& gcodeFile) = 0;
+            const std::string& gcodeFile, ExternalSettings settings) = 0;
     };
 
 } // namespace ports

@@ -13,6 +13,7 @@
 
 #include "domain/Toolpath.h"
 #include "domain/WorkspaceStore.h"
+#include "ports/IExternalSlicer.h"
 
 #include <glm/glm.hpp>
 
@@ -54,17 +55,35 @@ namespace ports {
         std::string filament;
     };
 
-    // How far the middle of the outer wall lines of one slicer is from those
-    // of the other, in mm. Measured in both directions.
+    // How far the middle of the wall lines of one slicer is from those of the
+    // other, in mm. Measured in both directions.
     struct AbWallGap
     {
         // Longer distances count as this, for example when a wall is missing.
         static constexpr float k_longest = 2.0f;
 
-        bool measured = false;       // false if neither has outer walls here
+        // Walls closer than this count as the same.
+        static constexpr float k_same = 0.05f;
+
+        bool measured = false;       // false if neither has such walls here
         float average = 0.0f;
         float biggest = 0.0f;
         glm::vec3 biggestAt{ 0.0f }; // on the build plate
+        float same = 0.0f;           // the part of the walls that is the same, 0 to 1
+    };
+
+    struct AbWallGaps
+    {
+        AbWallGap outlines;          // outer walls around the part
+        AbWallGap holes;             // outer walls around holes
+        AbWallGap innerWalls;        // of both
+    };
+
+    // Closed loops of outer wall.
+    struct AbLoops
+    {
+        int outlines = 0;
+        int holes = 0;
     };
 
     // Layers are matched by height, so a slicer with a layer more or less does
@@ -76,7 +95,9 @@ namespace ports {
         int indexB = -1;
         AbLengths a;
         AbLengths b;
-        AbWallGap wallGap;           // only measured if both have the layer
+        AbLoops loopsA;
+        AbLoops loopsB;
+        AbWallGaps gaps;             // only measured if both have the layer
     };
 
     struct AbTestResult
@@ -92,7 +113,8 @@ namespace ports {
         std::vector<AbLayer> layers; // from the bottom up
         int layersOnlyInA = 0;
         int layersOnlyInB = 0;
-        AbWallGap wallGap;           // over all layers that both have
+        int layersWithOtherLoops = 0; // that both have, but with a different number of outlines or holes
+        AbWallGaps gaps;             // over all layers that both have
     };
 
     struct AbTestRequest
@@ -103,9 +125,31 @@ namespace ports {
         // files of an earlier test in it are replaced.
         std::string folder;
 
+        // How the other slicer is set up.
+        ExternalSettings settings = ExternalSettings::OurWallsOnly;
+
         // G-code to use as B, as UTF-8. If empty, B is the plate sliced with
         // ports::IExternalSlicer.
         std::string gcodeFile;
+    };
+
+    // The same test for a number of models, each on a plate of its own.
+    struct AbModelsRequest
+    {
+        std::vector<std::string> stlFiles;   // as UTF-8
+
+        // As in AbTestRequest. Each model gets a folder in it.
+        std::string folder;
+        ExternalSettings settings = ExternalSettings::OurWallsOnly;
+    };
+
+    struct AbModelResult
+    {
+        std::string model;                   // the name of its file, as UTF-8
+
+        // Without the toolpaths, which would fill the memory. They are in the
+        // files of the test.
+        AbTestResult test;
     };
 
     class IAbTestService
@@ -119,7 +163,17 @@ namespace ports {
         // published, both on the UI thread. That is also so if it failed.
         virtual std::string start(const domain::v1::WorkspaceStore& store, const AbTestRequest& request) = 0;
 
+        // Tests the models one after the other, away from the open workspace.
+        // Returns why it can't start, or nothing. "abtest.finished" is
+        // published for each model, and "abtest.models.finished" at the end. A
+        // model that can't be tested does not stop the others.
+        virtual std::string startModels(const AbModelsRequest& request) = 0;
+
+        // For startModels(), until the last model is done.
         virtual bool running() const = 0;
+
+        // The models tested so far by the last startModels().
+        virtual const std::vector<AbModelResult>& models() const = 0;
 
         // The last test that finished, or null. Call it on the UI thread, and
         // don't keep the result after the plugin is unloaded.

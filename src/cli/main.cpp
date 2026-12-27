@@ -22,8 +22,11 @@
 #include "ports/IStlLibrary.h"
 #include "ports/IWorkspaceService.h"
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <memory>
@@ -42,6 +45,7 @@ namespace {
 
     constexpr const char* k_usage =
         "Usage: pistachio_cli <workspace.json> [options]\n"
+        "       pistachio_cli --ab-models <STL folder> --ab <folder> [options]\n"
         "\n"
         "Opens a workspace and lists its build plates. Run it from the Pistachio\n"
         "folder, because the settings and the build plate model are found there.\n"
@@ -60,6 +64,14 @@ namespace {
         "                       PrusaSlicer, compare them, and save the results there\n"
         "  --ab-gcode <file>    Compare with this G-code file from PrusaSlicer, instead\n"
         "                       of running PrusaSlicer. Needs --ab\n"
+        "  --ab-models <dir>    A/B test every STL file in this folder and the folders in\n"
+        "                       it, one at a time, instead of a workspace. Needs --ab\n"
+        "  --ab-own-settings    Use PrusaSlicer's own profile for the A/B test. Without\n"
+        "                       this it prints walls only, with our layer height, line\n"
+        "                       width and number of walls\n"
+        "  --nozzle <mm>        Nozzle size to use instead of the one in the settings.\n"
+        "                       The line width follows from it\n"
+        "  --layer-height <mm>  Height of every layer, instead of the ones in the settings\n"
         "  --prusaslicer <exe>  PrusaSlicer.exe to use instead of the one in the settings\n"
         "  --library <folder>   STL folder to use instead of the one in the settings\n"
         "  --verbose            Show the log\n"
@@ -75,6 +87,10 @@ namespace {
         std::string prusaSlicer;
         std::string abFolder;
         std::string abGcode;
+        std::string abModels;
+        bool abOwnSettings = false;
+        float nozzle = 0.0f;        // 0 means from the settings
+        float layerHeight = 0.0f;
         std::string library;
         bool arrange = false;
         bool slice = false;
@@ -98,6 +114,14 @@ namespace {
                     if (i + 1 >= argc || !*argv[i + 1]) throw UsageError(arg + " needs a value");
                     return argv[++i];
                 };
+            auto millimetres = [&]() -> float
+                {
+                    const std::string text = value();
+                    char* end = nullptr;
+                    const float number = std::strtof(text.c_str(), &end);
+                    if (*end || !(number > 0.0f && number < 10.0f)) throw UsageError(arg + " can't be " + text);
+                    return number;
+                };
 
             if (arg == "--plate") options.plate = value();
             else if (arg == "--arrange") options.arrange = true;
@@ -107,6 +131,10 @@ namespace {
             else if (arg == "--prusa") options.prusaGcode = value();
             else if (arg == "--ab") options.abFolder = value();
             else if (arg == "--ab-gcode") options.abGcode = value();
+            else if (arg == "--ab-models") options.abModels = value();
+            else if (arg == "--ab-own-settings") options.abOwnSettings = true;
+            else if (arg == "--nozzle") options.nozzle = millimetres();
+            else if (arg == "--layer-height") options.layerHeight = millimetres();
             else if (arg == "--prusaslicer") options.prusaSlicer = value();
             else if (arg == "--library") options.library = value();
             else if (arg == "--verbose") options.verbose = true;
@@ -115,8 +143,15 @@ namespace {
             else if (options.workspace.empty()) options.workspace = arg;
             else throw UsageError("more than one workspace given");
         }
-        if (options.workspace.empty() && !options.help) throw UsageError("no workspace given");
+        if (options.workspace.empty() && options.abModels.empty() && !options.help) throw UsageError("no workspace given");
         if (!options.abGcode.empty() && options.abFolder.empty()) throw UsageError("--ab-gcode needs --ab");
+        if (!options.abModels.empty())
+        {
+            if (options.abFolder.empty()) throw UsageError("--ab-models needs --ab");
+            if (!options.workspace.empty() || !options.plate.empty() || !options.abGcode.empty() || options.arrange
+                || options.slice || !options.saveAs.empty() || !options.prusaGcode.empty())
+                throw UsageError("--ab-models does not work with a workspace or what is done to one");
+        }
         return options;
     }
 
@@ -249,7 +284,8 @@ namespace {
         length("Outer walls", &ports::AbLengths::outerWall);
         length("Inner walls", &ports::AbLengths::innerWall);
         length("Overhanging walls", &ports::AbLengths::overhangWall);
-        length("Infill", &ports::AbLengths::infill);
+        // Without solid layers and infill in B, only the walls were compared.
+        if (b.lengths.infill > 0.0) length("Infill", &ports::AbLengths::infill);
         length("Solid layers", &ports::AbLengths::skin);
         length("Support", &ports::AbLengths::support);
         length("Skirt and brim", &ports::AbLengths::skirt);
@@ -261,12 +297,81 @@ namespace {
 
         fprintf(out, "Layers only in %s: %d, only in %s: %d\n", a.name.c_str(), result.layersOnlyInA,
             b.name.c_str(), result.layersOnlyInB);
-        const ports::AbWallGap& gap = result.wallGap;
-        if (gap.measured)
-            fprintf(out, "Outer walls are %.3f mm apart on average, and up to %.3f mm%s at X %.1f, Y %.1f, Z %.2f\n",
-                gap.average, gap.biggest, gap.biggest >= ports::AbWallGap::k_longest ? " or more" : "",
-                gap.biggestAt.x, gap.biggestAt.y, gap.biggestAt.z);
+        fprintf(out, "Layers with a different number of outlines or holes: %d\n", result.layersWithOtherLoops);
+        auto gap = [&](const char* label, const ports::AbWallGap& walls)
+            {
+                if (!walls.measured) return;
+                fprintf(out, "%-12s %5.1f %% the same, %.3f mm apart on average, up to %.3f mm%s at X %.1f, Y %.1f, Z %.2f\n",
+                    label, walls.same * 100.0f, walls.average, walls.biggest,
+                    walls.biggest >= ports::AbWallGap::k_longest ? " or more" : "",
+                    walls.biggestAt.x, walls.biggestAt.y, walls.biggestAt.z);
+            };
+        gap("Outlines:", result.gaps.outlines);
+        gap("Holes:", result.gaps.holes);
+        gap("Inner walls:", result.gaps.innerWalls);
         fprintf(out, "Saved the results in %s\n", result.folder.c_str());
+    }
+
+    // As UTF-8, in alphabetical order.
+    std::vector<std::string> stlFilesIn(const std::filesystem::path& folder)
+    {
+        std::vector<std::string> files;
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(folder))
+        {
+            std::string extension = entry.path().extension().string();
+            for (char& c : extension) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (entry.is_regular_file() && extension == ".stl") files.push_back(entry.path().u8string());
+        }
+        std::sort(files.begin(), files.end());
+        return files;
+    }
+
+    void printModel(const ports::AbModelResult& model, FILE* out)
+    {
+        const ports::AbTestResult& test = model.test;
+        if (!test.problem.empty())
+        {
+            fprintf(out, "%-40.40s FAILED: %s\n", model.model.c_str(), test.problem.c_str());
+            return;
+        }
+        auto same = [](const ports::AbWallGap& gap)
+            {
+                char text[16] = "-";
+                if (gap.measured) snprintf(text, sizeof(text), "%.1f %%", gap.same * 100.0f);
+                return std::string(text);
+            };
+        fprintf(out, "%-40.40s %6d %6d %7d %9s %9s %9s\n", model.model.c_str(), test.a.layers, test.b.layers,
+            test.layersWithOtherLoops, same(test.gaps.outlines).c_str(), same(test.gaps.holes).c_str(),
+            same(test.gaps.innerWalls).c_str());
+    }
+
+    void testModels(core::Application& app, const Options& options, ports::ExternalSettings settings, FILE* out)
+    {
+        auto& services = app.services();
+        auto& tests = require<ports::IAbTestService>(services, "A/B test service");
+        auto& reporter = require<ports::ITaskProgressReporter>(services, "progress reporter");
+
+        fprintf(out, "%-40s %6s %6s %7s %9s %9s %9s\n", "", "Layers", "Layers", "Layers", "Outlines", "Holes",
+            "Inner");
+        fprintf(out, "%-40s %6s %6s %7s %9s %9s %9s\n", "Model", "ours", "theirs", "differ", "the same", "the same",
+            "the same");
+        ports::EventSubscriptions subscriptions;
+        subscriptions.add(require<ports::IEventBus>(services, "event bus"), "abtest.finished", [&](const std::string&)
+            {
+                printModel(tests.models().back(), out);
+                fflush(out);
+            });
+
+        const std::string problem = tests.startModels({ stlFilesIn(options.abModels),
+            std::filesystem::path(options.abFolder).u8string(), settings });
+        if (!problem.empty()) throw std::runtime_error(problem);
+        while (tests.running()) finishTasks(app.taskRunner(), reporter);
+        fprintf(out, "Saved the results in %s\n", options.abFolder.c_str());
+
+        const auto& models = tests.models();
+        const auto failed = std::count_if(models.begin(), models.end(),
+            [](const ports::AbModelResult& model) { return !model.test.problem.empty(); });
+        if (failed > 0) throw std::runtime_error(std::to_string(failed) + " model(s) could not be tested");
     }
 
     void run(core::Application& app, const Options& options, FILE* out)
@@ -284,6 +389,20 @@ namespace {
             app.config().set("slicer.library", "folder", std::filesystem::path(options.library).u8string());
         if (!options.prusaSlicer.empty())
             app.config().set("slicer.prusa", "executable", std::filesystem::path(options.prusaSlicer).u8string());
+        if (options.nozzle > 0.0f) app.config().set("slicer.toolheads.0.generalSettings", "nozzle.size", options.nozzle);
+        if (options.layerHeight > 0.0f)
+        {
+            app.config().set("slicer.Settings", "slicer.layerHeight", options.layerHeight);
+            app.config().set("slicer.Settings", "slicer.firstLayerHeight", options.layerHeight);
+        }
+        const ports::ExternalSettings abSettings =
+            options.abOwnSettings ? ports::ExternalSettings::Own : ports::ExternalSettings::OurWallsOnly;
+        if (!options.abModels.empty())
+        {
+            testModels(app, options, abSettings, out);
+            return;
+        }
+
         library.scan();
         finishTasks(app.taskRunner(), reporter);
         if (library.status().failed)
@@ -365,7 +484,7 @@ namespace {
             auto& prusa = require<ports::IExternalSlicer>(services, "external slicer");
             const auto start = std::chrono::steady_clock::now();
             const std::string gcodeFile = std::filesystem::path(options.prusaGcode).u8string();
-            const ports::ExternalSliceResult result = prusa.slice(store, plate.Id, gcodeFile);
+            const ports::ExternalSliceResult result = prusa.slice(store, plate.Id, gcodeFile, ports::ExternalSettings::Own);
             if (!result.problem.empty()) throw std::runtime_error(result.problem);
             const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
             fprintf(out, "Sliced %s with %s in %.1f s\nSaved %s\nSaved %s\n", plate.name.c_str(),
@@ -376,7 +495,7 @@ namespace {
         {
             auto& tests = require<ports::IAbTestService>(services, "A/B test service");
             const std::string problem = tests.start(store, { plate.Id, std::filesystem::path(options.abFolder).u8string(),
-                std::filesystem::path(options.abGcode).u8string() });
+                abSettings, std::filesystem::path(options.abGcode).u8string() });
             if (!problem.empty()) throw std::runtime_error(problem);
             // Its first tasks start new ones when they are done.
             while (tests.running()) finishTasks(app.taskRunner(), reporter);

@@ -2,6 +2,10 @@
 
 #include "ports/BedSize.h"
 
+#include <iomanip>
+#include <locale>
+#include <sstream>
+
 namespace prusa {
 
     namespace {
@@ -19,6 +23,15 @@ namespace prusa {
         {
             const nlohmann::json value = config.get(ns, key);
             return value.is_string() ? value.get<std::string>() : std::string{};
+        }
+
+        // With a point and without an exponent, whatever the language of the PC.
+        std::string number(float value)
+        {
+            std::ostringstream text;
+            text.imbue(std::locale::classic());
+            text << std::fixed << std::setprecision(4) << value;
+            return text.str();
         }
 
         void registerPreset(ports::IConfigPort& config, const std::string& ns, const char* description, const char* name)
@@ -75,6 +88,53 @@ namespace prusa {
     std::vector<std::string> Presets::arguments() const
     {
         return { "--printer-profile", printer, "--print-profile", print, "--material-profile", filament };
+    }
+
+    std::vector<std::string> ourWallsOnly(const ports::IConfigPort& config)
+    {
+        constexpr const char* toolhead = "slicer.toolheads.0.generalSettings";
+        const float layerHeight = ports::getConfig<float>(config, k_printSettings, "slicer.layerHeight");
+        const float firstLayerHeight = ports::getConfig<float>(config, k_printSettings, "slicer.firstLayerHeight");
+        const int wallCount = ports::getConfig<int>(config, k_printSettings, "slicer.wallCount");
+        const float lineWidth = ports::getConfig<float>(config, toolhead, "nozzle.size")
+            * ports::getConfig<float>(config, toolhead, "extrusionWidth.percent") / 100.0f;
+
+        std::vector<std::string> overrides = {
+            "--layer-height=" + number(layerHeight),
+            "--first-layer-height=" + number(firstLayerHeight),
+            "--perimeters=" + std::to_string(wallCount),
+
+            // Our walls all have the same width and follow the outline.
+            "--perimeter-generator=classic",
+            "--thin-walls=0",
+            "--extra-perimeters=0",
+            "--extra-perimeters-on-overhangs=0",
+            "--overhangs=0",
+
+            // Nothing that makes the part bigger or smaller.
+            "--elefant-foot-compensation=0",
+            "--xy-size-compensation=0",
+            "--filament-shrinkage-compensation-xy=0%",
+            "--filament-shrinkage-compensation-z=0%",
+
+            // Only walls.
+            "--fill-density=0%",
+            "--gap-fill-enabled=0",
+            "--top-solid-layers=0",
+            "--bottom-solid-layers=0",
+            "--top-solid-min-thickness=0",
+            "--bottom-solid-min-thickness=0",
+            "--support-material=none",
+            "--raft-layers=0",
+            "--skirts=0",
+            "--brim-type=no_brim",
+        };
+        // In mm, because PrusaSlicer does not mean a percentage of the nozzle.
+        for (const char* key : { "extrusion-width", "first-layer-extrusion-width", "perimeter-extrusion-width",
+            "external-perimeter-extrusion-width", "infill-extrusion-width", "solid-infill-extrusion-width",
+            "top-infill-extrusion-width" })
+            overrides.push_back("--" + std::string(key) + "=" + number(lineWidth));
+        return overrides;
     }
 
 } // namespace prusa

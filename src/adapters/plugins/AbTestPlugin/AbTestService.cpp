@@ -3,18 +3,22 @@
 #include "adapters/loaders/GcodeToolpathLoader.h"
 #include "adapters/plugins/AbTestPlugin/ResultFile.h"
 #include "adapters/plugins/AbTestPlugin/ToolpathComparison.h"
+#include "core/PathEncoding.h"
 #include "domain/ToolpathBinaryIO.h"
 #include "ports/IExternalSlicer.h"
 #include "ports/ISliceService.h"
+#include "ports/IWorkspaceService.h"
 #include "rootstock/core/IConfigPort.h"
 #include "rootstock/core/IEventBus.h"
 #include "rootstock/core/ServiceRegistry.h"
 #include "rootstock/core/TaskRunner.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -75,12 +79,27 @@ struct AbTestService::Run
     std::shared_ptr<ports::AbTestResult> result = std::make_shared<ports::AbTestResult>();
 };
 
+struct AbTestService::Batch
+{
+    ports::AbModelsRequest request;
+    size_t next = 0;   // into request.stlFiles
+
+    // Of its own, so that the open workspace stays as it is. Without an event
+    // bus, because its changes are not for the app.
+    domain::v1::WorkspaceStore store{ nullptr };
+};
+
 std::string AbTestService::start(const domain::v1::WorkspaceStore& store, const ports::AbTestRequest& request)
+{
+    if (running()) return "An A/B test is still running";
+    return startRun(store, request);
+}
+
+std::string AbTestService::startRun(const domain::v1::WorkspaceStore& store, const ports::AbTestRequest& request)
 {
     auto& services = m_app.services();
     auto* slicer = services.resolve<ports::ISliceService>();
     auto* config = services.resolve<ports::IConfigPort>();
-    if (m_running) return "An A/B test is still running";
     if (!slicer || !config || !services.isRegistered<TaskRunner>()) return "Can't start the A/B test, because a plugin is missing";
     if (request.gcodeFile.empty() && !services.isRegistered<ports::IExternalSlicer>())
         return "There is no other slicer to test against, because no plugin for one is loaded";
@@ -127,7 +146,7 @@ void AbTestService::sliceWithOtherAndCompare(const std::shared_ptr<Run>& run)
             {
                 const auto start = Clock::now();
                 const std::string gcode = (run->folder / "b.gcode").u8string();
-                const ports::ExternalSliceResult sliced = other->slice(run->store, run->request.buildPlateId, gcode);
+                const ports::ExternalSliceResult sliced = other->slice(run->store, run->request.buildPlateId, gcode, run->request.settings);
                 if (!sliced.problem.empty()) throw std::runtime_error(sliced.problem);
                 result->b.name = other->name();
                 result->b.seconds = secondsSince(start);
@@ -170,5 +189,89 @@ void AbTestService::finish(const std::shared_ptr<Run>& run)
     printf("[AbTest] %s\n", problem.empty() ? "done" : problem.c_str());
     m_latest = run->result;
     m_running = false;
+    if (m_batch) finishModel(*run->result);
     if (auto* events = m_app.services().resolve<ports::IEventBus>()) events->publish("abtest.finished", "");
+    if (m_batch) startNextModel();
+}
+
+std::string AbTestService::startModels(const ports::AbModelsRequest& request)
+{
+    if (running()) return "An A/B test is still running";
+    if (request.stlFiles.empty()) return "There are no models to test";
+    if (request.folder.empty()) return "The A/B test needs a folder for its files";
+    if (!m_app.services().isRegistered<ports::IWorkspaceService>())
+        return "Can't start the A/B test, because a plugin is missing";
+
+    m_models.clear();
+    m_batch = std::make_shared<Batch>();
+    m_batch->request = request;
+    startNextModel();
+    return {};
+}
+
+void AbTestService::startNextModel()
+{
+    auto* workspaces = m_app.services().resolve<ports::IWorkspaceService>();
+    auto* events = m_app.services().resolve<ports::IEventBus>();
+    const fs::path folder = fs::u8path(m_batch->request.folder);
+
+    while (m_batch->next < m_batch->request.stlFiles.size())
+    {
+        const fs::path file = fs::u8path(m_batch->request.stlFiles[m_batch->next]);
+        ++m_batch->next;
+
+        // Models in different folders can have the same name.
+        std::string name = file.stem().u8string();
+        const auto taken = [&](const std::string& wanted)
+            {
+                return std::any_of(m_models.begin(), m_models.end(),
+                    [&](const ports::AbModelResult& other) { return other.model == wanted; });
+            };
+        for (int number = 2; taken(name); ++number) name = file.stem().u8string() + " (" + std::to_string(number) + ")";
+        m_models.push_back({ name, {} });
+
+        ports::AbTestResult failed;
+        failed.folder = (folder / fs::u8path(name)).u8string();
+        const std::optional<std::string> path = core::toSystemPath(file.u8string());
+        if (!path) failed.problem = "The file name has characters that can't be read";
+        else
+        {
+            workspaces->createNew(m_batch->store);
+            std::string plateId;
+            m_batch->store.read([&](const domain::v1::Workspace& ws)
+                { plateId = ws.projects.front()->buildPlates.front()->Id; });
+
+            const ports::ArrangeResult added = workspaces->addParts(m_batch->store, plateId, { *path });
+            if (!added.unreadable.empty()) failed.problem = "The model could not be read";
+            else if (!added.tooBig.empty()) failed.problem = "The model is bigger than the build plate";
+            else failed.problem = startRun(m_batch->store, { plateId, failed.folder, m_batch->request.settings, {} });
+        }
+        if (failed.problem.empty()) return;   // finish() goes on with the next one
+
+        finishModel(failed);
+        m_latest = std::make_shared<ports::AbTestResult>(std::move(failed));
+        if (events) events->publish("abtest.finished", "");
+    }
+
+    try
+    {
+        fs::create_directories(folder);
+        abtest::saveModels(m_models, folder / "summary.json");
+    }
+    catch (const std::exception& e)
+    {
+        printf("[AbTest] could not save the summary: %s\n", e.what());
+    }
+    m_batch.reset();
+    if (events) events->publish("abtest.models.finished", "");
+}
+
+void AbTestService::finishModel(ports::AbTestResult result)
+{
+    // The toolpaths of many models would fill the memory.
+    result.a.toolpath.reset();
+    result.b.toolpath.reset();
+    result.layers.clear();
+    result.plateName = m_models.back().model;
+    m_models.back().test = std::move(result);
 }

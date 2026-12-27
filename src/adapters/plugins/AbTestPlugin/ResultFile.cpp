@@ -30,7 +30,30 @@ namespace abtest {
                 { "average", gap.average },
                 { "biggest", gap.biggest },
                 { "biggestAt", { gap.biggestAt.x, gap.biggestAt.y, gap.biggestAt.z } },
+                { "same", gap.same },
             };
+        }
+
+        nlohmann::json toJson(const ports::AbWallGaps& gaps)
+        {
+            return {
+                { "outlines", toJson(gaps.outlines) },
+                { "holes", toJson(gaps.holes) },
+                { "innerWalls", toJson(gaps.innerWalls) },
+            };
+        }
+
+        nlohmann::json toJson(const ports::AbLoops& loops)
+        {
+            return { { "outlines", loops.outlines }, { "holes", loops.holes } };
+        }
+
+        void write(const nlohmann::json& json, const std::filesystem::path& file)
+        {
+            std::ofstream out(file, std::ios::binary);
+            out << json.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+            out.close();
+            if (!out) throw std::runtime_error("could not write " + file.u8string());
         }
 
         nlohmann::json toJson(const ports::AbSide& side)
@@ -75,26 +98,47 @@ namespace abtest {
                 { "indexB", layer.indexB },
                 { "a", toJson(layer.a) },
                 { "b", toJson(layer.b) },
-                { "wallGap", toJson(layer.wallGap) },
+                { "loopsA", toJson(layer.loopsA) },
+                { "loopsB", toJson(layer.loopsB) },
+                { "wallGaps", toJson(layer.gaps) },
             });
         }
 
         const nlohmann::json json = {
-            { "version", 1 },
+            { "version", 2 },
             { "plate", result.plateName },
             { "a", toJson(result.a) },
             { "b", toJson(result.b) },
             { "layersOnlyInA", result.layersOnlyInA },
             { "layersOnlyInB", result.layersOnlyInB },
-            { "wallGap", toJson(result.wallGap) },
+            { "layersWithOtherLoops", result.layersWithOtherLoops },
+            { "wallGaps", toJson(result.gaps) },
             { "pistachioSettings", settings },
             { "layers", std::move(layers) },
         };
 
-        std::ofstream out(file, std::ios::binary);
-        out << json.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
-        out.close();
-        if (!out) throw std::runtime_error("could not write " + file.u8string());
+        write(json, file);
+    }
+
+    void saveModels(const std::vector<ports::AbModelResult>& models, const std::filesystem::path& file)
+    {
+        nlohmann::json list = nlohmann::json::array();
+        for (const ports::AbModelResult& model : models)
+        {
+            const ports::AbTestResult& test = model.test;
+            list.push_back({
+                { "model", model.model },
+                { "folder", test.folder },
+                { "problem", test.problem },
+                { "a", toJson(test.a) },
+                { "b", toJson(test.b) },
+                { "layersOnlyInA", test.layersOnlyInA },
+                { "layersOnlyInB", test.layersOnlyInB },
+                { "layersWithOtherLoops", test.layersWithOtherLoops },
+                { "wallGaps", toJson(test.gaps) },
+            });
+        }
+        write({ { "version", 1 }, { "models", std::move(list) } }, file);
     }
 
 } // namespace abtest
