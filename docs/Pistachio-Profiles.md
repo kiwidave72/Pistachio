@@ -231,7 +231,7 @@ Version 3.0 is closer to our model than 2.x, because a print can have settings f
 
 It belongs in the PrusaSlicer plugin, `pistachio_prusa`. Nothing outside that plugin should know a PrusaSlicer key.
 
-**Built:** slicing a plate with the Prusa presets, unchanged. There are no overrides yet. From the Pistachio folder:
+**Built:** slicing a plate with the Prusa presets, unchanged. An A/B test adds the overrides that make [the same walls](Pistachio-ABTesting.md#the-same-settings-on-both-sides). From the Pistachio folder:
 
 ```text
 pistachio_cli workspace.json --plate "Plate 1" --prusaslicer <PrusaSlicer.exe> --prusa out.gcode

@@ -43,6 +43,24 @@ pistachio_cli workspace.json --plate "Plate 1" --ab my-test --ab-gcode saved.gco
 
 The second form compares with G-code that was saved earlier, and does not run PrusaSlicer.
 
+**Only PrusaSlicer 3.0 or later** is used for A/B tests (**from Dave**), because older versions store their profiles in another way.
+
+### The same settings on both sides
+
+Kinetica makes walls and infill, but no solid layers yet. So by default PrusaSlicer prints walls only, with Pistachio's layer height, line width and number of walls. Everything else comes from the Prusa profile. The overrides are in `PrusaSettings.cpp`.
+
+- `--nozzle 0.4` and `--layer-height 0.2` change our settings for one run. The line width follows from the nozzle size.
+- The nozzle of the Prusa profile is a part of the preset name, and is not changed. Use the same size.
+- `--ab-own-settings` uses the Prusa profile as it is.
+
+### Many models
+
+```text
+pistachio_cli --ab-models <STL folder> --ab my-test --nozzle 0.4 --prusaslicer <PrusaSlicer.exe>
+```
+
+This tests every STL in the folder and the folders in it, each on a plate of its own, and prints one line for each model. Each model gets a folder with the files above, and `summary.json` has the numbers of them all. A model that can't be tested does not stop the others, but the exit code is then 1. The bed size has to be that of the Prusa printer, or PrusaSlicer refuses parts that are off its bed.
+
 | File in the folder | Holds |
 | --- | --- |
 | `result.json` | Every number of the comparison, layer by layer, and Pistachio's own profile settings |
@@ -60,7 +78,8 @@ From code, call `IAbTestService::start()` and wait for the event `abtest.finishe
 | --- | --- |
 | Layers | Matched by height, not by number. A missing layer does not shift the rest |
 | Lengths | How far the nozzle moves for outer walls, inner walls, infill, solid layers, support and travel. For the whole print and for each layer |
-| Outer walls | The distance between the outer walls of both slicers, every 0.5 mm along the wall and in both directions. The average, the biggest, and where that is |
+| Number of loops | Outlines and holes in each layer. A loop inside another one is a hole |
+| Outlines, holes and inner walls | Each on its own: the distance between the walls of both slicers, every 0.5 mm along the wall and in both directions. The average, the biggest and where that is, and the part that is **the same**, which means less than 0.05 mm apart |
 | Slicing time | Of each slicer |
 | Print time and filament | Only from PrusaSlicer. Kinetica does not work these out yet |
 
@@ -88,7 +107,6 @@ This is fixed: both now [cut in the middle](Pistachio-Slicer.md#planar). The sam
 ## Traps
 
 - **Parts that touch.** PrusaSlicer gets the whole plate as one object, but Kinetica slices each part on its own and gives each its own walls. The three color parts of the emblem cube have 42.6 m of outer walls in Kinetica and 25.3 m in PrusaSlicer. Test one part, or parts that don't touch, until the adapter sends separate parts.
-- **Settings.** The test does not make the settings of the two slicers equal. That needs the overrides in [Pistachio-Profiles](Pistachio-Profiles.md#the-override-list). Until then, a test with the Prusa presets also shows the difference in settings.
 - **Editing during a test.** The slicers run one after the other, so don't change the plate until the test is finished.
 - **G-code from other slicers.** Only text G-code with PrusaSlicer's comments can be read.
 - **PrusaSlicer's overhanging walls** can be outer or inner walls, it does not say which. They are counted separately. A Pistachio wall next to one is not reported as missing.
@@ -98,10 +116,9 @@ This is fixed: both now [cut in the middle](Pistachio-Slicer.md#planar). The sam
 All proposed, in this order:
 
 1. **Show the results in the app.** An A/B Test window with a button, the numbers side by side, and a list of layers with the biggest difference first. Clicking a layer shows both toolpaths on top of each other in the 3D view, one color for each slicer, and marks where the walls are furthest apart. Each slicer can be hidden. This is a UI plugin of its own, which only uses `IAbTestService`.
-2. **Matched settings.** The overrides in the Prusa adapter, and a choice between a matched test and the Prusa profile as it is.
-3. **Earlier tests.** Open a saved test again, and see if a change in Kinetica brought it closer.
-4. **Several tests in one run.** A list of plates and settings, for example to try three wall counts or to compare Kinetica with itself before and after a change.
-5. **Limits that fail a test.** For example "walls at most 0.05 mm apart", for the automatic tests in [Pistachio-Automation](Pistachio-Automation.md#automatic-tests).
+2. **Earlier tests.** Open a saved test again, and see if a change in Kinetica brought it closer.
+3. **Several settings in one run.** For example to try three wall counts, or to compare Kinetica with itself before and after a change.
+4. **Limits that fail a test.** For example "walls at most 0.05 mm apart", for the automatic tests in [Pistachio-Automation](Pistachio-Automation.md#automatic-tests).
 
 ## Open questions
 
