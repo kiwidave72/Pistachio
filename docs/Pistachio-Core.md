@@ -41,10 +41,10 @@ ImGui saves the position and size of a window in `imgui.ini`, but not whether it
 Open=1
 ```
 
-- A plugin asks `IGuiHost::wasWindowOpen(title, fallback)` when it loads, and calls `rememberWindowOpen(title, open)` every frame.
+- A plugin asks `IGuiHost::wasWindowOpen(title, fallback)` when it loads, and calls `rememberWindowOpen(title, open)` when that changes.
 - The code that reads and writes the file is in `ImGuiHost`, because ImGui keeps calling it after a plugin has unloaded.
 - The host keeps the state while a plugin is unloaded, so a window is also still open after a hot reload.
-- The "Slicer" window (`PartsPanel`) is the only one that uses this so far.
+- The parts panel (`PartsPanel`) is the only one that uses this so far. It is still called "Slicer" in the file, from when it was a window of its own.
 
 ### UI plugins and service plugins are separate
 
@@ -211,9 +211,9 @@ The first four take the workspace to work on, and build plates are passed by id.
 | `ApplicationContext` | The services and stores that the parts share |
 | `WorkspaceActions` | What the menus and buttons do: new, open, save, undo, arrange, add and move parts, slice |
 | `PartMoveGizmo` | Handles to drag the selected parts over the plate |
-| `PartsPanel` | The "Slicer" window: the tree, the properties and the part preview |
+| `PartsPanel` | The panel over the left side of the 3D view: the tree, the properties and the part preview |
 | `BuildPlateViews` | The one-plate and all-plates 3D scenes, their camera, and switching between them |
-| `BuildPlateViewport` | The "Build Plate" window: draws the view and handles the mouse |
+| `BuildPlateViewport` | The "Build Plate" window: draws the view with the parts panel on top, and handles the mouse |
 | `CameraGizmoOverlay`, `MultiPlateMinimap` | Drawn on top of the viewport |
 | `PlateCycler` | Switching plates with Ctrl+Q |
 | `StartupSplash` | The startup splash screen |
@@ -230,6 +230,16 @@ The first four take the workspace to work on, and build plates are passed by id.
 This replaces steps 5 to 7 of the July plan below, and its names `pistachio_slicer_service` and `slicer_editor`.
 
 **Open question:** are `pistachio_application` and `pistachio_application_ui` the final names?
+
+## Parts panel
+
+The parts panel floats over the 3D view, on the left with a margin, and the scene shows through its background:
+
+- It is a child window of "Build Plate", so it is always on top of the scene and moves with the window.
+- Clicks, drags, the wheel and drops on the panel do not reach the scene. `BuildPlateViewport` only uses the mouse while its own window is hovered, which also covers any other window in front of it.
+- The layer sliders, their checkboxes and the mini-map go beside the panel, not behind it.
+- The camera does not take the panel into account, so zoom to fit can put a plate behind it.
+- Its right edge can be dragged to change the width. The width is not saved.
 
 ## Dropping several models
 

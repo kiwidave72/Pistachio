@@ -49,7 +49,7 @@ namespace {
             , views(ctx)
             , actions(ctx, views, splash, window)
             , parts(ctx, actions, host)
-            , viewport(ctx, views, actions, registry)
+            , viewport(ctx, views, actions, parts, registry)
             , cycler(ctx, views)
         {
         }
@@ -122,9 +122,6 @@ public:
         if (m_taskReporter) m_taskReporter->display();
         const auto afterTaskRunner = Clock::now();
 
-        m_ui->parts.render();
-        const auto afterParts = Clock::now();
-
         const bool isModalOpen = m_ui->splash.isOpen() || m_ui->distributeDialog.isOpen();
         m_ui->viewport.render(!isModalOpen);
         if (!isModalOpen) m_ui->cycler.update();
@@ -138,8 +135,8 @@ public:
         if (++m_frameCount % 30 == 0)
         {
             auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
-            printf("[perf] TOTAL=%.2fms | taskRunnerUI=%.2fms | partsPanel=%.2fms | buildPlatePanel=%.2fms\n",
-                ms(renderStart, renderEnd), ms(renderStart, afterTaskRunner), ms(afterTaskRunner, afterParts), ms(afterParts, renderEnd));
+            printf("[perf] TOTAL=%.2fms | taskRunnerUI=%.2fms | buildPlatePanel=%.2fms\n",
+                ms(renderStart, renderEnd), ms(renderStart, afterTaskRunner), ms(afterTaskRunner, renderEnd));
         }
     }
 

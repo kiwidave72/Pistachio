@@ -196,7 +196,7 @@ void main() { FragColor = uColor; }
             glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
             glViewport(0, 0, (int)width, (int)height);
 
-            glClearColor(0.10f, 0.10f, 0.12f, 1.0f);
+            glClearColor(0.0f, 0.0f, 0.0f, 0.0f);   // the panel behind it shows
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
             glEnable(GL_DEPTH_TEST);

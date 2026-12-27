@@ -5,26 +5,35 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/StlPreviewRenderer.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
 
+#include <imgui.h>
+
 #include <string>
 #include <unordered_set>
 #include <vector>
 
 // Plates, parts and the STL library (the source for dragging parts onto a
-// plate). Toggled from the ribbon, and off until it is first opened. After that
-// the host remembers whether it was open.
+// plate). Floats over the left side of the 3D view, which shows through it.
+// Toggled from the ribbon, and off until it is first opened. After that the
+// host remembers whether it was open.
 class PartsPanel
 {
 public:
     PartsPanel(ApplicationContext& ctx, WorkspaceActions& actions, IGuiHost& host)
-        : m_ctx(ctx), m_actions(actions), m_host(host), m_open(host.wasWindowOpen(k_title, false)) {}
+        : m_ctx(ctx), m_actions(actions), m_host(host), m_open(host.wasWindowOpen(k_name, false)) {}
 
-    void toggle() { m_open = !m_open; }
-    void render();
+    void toggle() { setOpen(!m_open); }
+
+    // Draws the panel in the current window, on top of what the window itself
+    // draws. Returns how much of the view's left side it takes up.
+    float render(ImVec2 viewTopLeft, ImVec2 viewSize);
 
 private:
-    static constexpr const char* k_title = "Slicer";
+    // Only the name in imgui.ini. From when this was a window of its own.
+    static constexpr const char* k_name = "Slicer";
 
-    void renderWindow();
+    void setOpen(bool open);
+    void renderHeader();
+    void renderWidthHandle(ImVec2 topLeft, float height, float maxWidth);
     void renderSplitView();
     void renderTree();
     void renderBuildPlates(domain::v1::BuildPlate* plate);
@@ -53,6 +62,7 @@ private:
     std::vector<const domain::v1::ImportedAsset*> m_shownAssets;   // top to bottom
     const domain::v1::ImportedAsset* m_clickedAsset = nullptr;
 
+    float m_width = 340.0f;
     float m_treeHeight = 800.0f;
     float m_previewHeight = 180.0f;
     slicer::StlPreviewRenderer m_preview;
