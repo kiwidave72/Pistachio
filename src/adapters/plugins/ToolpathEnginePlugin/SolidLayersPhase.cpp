@@ -15,7 +15,7 @@ namespace kinetica {
 
         constexpr double kClipperScale = 100000.0;
 
-        // How far solid lines press into the walls, as a part of their spacing.
+        // How far the lines press into the walls, as a part of their spacing.
         constexpr double k_overlap = 0.25;
 
         Paths64 toPaths(const std::vector<std::vector<glm::vec3>>& polygons)
@@ -79,10 +79,18 @@ namespace kinetica {
     void SolidLayersPhase::run(const std::vector<domain::v1::WallGenerationResult>& layers, size_t layerIndex,
         domain::v1::InfillRegion& region) const
     {
-        if (region.polygons.empty() || (m_topLayers <= 0 && m_bottomLayers <= 0)) return;
+        if (region.polygons.empty()) return;
 
         const float z = region.polygons.front().front().z;
         const Paths64 inside = toPaths(region.polygons);
+
+        // The region starts at the middle of the innermost wall. The lines stay
+        // next to that wall, and press into it a little so that they stick.
+        const Paths64 besideWalls = offset(inside, -spacing(layerIndex) * (1.0 - k_overlap));
+        const auto toFill = [&](const Paths64& paths)
+            {
+                return toPolygons(Clipper2Lib::Intersect(paths, besideWalls, FillRule::NonZero), z);
+            };
 
         // What is left of the inside where another layer has material too.
         // There is none above the last layer or below the first one.
@@ -99,23 +107,14 @@ namespace kinetica {
 
         const auto keep = [&](const Paths64& paths) { return withoutNarrowParts(paths, m_extrusionWidth); };
         const Paths64 solid = keep(Clipper2Lib::Difference(inside, covered, FillRule::NonZero));
-        if (solid.empty()) return;
 
         Paths64 top;
         if (m_topLayers > 0)
             top = keep(Clipper2Lib::Difference(solid, coveredBy(solid, at + 1), FillRule::NonZero));
 
-        // The region starts at the middle of the innermost wall. The lines stay
-        // next to that wall, and press into it a little so that they stick.
-        const Paths64 besideWalls = offset(inside, -spacing(layerIndex) * (1.0 - k_overlap));
-        const auto toFill = [&](const Paths64& paths)
-            {
-                return toPolygons(Clipper2Lib::Intersect(paths, besideWalls, FillRule::NonZero), z);
-            };
-
         region.topSkin = toFill(top);
         region.solid = toFill(Clipper2Lib::Difference(solid, top, FillRule::NonZero));
-        region.polygons = toPolygons(Clipper2Lib::Difference(inside, solid, FillRule::NonZero), z);
+        region.polygons = toFill(Clipper2Lib::Difference(inside, solid, FillRule::NonZero));
     }
 
     std::vector<domain::v1::ToolpathSegment> SolidLayersPhase::fill(const domain::v1::InfillRegion& region,

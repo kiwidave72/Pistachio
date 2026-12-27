@@ -494,7 +494,7 @@ The toolpath format already has move types for skin, support, skirt and travel. 
 `SolidLayersPhase` splits the space inside the walls into solid parts and a rest for infill. A part is solid if one of the next layers above (`slicer.topLayerCount`) or below (`slicer.bottomLayerCount`) has no material there. Slopes get solid layers in the same way, so they stay closed.
 
 - The part with nothing in the layer right above it is the top surface. It has its own move type, `TopSkin`.
-- Solid lines are as far apart as walls, and turn 90° on every other layer. They press into the innermost wall by a quarter of that distance.
+- Solid lines are as far apart as walls, and turn 90° on every other layer. They press into the innermost wall by a quarter of that distance, and so does infill.
 - Parts narrower than one line get infill instead.
 - **Not built yet:** bridges. A solid layer over infill or air is printed like any other.
 - **Not built yet:** gap fill. Where the innermost walls leave less than a line of space, nothing is printed.

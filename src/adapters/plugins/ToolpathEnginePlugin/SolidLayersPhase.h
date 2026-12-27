@@ -4,7 +4,7 @@
 // SolidLayersPhase.h - P6c, solid top and bottom layers
 //
 // Splits the space inside the walls of a layer into parts to fill completely
-// and a rest for infill. A part is solid if one of the next layers above or
+// and a rest for infill, and keeps both beside the innermost wall. A part is solid if one of the next layers above or
 // below has no material there, because it is then close to a surface.
 // -----------------------------------------------------------------------
 
