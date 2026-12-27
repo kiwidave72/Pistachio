@@ -70,19 +70,29 @@ namespace kinetica {
             float minZ = geom.bounds.min.z;
             float maxZ = geom.bounds.max.z;
 
-            // Top-of-band Z sequence — see design doc:
-            //   layer 0: sliceZ = minZ + firstLayerHeight
-            //   layer N (N>=1): sliceZ = minZ + firstLayerHeight + N*layerHeight
-            int layerIndex = 0;
-            float sliceZ = minZ + firstLayerHeight;
+            // A layer is printed at its top, printZ, but its outline is cut in the
+            // middle. That fits sloped sides best, and a cut at the very top of a
+            // part would find nothing.
+            //   layer 0: printZ = minZ + firstLayerHeight
+            //   layer N: printZ = minZ + firstLayerHeight + N*layerHeight
+            // The cut is a hair below the middle, because flat faces often are
+            // exactly there: a part 30.1 mm high, with 0.2 mm layers. The layer
+            // then gets the outline below the face, the same as in PrusaSlicer.
+            constexpr float k_belowMiddle = 1e-3f;   // mm
 
-            while (sliceZ <= maxZ)
+            for (int layerIndex = 0; ; ++layerIndex)
             {
+                const float height = layerIndex == 0 ? firstLayerHeight : layerHeight;
+                const float printZ = minZ + firstLayerHeight + layerIndex * layerHeight;
+                const float cutZ = printZ - 0.5f * height - k_belowMiddle;
+                if (cutZ >= maxZ)
+                    break;
+
                 domain::v1::SliceLayer layer;
                 layer.layerIndex = layerIndex;
-                layer.z = sliceZ;
+                layer.z = printZ;
 
-                int bucket = accel.bucketIndexForZ(sliceZ);
+                int bucket = accel.bucketIndexForZ(cutZ);
                 if (bucket >= 0)
                 {
                     for (uint32_t tri : accel.buckets[bucket].triangleIndices)
@@ -92,15 +102,16 @@ namespace kinetica {
                         const glm::vec3& v2 = geom.vertices[geom.indices[tri * 3 + 2]].position;
 
                         glm::vec3 segStart, segEnd;
-                        if (intersectTriangle(v0, v1, v2, sliceZ, segStart, segEnd))
+                        if (intersectTriangle(v0, v1, v2, cutZ, segStart, segEnd))
+                        {
+                            segStart.z = printZ;
+                            segEnd.z = printZ;
                             layer.segments.push_back({ segStart, segEnd });
+                        }
                     }
                 }
 
                 result.layers.push_back(std::move(layer));
-
-                ++layerIndex;
-                sliceZ = minZ + firstLayerHeight + layerIndex * layerHeight;
             }
 
             return result;

@@ -122,13 +122,28 @@ namespace kinetica {
                     // segment can never find it again -- turning one
                     // short segment into a permanent gap in what should
                     // have been a continuous chain.
+                    //
+                    // Nor is it closed just because the front is within
+                    // tolerance: after a few short segments the chain is
+                    // still that close to where it started. If a segment
+                    // continues nearer than the front, follow it. Closing
+                    // there would cut a speck out of the outline, and the
+                    // rest of it could not close anymore.
+                    auto [nextSeg, whichEnd] = popMatch(current);
                     if (points.size() > 2 && positionsEqual(current, points.front()))
                     {
-                        closed = true;
-                        break;
+                        constexpr float k_samePoint = 1e-4f;   // mm, for rounding
+                        const float toFront = glm::length(current - points.front());
+                        const bool continues = nextSeg != (size_t)-1
+                            && glm::length(current - (whichEnd == 0
+                                ? segments[nextSeg].start : segments[nextSeg].end)) + k_samePoint < toFront;
+                        if (!continues)
+                        {
+                            closed = true;
+                            break;
+                        }
                     }
 
-                    auto [nextSeg, whichEnd] = popMatch(current);
                     if (nextSeg == (size_t)-1)
                     {
                         printf("[ExtractionPhase]   dead-end (forward) at (%.4f, %.4f, %.4f) - chain has %zu points so far\n",

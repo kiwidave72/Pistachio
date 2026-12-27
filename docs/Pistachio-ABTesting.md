@@ -83,6 +83,8 @@ The outer walls are 0.015 mm apart on average. The big differences have one caus
 - At 3.4 mm two slots begin one layer earlier in Kinetica, so their walls are missing in PrusaSlicer.
 - The last layer is lost.
 
+This is fixed: both now [cut in the middle](Pistachio-Slicer.md#planar). The same test then gives 150 layers in both, and outer walls that are 0.002 mm apart on average.
+
 ## Traps
 
 - **Parts that touch.** PrusaSlicer gets the whole plate as one object, but Kinetica slices each part on its own and gives each its own walls. The three color parts of the emblem cube have 42.6 m of outer walls in Kinetica and 25.3 m in PrusaSlicer. Test one part, or parts that don't touch, until the adapter sends separate parts.
