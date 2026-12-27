@@ -291,6 +291,10 @@ In the all-plates view, parts that are small on screen are drawn with a **simpli
 - **Only for drawing:** slicing, the one-plate view, and clicking on parts always use the original. The simplified meshes are never put in the `ModelCache`, so the slicer cannot pick one up.
 - **Only in memory:** nothing is saved to disk. A simplified mesh is dropped when its original is no longer loaded.
 
+## Parts outside the view
+
+Both 3D views skip the parts that are outside the view, so zooming in on a few parts is faster than showing all of them. This is always on, because the picture is the same. `AnimatedModel::isInView()` checks the box around each part in every frame, with `domain::v1::isBoxInView()`. The mirrored parts are always drawn, because a plate can show the reflection of a part that is outside the view.
+
 ## Moving parts
 
 Selected parts have handles in both 3D views: a red arrow to drag them along X, a green one along Y, and a blue square for both at once. The height does not change. With several parts selected, the handles are in the middle of them and they move together. Hidden parts do not move.

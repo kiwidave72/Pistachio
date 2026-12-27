@@ -48,6 +48,17 @@ public:
         m_drawable->draw(*m_strategy, ds, cameraContext, t, shader, center);
     }
 
+    // False if render() and renderEdges() would draw nothing on the screen. Not
+    // for the reflection in the plates, which can show parts that are outside.
+    bool isInView(const domain::v1::RenderCameraContext& cameraContext, glm::vec2 center) const
+    {
+        auto* rm = dynamic_cast<RenderModel*>(m_drawable.get());
+        if (!rm || !rm->model || !rm->model->mesh) return true;
+        const auto& bounds = rm->model->mesh->bounds;
+        return domain::v1::isBoxInView(cameraContext, m_strategy->computeModelMatrix(currentTransform(), center),
+            bounds.min, bounds.max);
+    }
+
     // Which mesh render() and renderEdges() use, until the next call.
     void chooseMesh(SimplifiedParts& simplifiedParts, glm::vec2 center)
     {
