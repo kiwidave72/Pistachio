@@ -126,7 +126,6 @@ namespace prusa {
             "--fill-density=" + number(density) + "%",
             "--fill-angle=" + number(angle),
             "--fill-pattern=rectilinear",
-            "--solid-fill-pattern=rectilinear",
             "--top-fill-pattern=rectilinear",
             "--bottom-fill-pattern=rectilinear",
             "--top-solid-layers=" + std::to_string(topLayers),

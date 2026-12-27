@@ -92,7 +92,7 @@ namespace kinetica {
                 return toPolygons(Clipper2Lib::Intersect(paths, besideWalls, FillRule::NonZero), z);
             };
 
-        // What is left of the inside where another layer has material too.
+        // What is left of the paths where another layer has material too.
         // There is none above the last layer or below the first one.
         const auto coveredBy = [&](const Paths64& paths, long long other)
             {
@@ -100,10 +100,29 @@ namespace kinetica {
                 return Clipper2Lib::Intersect(paths, toPaths(layers[other].material), FillRule::NonZero);
             };
 
+        // The same, but without the walls of that layer.
+        const auto insideOf = [&](const Paths64& paths, long long other)
+            {
+                if (other < 0 || other >= static_cast<long long>(layers.size())) return Paths64{};
+                Paths64 otherInside = toPaths(layers[other].innermostOuterBoundaries);
+                const Paths64 holes = toPaths(layers[other].innermostHoleBoundaries);
+                otherInside.insert(otherInside.end(), holes.begin(), holes.end());
+                return Clipper2Lib::Intersect(paths, otherInside, FillRule::NonZero);
+            };
+
+        // Where a wall moves sideways from layer to layer, the layers around it
+        // are solid too. Otherwise a slope is only as thick as its walls. The
+        // wall counts as one of the solid layers, so this looks one layer less far.
         const long long at = static_cast<long long>(layerIndex);
         Paths64 covered = inside;
-        for (int step = 1; step <= m_topLayers && !covered.empty(); ++step) covered = coveredBy(covered, at + step);
-        for (int step = 1; step <= m_bottomLayers && !covered.empty(); ++step) covered = coveredBy(covered, at - step);
+        const auto look = [&](int solidLayers, int direction)
+            {
+                for (int step = 1; step <= solidLayers && !covered.empty(); ++step)
+                    covered = step < solidLayers ? insideOf(covered, at + step * direction)
+                        : coveredBy(covered, at + step * direction);
+            };
+        look(m_topLayers, 1);
+        look(m_bottomLayers, -1);
 
         const auto keep = [&](const Paths64& paths) { return withoutNarrowParts(paths, m_extrusionWidth); };
         const Paths64 solid = keep(Clipper2Lib::Difference(inside, covered, FillRule::NonZero));
