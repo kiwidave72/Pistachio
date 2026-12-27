@@ -1388,8 +1388,9 @@ namespace adapters {
         ImGui::PopStyleColor(); // MenuBarBg
         ImGui::PopStyleVar(4);
 
+        m_mainDockspaceId = ImGui::GetID("MainDockspace");
         ImGui::DockSpace(
-            ImGui::GetID("MainDockspace"),
+            m_mainDockspaceId,
             ImVec2(0.0f, 0.0f),
             ImGuiDockNodeFlags_PassthruCentralNode);
         ImGui::End();

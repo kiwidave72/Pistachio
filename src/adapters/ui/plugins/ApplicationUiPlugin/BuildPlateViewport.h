@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rootstock/ui/ContributionRegistry.h"
+#include "rootstock/ui/IGuiHost.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/CameraGizmoOverlay.h"
@@ -15,8 +16,8 @@ class BuildPlateViewport
 public:
     // registry may be null, then nothing can be dropped on the viewport.
     BuildPlateViewport(ApplicationContext& ctx, BuildPlateViews& views, WorkspaceActions& actions,
-        PartsPanel& parts, adapters::ContributionRegistry* registry)
-        : m_ctx(ctx), m_views(views), m_actions(actions), m_parts(parts), m_registry(registry) {}
+        PartsPanel& parts, adapters::ContributionRegistry* registry, IGuiHost& host)
+        : m_ctx(ctx), m_views(views), m_actions(actions), m_parts(parts), m_registry(registry), m_host(host) {}
 
     // inputEnabled is false while something modal is on top.
     void render(bool inputEnabled);
@@ -39,9 +40,9 @@ private:
     WorkspaceActions& m_actions;
     PartsPanel& m_parts;
     adapters::ContributionRegistry* m_registry;
+    IGuiHost& m_host;
     CameraGizmoOverlay m_gizmo;
     PartMoveGizmo m_moveGizmo;
-    bool m_open = true;
 
     // Camera drag state. "Armed" means the button-down that
     // started the drag wasn't on top of a model part, decided once at

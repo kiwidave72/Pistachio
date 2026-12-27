@@ -5,16 +5,23 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/MultiPlateMinimap.h"
 
 #include <imgui.h>
+#include <imgui_internal.h>   // ImGuiDockNodeFlags_NoTabBar
 
 #include <algorithm>
 #include <cstdint>
 
 void BuildPlateViewport::render(bool inputEnabled)
 {
-    if (!m_open) return;
+    // Always fills the area below the ribbon, with no tab bar, title or close
+    // button. Nothing can be docked over it, because without tabs there would be
+    // no way back.
+    ImGuiWindowClass windowClass;
+    windowClass.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoTabBar | ImGuiDockNodeFlags_NoDockingOverMe;
+    ImGui::SetNextWindowClass(&windowClass);
+    ImGui::SetNextWindowDockID(m_host.mainDockspaceId(), ImGuiCond_Always);
 
-    ImGui::SetNextWindowSize(ImVec2(360, 700), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin("Build Plate", &m_open))
+    // The name is only for imgui.ini.
+    if (ImGui::Begin("Build Plate"))
         renderView(inputEnabled);
     ImGui::End();
 }

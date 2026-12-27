@@ -76,6 +76,7 @@ public:
     ) override;
     bool wasWindowOpen(const char* title, bool fallback) const override;
     void rememberWindowOpen(const char* title, bool open) override;
+    ImGuiID mainDockspaceId() const override { return m_mainDockspaceId; }
 
     bool m_initialized = false;
 
@@ -123,6 +124,8 @@ private:
 
     // Window title -> open. Saved in the [WindowOpen] sections of imgui.ini.
     std::map<std::string, bool> m_windowOpen;
+
+    ImGuiID m_mainDockspaceId = 0;
 
     // Files dropped on the window since the last frame: UTF-8 paths, one per line.
     std::string m_droppedFiles;

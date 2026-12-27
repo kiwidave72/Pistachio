@@ -49,7 +49,7 @@ namespace {
             , views(ctx)
             , actions(ctx, views, splash, window)
             , parts(ctx, actions, host)
-            , viewport(ctx, views, actions, parts, registry)
+            , viewport(ctx, views, actions, parts, registry, host)
             , cycler(ctx, views)
         {
         }

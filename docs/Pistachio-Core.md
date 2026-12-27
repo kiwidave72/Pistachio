@@ -240,6 +240,9 @@ The parts panel floats over the 3D view, on the left with a margin, and the scen
 - The layer sliders, their checkboxes and the mini-map go beside the panel, not behind it.
 - The camera does not take the panel into account, so zoom to fit can put a plate behind it.
 - Its right edge can be dragged to change the width. The width is not saved.
+- The tree has scroll bars when it does not fit.
+
+"Build Plate" has no tab bar, title or close button. It docks itself in the host's main area (`IGuiHost::mainDockspaceId()`) every frame, so it always fills the space below the ribbon, whatever `imgui.ini` says. Nothing can be docked over it, because without tabs there would be no way back to the 3D view.
 
 ## Dropping several models
 
