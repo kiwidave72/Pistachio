@@ -1,6 +1,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViewport.h"
 
 #include "adapters/rendering/RenderCameraContext.h"
+#include "adapters/ui/IconsFontAwesome5.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/MultiPlateMinimap.h"
 
 #include <imgui.h>
@@ -105,8 +106,9 @@ void BuildPlateViewport::renderView(bool inputEnabled)
     if (auto* layout = m_views.multiPlateLayout())
         minimapHeight = renderMultiPlateMinimap(*layout, controller.camera(), m_views.aspect(), viewportTopLeft, avail);
 
-    renderLayerControls(viewportTopLeft, avail, minimapHeight);
+    const ImVec2 layerControlsEnd = renderLayerControls(viewportTopLeft, avail, minimapHeight);
     renderHiddenPlateMessage(viewportTopLeft, avail);
+    renderViewToggle(viewportTopLeft, avail, layerControlsEnd);
     renderNotice(viewportTopLeft, avail);
 
     // Not a widget for ImGui, so IsAnyItemHovered() does not know about it.
@@ -232,6 +234,40 @@ void BuildPlateViewport::renderHiddenPlateMessage(ImVec2 viewportTopLeft, ImVec2
     if (ImGui::Button(button)) m_actions.setPlateVisible(plate->Id, true);
 }
 
+// Top centre: switches between one plate and all plates. Named after the view
+// that a click goes to.
+void BuildPlateViewport::renderViewToggle(ImVec2 viewportTopLeft, ImVec2 avail, ImVec2 layerControlsEnd)
+{
+    if (!m_views.ready()) return;
+
+    const char* toMulti = ICON_FA_TH "  Multi view";
+    const char* toSingle = ICON_FA_SQUARE "  Single view";
+    const bool showingAll = m_views.isShowingAllPlates();
+
+    // As wide as the longer name, so that it does not change size on a click.
+    const ImVec2 padding(12.0f, 6.0f);
+    const ImVec2 multiSize = ImGui::CalcTextSize(toMulti);
+    const ImVec2 singleSize = ImGui::CalcTextSize(toSingle);
+    const ImVec2 size((std::max)(multiSize.x, singleSize.x) + padding.x * 2.0f,
+        (std::max)(multiSize.y, singleSize.y) + padding.y * 2.0f);
+
+    const float margin = 8.0f;
+    ImVec2 topLeft(viewportTopLeft.x + (avail.x - size.x) * 0.5f, viewportTopLeft.y + margin);
+    // In a narrow window, go under the checkboxes of the toolpath view.
+    if (topLeft.x < layerControlsEnd.x + margin) topLeft.y = layerControlsEnd.y + margin;
+    ImGui::SetCursorScreenPos(topLeft);
+
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
+    ImGui::PushID("viewToggle");
+    if (ImGui::Button(showingAll ? toSingle : toMulti, size))
+        m_views.toggle();
+    ImGui::PopID();
+    ImGui::PopStyleVar();
+
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip(showingAll ? "Show only the current build plate" : "Show all build plates");
+}
+
 // What the last arrange did to other plates, bottom centre, with an X.
 void BuildPlateViewport::renderNotice(ImVec2 viewportTopLeft, ImVec2 avail)
 {
@@ -255,10 +291,10 @@ void BuildPlateViewport::renderNotice(ImVec2 viewportTopLeft, ImVec2 avail)
 }
 
 // Only shown for a renderer that has layers, such as the toolpath view.
-void BuildPlateViewport::renderLayerControls(ImVec2 viewportTopLeft, ImVec2 avail, float minimapHeight)
+ImVec2 BuildPlateViewport::renderLayerControls(ImVec2 viewportTopLeft, ImVec2 avail, float minimapHeight)
 {
     ViewportController& controller = m_views.controller();
-    if (controller.activeLayerCount() <= 0) return;
+    if (controller.activeLayerCount() <= 0) return viewportTopLeft;
 
     controller.renderActiveUI(viewportTopLeft, avail);   // submitted after the image, so it is on top
 
@@ -290,10 +326,12 @@ void BuildPlateViewport::renderLayerControls(ImVec2 viewportTopLeft, ImVec2 avai
 
     if (ImGui::Checkbox("Show Ribbon", &showRibbon))
         m_ctx.eventBus->publish("debug.toggle.ribbon", showRibbon ? "1" : "0");
+    const float right = ImGui::GetItemRectMax().x;
 
     ImVec2 debugPos2(viewportTopLeft.x + 150.0f, viewportTopLeft.y + 30.0f);
     ImGui::SetCursorScreenPos(debugPos2);
     static bool solidShader = false;
     if (ImGui::Checkbox("Solid Shading", &solidShader))
         m_ctx.eventBus->publish("debug.toggle.solidshader", solidShader ? "1" : "0");
+    return ImVec2(right, ImGui::GetItemRectMax().y);
 }

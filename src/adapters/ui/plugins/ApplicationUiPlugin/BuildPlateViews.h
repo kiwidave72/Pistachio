@@ -70,6 +70,9 @@ public:
     bool isEditableActive() const { return m_controller.activeId() == "editable_scene"; }
     bool isMultiPlateActive() const { return m_controller.activeId() == "multi_plate_scene"; }
 
+    // The view that is shown, or that a running switch is going to.
+    bool isShowingAllPlates() const { return isMultiPlateActive() && !m_pendingSwitchToEditable; }
+
     ViewportController& controller() { return m_controller; }
     MultiPlateSceneLayout* multiPlateLayout() { return m_multiPlateScene ? &m_multiPlateScene->sceneLayout() : nullptr; }
 
