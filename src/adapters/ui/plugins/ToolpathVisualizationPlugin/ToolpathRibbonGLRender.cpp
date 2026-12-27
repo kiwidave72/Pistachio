@@ -33,12 +33,16 @@ namespace {
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNrm;
 layout(location=2) in vec3 aColor;
+layout(location=3) in float aKind;   // 0 for the grid and the boxes, which don't have it
 uniform mat4 uMVP;
+uniform int uShownKinds;             // one bit for each kind of line
 out vec3 vColor;
 void main()
 {
     vColor = aColor;
-    gl_Position = uMVP * vec4(aPos, 1.0);
+    bool shown = (uShownKinds & (1 << int(aKind + 0.5))) != 0;
+    // All corners of a hidden line go to one point outside the view.
+    gl_Position = shown ? uMVP * vec4(aPos, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }
 )GLSL";
 
@@ -355,8 +359,75 @@ void ToolpathRibbonGLRender::loadToolpath(const std::string& path)
 }
 
 
+void ToolpathRibbonGLRender::renderLineKindsPanel(ImVec2 topLeft)
+{
+    const uint32_t present = m_mesh.lineKinds();
+    int rows = 0;
+    float textWidth = 0.0f;
+    for (int i = 0; i < k_toolpathLineKindCount; ++i)
+    {
+        if (!(present & (1u << i))) continue;
+        ++rows;
+        textWidth = (std::max)(textWidth, ImGui::CalcTextSize(k_toolpathLineKinds[i].description).x);
+    }
+    if (rows == 0) return;
+
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float line = ImGui::GetFrameHeight();
+    const float swatch = ImGui::GetTextLineHeight();
+    const ImVec2 panelSize(
+        style.WindowPadding.x * 2.0f + line + swatch + textWidth + style.ItemSpacing.x * 2.0f,
+        style.WindowPadding.y * 2.0f + (rows + 1) * ImGui::GetFrameHeightWithSpacing() - style.ItemSpacing.y);
+
+    // See-through, like the parts panel.
+    ImVec4 background = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
+    background.w = 0.65f;
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, background);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0f);
+    ImGui::SetCursorScreenPos(topLeft);
+    ImGui::BeginChild("##line_kinds", panelSize, true, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+
+    for (int i = 0; i < k_toolpathLineKindCount; ++i)
+    {
+        const uint32_t bit = 1u << i;
+        if (!(present & bit)) continue;
+
+        const ToolpathLineKind& kind = k_toolpathLineKinds[i];
+        ImGui::PushID(i);
+        bool shown = (m_shownLineKinds & bit) != 0;
+        if (ImGui::Checkbox("##shown", &shown)) m_shownLineKinds ^= bit;
+
+        // The color and the description work like the tickbox.
+        ImGui::SameLine();
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("##row", ImVec2(swatch + style.ItemSpacing.x + textWidth, line))) m_shownLineKinds ^= bit;
+
+        const float alpha = shown ? 1.0f : 0.35f;
+        const float top = at.y + (line - swatch) * 0.5f;
+        ImDrawList* drawList = ImGui::GetWindowDrawList();
+        drawList->AddRectFilled(ImVec2(at.x, top), ImVec2(at.x + swatch, top + swatch),
+            ImGui::GetColorU32(ImVec4(kind.color.r, kind.color.g, kind.color.b, alpha)), 2.0f);
+        drawList->AddText(ImVec2(at.x + swatch + style.ItemSpacing.x, top),
+            ImGui::GetColorU32(shown ? ImGuiCol_Text : ImGuiCol_TextDisabled), kind.description);
+        ImGui::PopID();
+    }
+
+    // To see one kind: hide all, then tick that one.
+    const float buttonWidth = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
+    if (ImGui::Button("Show all", ImVec2(buttonWidth, 0.0f))) m_shownLineKinds = k_allToolpathLineKinds;
+    ImGui::SameLine();
+    if (ImGui::Button("Hide all", ImVec2(buttonWidth, 0.0f))) m_shownLineKinds = 0;
+
+    ImGui::EndChild();
+}
+
 void ToolpathRibbonGLRender::renderUI(ImVec2 topLeft, ImVec2 size)
 {
+    // Beside the layer sliders and below the checkboxes.
+    renderLineKindsPanel(ImVec2(topLeft.x + 72.0f, topLeft.y + 64.0f));
+
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
     // char fpsText[32];
@@ -515,6 +586,9 @@ void ToolpathRibbonGLRender::render(uint32_t width, uint32_t height, const Camer
     glUseProgram(m_shader);
     glUniformMatrix4fv(glGetUniformLocation(m_shader, "uMVP"), 1, GL_FALSE, glm::value_ptr(mvp));
 
+    const GLint shownKindsLocation = glGetUniformLocation(m_shader, "uShownKinds");
+    glUniform1i(shownKindsLocation, static_cast<GLint>(m_shownLineKinds));
+
     // Chunk-based occlusion culling: draw only chunks last known to be
     // visible (per-chunk draws instead of one indexRangeForLayers call,
     // trading a few more draw calls for skipping fully-buried chunks
@@ -553,6 +627,9 @@ void ToolpathRibbonGLRender::render(uint32_t width, uint32_t height, const Camer
             glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT, (void*)(uintptr_t)(offset * sizeof(uint32_t)));
     }
     glBindVertexArray(0);
+
+    // The boxes and the grid below are always drawn.
+    glUniform1i(shownKindsLocation, static_cast<GLint>(k_allToolpathLineKinds));
 
     // Occlusion query pass: harvests last frame's results into
     // m_chunkVisible (used above) and re-issues queries for this

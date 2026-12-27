@@ -327,12 +327,13 @@ The button at the top centre of the 3D view switches between the one-plate view 
 
 ## G-code in the 3D view
 
-**File > Open G-code** shows the toolpaths of a G-code file in the 3D view, each kind of line in its own color, and a small window with the slicer, layers, print time and filament. The sliders on the left choose which layers are shown.
+**File > Open G-code** shows the toolpaths of a G-code file in the 3D view, each kind of line in its own color, and a small window with the slicer, layers, print time and filament. The sliders on the left choose which layers are shown, and a panel beside them which kinds of line.
 
 - **The plugin:** `pistachio_gcode_ui` (`src/adapters/ui/plugins/GcodeUiPlugin`) has the menu item, the file dialog and the small window. It reads the file on a background thread with `GcodeToolpathLoader`, the same reader as the [A/B tests](Pistachio-ABTesting.md).
 - **Drawing it:** the plugin puts the toolpath in the toolpath store and raises `toolpathStore.updated`, like a slicing engine does. The existing toolpath view draws it, so our own slices and G-code always look the same.
 - **One toolpath at a time:** opening G-code replaces the slice that is shown, and slicing replaces the G-code. The build plates and the workspace do not change.
 - **The camera:** from the all-plates view it moves to one plate. `BuildPlateViews::showToolpath()` does this for our own slices too. A new toolpath always starts with all of its layers shown.
+- **Kinds of line:** the panel has a row for each kind in the toolpath, with its color, its description and a tickbox. **Hide all** and then one tick shows a single kind. The choice stays when another toolpath is opened or sliced, until the app closes. Only drawing changes. `ToolpathLineKinds.h` in the toolpath view plugin has the colors and descriptions, and works for our own slices too.
 - **If a file can't be read**, the small window says why.
 
 | Color | Lines |

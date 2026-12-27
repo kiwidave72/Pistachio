@@ -16,6 +16,7 @@
 
 #include "domain/Toolpath.h"
 #include "adapters/rendering/I3DViewportGLRender.h"
+#include "adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathLineKinds.h"
 #include "adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathRibbonGLMesh.h"
 
 #include <memory>
@@ -63,6 +64,10 @@ public:
 
 
 private:
+    // Over the view: a row for each kind of line in the toolpath, with its
+    // color, its description and a tickbox to show or hide it.
+    void renderLineKindsPanel(ImVec2 topLeft);
+
     void ensureGl();
     void ensureFramebuffer(uint32_t width, uint32_t height);
     glm::vec2 bedSize() const;
@@ -99,6 +104,7 @@ private:
     CameraState m_cameraState;
 
     ToolpathRibbonGLMesh m_mesh;
+    uint32_t m_shownLineKinds = k_allToolpathLineKinds;   // kept when the toolpath changes
     int m_visibleLayer = -1;   // -1 = show all layers
 
     int m_layerRangeStart = 0;

@@ -43,6 +43,9 @@ public:
 
     void indexRangeForLayers(int startLayer, int endLayer, uint32_t& outOffset, uint32_t& outCount) const;
 
+    // The kinds of line in this toolpath, as bits, see ToolpathLineKinds.h.
+    uint32_t lineKinds() const { return m_lineKinds; }
+
     // Cumulative index count through layer N (inclusive) - pass directly
     // as the count argument to glDrawElements, always starting from
     // index 0. layerCount() gives the valid range for a scrubber UI.
@@ -77,6 +80,7 @@ private:
     GLuint m_vbo = 0;
     GLuint m_ebo = 0;
     uint32_t m_totalIndexCount = 0;
+    uint32_t m_lineKinds = 0;
 
     std::vector<uint32_t> m_layerCumulativeCounts;
 
