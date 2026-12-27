@@ -49,9 +49,15 @@ namespace abtest {
             return segment.isExtruding() && segment.moveType == ToolpathMoveType::OuterWall;
         }
 
-        bool canBeOuterWall(const ToolpathSegment& segment)
+        bool isInnerWall(const ToolpathSegment& segment)
         {
-            return isOuterWall(segment) || (segment.isExtruding() && segment.moveType == ToolpathMoveType::Perimeter);
+            return segment.isExtruding() && segment.moveType == ToolpathMoveType::InnerWall;
+        }
+
+        // An overhanging wall, which can be an outer or an inner one.
+        bool isUnknownWall(const ToolpathSegment& segment)
+        {
+            return segment.isExtruding() && segment.moveType == ToolpathMoveType::Perimeter;
         }
 
         bool extrudes(const ToolpathLayer& layer)
@@ -74,11 +80,11 @@ namespace abtest {
         class WallGrid
         {
         public:
-            explicit WallGrid(const ToolpathLayer& layer)
+            WallGrid(const ToolpathLayer& layer, bool (*isWall)(const ToolpathSegment&))
             {
                 for (const auto& segment : layer.segments)
                 {
-                    if (!canBeOuterWall(segment)) continue;
+                    if (!isWall(segment) && !isUnknownWall(segment)) continue;
                     const int index = static_cast<int>(m_walls.size());
                     m_walls.push_back(&segment);
                     alongSegment(segment, k_cell / 2.0f, [&](const glm::vec3& point)
@@ -138,34 +144,137 @@ namespace abtest {
             std::unordered_map<int64_t, std::vector<int>> m_cells;
         };
 
+        // The outer walls of one layer that belong together, in printing order.
+        struct Loop
+        {
+            std::vector<const ToolpathSegment*> segments;
+            glm::vec2 min{ 0.0f };
+            glm::vec2 max{ 0.0f };
+            bool hole = false;
+        };
+
+        // Counts how often a line to the right of the point crosses the loop.
+        // The small gap that PrusaSlicer leaves at the seam counts as closed.
+        bool isInside(const glm::vec2& point, const Loop& loop)
+        {
+            if (glm::any(glm::lessThan(point, loop.min)) || glm::any(glm::greaterThan(point, loop.max))) return false;
+            bool inside = false;
+            auto cross = [&](const glm::vec2& from, const glm::vec2& to)
+                {
+                    if ((from.y > point.y) == (to.y > point.y)) return;
+                    const double part = (static_cast<double>(point.y) - from.y) / (static_cast<double>(to.y) - from.y);
+                    if (point.x < from.x + part * (static_cast<double>(to.x) - from.x)) inside = !inside;
+                };
+            for (const auto* segment : loop.segments) cross(segment->start.position, segment->end.position);
+            cross(loop.segments.back()->end.position, loop.segments.front()->start.position);
+            return inside;
+        }
+
+        // A loop in another one is a hole, a loop in a hole is an outline again.
+        std::vector<Loop> findLoops(const ToolpathLayer& layer)
+        {
+            constexpr float samePoint = 1e-3f;   // mm
+            std::vector<Loop> loops;
+            for (const auto& segment : layer.segments)
+            {
+                if (!isOuterWall(segment)) continue;
+                const bool continues = !loops.empty() && glm::distance(
+                    loops.back().segments.back()->end.position, segment.start.position) < samePoint
+                    // Our own loops end where they start, so the next one can begin right there.
+                    && (loops.back().segments.size() < 3 || glm::distance(
+                        loops.back().segments.front()->start.position, segment.start.position) >= samePoint);
+                if (!continues)
+                {
+                    loops.emplace_back();
+                    loops.back().min = loops.back().max = glm::vec2(segment.start.position);
+                }
+                Loop& loop = loops.back();
+                loop.segments.push_back(&segment);
+                loop.min = glm::min(loop.min, glm::vec2(segment.end.position));
+                loop.max = glm::max(loop.max, glm::vec2(segment.end.position));
+            }
+
+            for (Loop& loop : loops)
+            {
+                const glm::vec2 point(loop.segments.front()->start.position);
+                for (const Loop& other : loops)
+                    if (&other != &loop && isInside(point, other)) loop.hole = !loop.hole;
+            }
+            return loops;
+        }
+
+        ports::AbLoops count(const std::vector<Loop>& loops)
+        {
+            ports::AbLoops counts;
+            for (const Loop& loop : loops) ++(loop.hole ? counts.holes : counts.outlines);
+            return counts;
+        }
+
         struct GapSum
         {
             double sum = 0.0;
             size_t points = 0;
+            size_t same = 0;
         };
 
-        void addGaps(const ToolpathLayer& from, const ToolpathLayer& to, ports::AbWallGap& gap, GapSum& total)
+        struct GapSums
         {
-            const WallGrid walls(to);
+            GapSum outlines, holes, innerWalls;
+        };
+
+        void addGap(const ToolpathSegment& wall, const WallGrid& others, ports::AbWallGap& gap, GapSum& total)
+        {
+            alongSegment(wall, k_pointSpacing, [&](const glm::vec3& point)
+                {
+                    const float distance = others.distance(point);
+                    total.sum += distance;
+                    ++total.points;
+                    if (distance <= ports::AbWallGap::k_same) ++total.same;
+                    if (distance <= gap.biggest) return;
+                    gap.biggest = distance;
+                    gap.biggestAt = point;
+                });
+        }
+
+        void addGaps(const ToolpathLayer& from, const std::vector<Loop>& loops, const ToolpathLayer& to,
+            ports::AbWallGaps& gaps, GapSums& total)
+        {
+            const WallGrid outerWalls(to, isOuterWall);
+            for (const Loop& loop : loops)
+                for (const auto* segment : loop.segments)
+                    addGap(*segment, outerWalls, loop.hole ? gaps.holes : gaps.outlines,
+                        loop.hole ? total.holes : total.outlines);
+
+            const WallGrid innerWalls(to, isInnerWall);
             for (const auto& segment : from.segments)
-            {
-                if (!isOuterWall(segment)) continue;
-                alongSegment(segment, k_pointSpacing, [&](const glm::vec3& point)
-                    {
-                        const float distance = walls.distance(point);
-                        total.sum += distance;
-                        ++total.points;
-                        if (distance <= gap.biggest) return;
-                        gap.biggest = distance;
-                        gap.biggestAt = point;
-                    });
-            }
+                if (isInnerWall(segment)) addGap(segment, innerWalls, gaps.innerWalls, total.innerWalls);
         }
 
         void finish(ports::AbWallGap& gap, const GapSum& total)
         {
             gap.measured = total.points > 0;
-            if (gap.measured) gap.average = static_cast<float>(total.sum / static_cast<double>(total.points));
+            if (!gap.measured) return;
+            const double points = static_cast<double>(total.points);
+            gap.average = static_cast<float>(total.sum / points);
+            gap.same = static_cast<float>(static_cast<double>(total.same) / points);
+        }
+
+        void finish(ports::AbWallGaps& gaps, const GapSums& total)
+        {
+            finish(gaps.outlines, total.outlines);
+            finish(gaps.holes, total.holes);
+            finish(gaps.innerWalls, total.innerWalls);
+        }
+
+        // Adds one layer to the whole print.
+        void add(ports::AbWallGap& gap, GapSum& total, const ports::AbWallGap& layerGap, const GapSum& layerTotal)
+        {
+            total.sum += layerTotal.sum;
+            total.points += layerTotal.points;
+            total.same += layerTotal.same;
+            if (layerGap.biggest <= gap.biggest) return;
+            gap.biggest = layerGap.biggest;
+            gap.biggestAt = layerGap.biggestAt;
         }
 
         // Indices of the layers that extrude something, from the bottom up.
@@ -243,34 +352,45 @@ namespace abtest {
         const domain::v1::Toolpath& b = *result.b.toolpath;
         result.layers = matchLayers(a, b);
 
-        std::vector<GapSum> sums(result.layers.size());
+        std::vector<GapSums> sums(result.layers.size());
         core::parallelFor(result.layers.size(), [&](size_t start, size_t end)
             {
                 for (size_t at = start; at < end; ++at)
                 {
                     ports::AbLayer& layer = result.layers[at];
-                    if (layer.indexA >= 0) addLengths(layer.a, a.layers[layer.indexA]);
-                    if (layer.indexB >= 0) addLengths(layer.b, b.layers[layer.indexB]);
+                    std::vector<Loop> loopsA, loopsB;
+                    if (layer.indexA >= 0)
+                    {
+                        addLengths(layer.a, a.layers[layer.indexA]);
+                        loopsA = findLoops(a.layers[layer.indexA]);
+                        layer.loopsA = count(loopsA);
+                    }
+                    if (layer.indexB >= 0)
+                    {
+                        addLengths(layer.b, b.layers[layer.indexB]);
+                        loopsB = findLoops(b.layers[layer.indexB]);
+                        layer.loopsB = count(loopsB);
+                    }
                     if (layer.indexA < 0 || layer.indexB < 0) continue;
-                    addGaps(a.layers[layer.indexA], b.layers[layer.indexB], layer.wallGap, sums[at]);
-                    addGaps(b.layers[layer.indexB], a.layers[layer.indexA], layer.wallGap, sums[at]);
-                    finish(layer.wallGap, sums[at]);
+                    addGaps(a.layers[layer.indexA], loopsA, b.layers[layer.indexB], layer.gaps, sums[at]);
+                    addGaps(b.layers[layer.indexB], loopsB, a.layers[layer.indexA], layer.gaps, sums[at]);
+                    finish(layer.gaps, sums[at]);
                 }
             });
 
-        GapSum total;
+        GapSums total;
         for (size_t at = 0; at < result.layers.size(); ++at)
         {
             const ports::AbLayer& layer = result.layers[at];
             if (layer.indexB < 0) ++result.layersOnlyInA;
-            if (layer.indexA < 0) ++result.layersOnlyInB;
-            total.sum += sums[at].sum;
-            total.points += sums[at].points;
-            if (layer.wallGap.biggest <= result.wallGap.biggest) continue;
-            result.wallGap.biggest = layer.wallGap.biggest;
-            result.wallGap.biggestAt = layer.wallGap.biggestAt;
+            else if (layer.indexA < 0) ++result.layersOnlyInB;
+            else if (layer.loopsA.outlines != layer.loopsB.outlines || layer.loopsA.holes != layer.loopsB.holes)
+                ++result.layersWithOtherLoops;
+            add(result.gaps.outlines, total.outlines, layer.gaps.outlines, sums[at].outlines);
+            add(result.gaps.holes, total.holes, layer.gaps.holes, sums[at].holes);
+            add(result.gaps.innerWalls, total.innerWalls, layer.gaps.innerWalls, sums[at].innerWalls);
         }
-        finish(result.wallGap, total);
+        finish(result.gaps, total);
     }
 
 } // namespace abtest

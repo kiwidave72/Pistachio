@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -70,7 +71,7 @@ namespace {
 }
 
 ports::ExternalSliceResult PrusaSlicer::slice(const domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
-    const std::string& gcodeFile)
+    const std::string& gcodeFile, ports::ExternalSettings settings)
 {
     ports::ExternalSliceResult result;
     try
@@ -101,6 +102,8 @@ ports::ExternalSliceResult PrusaSlicer::slice(const domain::v1::WorkspaceStore& 
 
         std::vector<std::string> arguments = presets.arguments();
         arguments.insert(arguments.begin(), { "--datadir", data.u8string() });
+        if (settings == ports::ExternalSettings::OurWallsOnly)
+            for (std::string& setting : prusa::ourWallsOnly(m_config)) arguments.push_back(std::move(setting));
 
         std::vector<std::string> saveSettings = arguments;
         const fs::path newSettings = run.file("settings.json");
@@ -113,11 +116,11 @@ ports::ExternalSliceResult PrusaSlicer::slice(const domain::v1::WorkspaceStore& 
         runPrusa(program, arguments, newGcode, run.file("log.txt"));
 
         // Only now, so that a failed run leaves the old files alone.
-        fs::path settings = gcode;
-        settings.replace_extension(".settings.json");
-        fs::copy_file(newSettings, settings, fs::copy_options::overwrite_existing);
+        fs::path settingsFile = gcode;
+        settingsFile.replace_extension(".settings.json");
+        fs::copy_file(newSettings, settingsFile, fs::copy_options::overwrite_existing);
         fs::copy_file(newGcode, gcode, fs::copy_options::overwrite_existing);
-        result.settingsFile = settings.u8string();
+        result.settingsFile = settingsFile.u8string();
     }
     catch (const std::exception& e)
     {

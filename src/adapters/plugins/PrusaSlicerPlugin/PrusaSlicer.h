@@ -4,7 +4,8 @@
 #include "ports/IExternalSlicer.h"
 #include "rootstock/core/IConfigPort.h"
 
-// Slices with PrusaSlicer 3.0. Its own presets decide every setting. See "The
+// Slices with PrusaSlicer 3.0. Its own presets decide every setting,
+// except the overrides in PrusaSettings.cpp. See "The
 // Prusa adapter" in docs/Pistachio-Profiles.md.
 class PrusaSlicer final : public ports::IExternalSlicer
 {
@@ -13,7 +14,7 @@ public:
 
     std::string name() const override { return "PrusaSlicer"; }
     ports::ExternalSliceResult slice(const domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
-        const std::string& gcodeFile) override;
+        const std::string& gcodeFile, ports::ExternalSettings settings) override;
 
 private:
     domain::v1::ModelCache& m_cache;

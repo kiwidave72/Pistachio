@@ -28,4 +28,9 @@ namespace prusa {
     };
     Presets chosenPresets(const ports::IConfigPort& config);
 
+    // Overrides that make PrusaSlicer print the same walls as our engine, and
+    // nothing else. They go on the command line, because there PrusaSlicer
+    // refuses a name it does not know.
+    std::vector<std::string> ourWallsOnly(const ports::IConfigPort& config);
+
 } // namespace prusa
