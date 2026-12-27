@@ -177,7 +177,7 @@ namespace abtest {
             std::vector<Loop> loops;
             for (const auto& segment : layer.segments)
             {
-                if (!isOuterWall(segment)) continue;
+                if (!isOuterWall(segment) && !isUnknownWall(segment)) continue;
                 const bool continues = !loops.empty() && glm::distance(
                     loops.back().segments.back()->end.position, segment.start.position) < samePoint
                     // Our own loops end where they start, so the next one can begin right there.
@@ -193,6 +193,14 @@ namespace abtest {
                 loop.min = glm::min(loop.min, glm::vec2(segment.end.position));
                 loop.max = glm::max(loop.max, glm::vec2(segment.end.position));
             }
+
+            // Overhanging walls belong to the loop that they are a part of. On
+            // their own they can be an inner wall.
+            loops.erase(std::remove_if(loops.begin(), loops.end(), [](const Loop& loop)
+                {
+                    return std::none_of(loop.segments.begin(), loop.segments.end(),
+                        [](const auto* segment) { return isOuterWall(*segment); });
+                }), loops.end());
 
             for (Loop& loop : loops)
             {
