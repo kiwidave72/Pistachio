@@ -25,7 +25,7 @@ The first goal is small on purpose: a simple planar 3D slicer inside a solid cor
 | [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica, phases 0 to 9, from importing a mesh to machine output: what is built, what is planned, and the settings each phase uses. Proposed: preparing parts as soon as they are placed, and sharing the result between copies. Also which phases carry over to non-planar and multi-axis printing |
 | [Pistachio-CAD](Pistachio-CAD.md) | Sketching, constraints, features and the original CAD roadmap |
 | [Pistachio-Automation](Pistachio-Automation.md) | Proposed: automatic tests with the command line program, an MCP server in the app, and querying several running apps |
-| [Pistachio-Profiles](Pistachio-Profiles.md) | Proposed: printer, filament and print profiles, starting with a single toolhead, and the adapter that turns them into PrusaSlicer settings |
+| [Pistachio-Profiles](Pistachio-Profiles.md) | Proposed: printer, toolhead, filament and print profiles, starting with a single toolhead, and the adapter that turns them into PrusaSlicer settings |
 | [AI rules](../ai_rules.md) | Rules for AI tools working on this code |
 | [README](../README.md) | How to build and run |
 
