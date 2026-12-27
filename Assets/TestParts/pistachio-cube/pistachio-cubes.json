@@ -6,8 +6,14 @@
             "label": "Pistachio cubes",
             "buildPlates": [
                 {
-                    "Id": "53cebb6c-220a-5855-8fbf-d2edcd6c4073",
+                    "Id": "8a2f31e6-26e6-5a46-b201-3ef66440f22a",
                     "name": "Plate 1",
+                    "label": "Leave empty",
+                    "instances": []
+                },
+                {
+                    "Id": "53cebb6c-220a-5855-8fbf-d2edcd6c4073",
+                    "name": "Plate 2",
                     "label": "Emblem cube",
                     "instances": [
                         {
@@ -80,7 +86,7 @@
                 },
                 {
                     "Id": "6b664a4d-7523-5976-8350-0eb07c50c4c2",
-                    "name": "Plate 2",
+                    "name": "Plate 3",
                     "label": "Caged nut",
                     "instances": [
                         {

@@ -49,6 +49,6 @@ An overhang check of the shapes found no need for supports. Nobody has printed t
 | `*-one-color.stl` | The cube in one piece, for a printer with one tool. On this emblem cube, the emblem on the front and back is sunk 2 mm |
 | `emblem-cube.3mf`, `caged-nut.3mf` | The three parts with their colors, for other slicers |
 | `emblem-cube.step`, `caged-nut.step` | The exact shapes |
-| `pistachio-cubes.json` | A Pistachio workspace with each cube on its own plate, parts in place. Set the STL folder to `Assets/TestParts` first. Do not arrange the plates, because that moves the parts apart |
+| `pistachio-cubes.json` | A Pistachio workspace with the emblem cube on plate 2 and the caged nut on plate 3, parts in place. Set the STL folder to `Assets/TestParts` first. Arranging a plate moves its parts apart, and opening a workspace arranges the current plate. That is why plate 1 is empty. Make it the current plate before you open the file a second time |
 
 Pistachio cannot print these in several colors yet: it has no way to give a part a tool. It also counts layers from the bottom of each part, not from the plate. The kernel of the caged nut starts at 5 mm, but its first layer is put together with the first layer of the cage.
