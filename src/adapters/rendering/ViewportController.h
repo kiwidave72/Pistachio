@@ -60,7 +60,7 @@ public:
     void zoom(float delta)
     {
         cancelCameraTransition();
-        m_camera.distance = glm::clamp(m_camera.distance - delta, 5.0f, 2000.0f);
+        m_camera.distance = clampDistance(m_camera.distance - delta);
     }
 
     // Screen-space pan: shifts the orbit target along the camera's own
@@ -100,7 +100,7 @@ public:
     {
         cancelCameraTransition();
         float oldDistance = m_camera.distance;
-        float newDistance = glm::clamp(oldDistance - delta, 5.0f, 2000.0f);
+        float newDistance = clampDistance(oldDistance - delta);
         m_camera.distance = newDistance;
 
         if (hitPoint && delta > 0.0f && oldDistance > 0.01f)
@@ -130,6 +130,9 @@ public:
     // for a large grid) must set it here FIRST so it's already the
     // "current" value animateTo() carries over.
     void setFarPlane(float farPlane) { m_camera.farPlane = farPlane; }
+
+    // See CameraState::centerShiftX. Stays the same through every camera move.
+    void setCenterShiftX(float shift) { m_camera.centerShiftX = shift; }
 
     // Absolute set � used by the gizmo's click-to-snap, distinct from
     // orbit()'s incremental delta used for drag.
@@ -183,11 +186,13 @@ public:
     {
         cancelCameraTransition();
         float fov = m_camera.fovYRadians, nearP = m_camera.nearPlane, farP = m_camera.farPlane;
+        float centerShiftX = m_camera.centerShiftX;
         int axisMode = m_camera.axisMode;
         m_camera = target;
         m_camera.fovYRadians = fov;
         m_camera.nearPlane = nearP;
         m_camera.farPlane = farP;
+        m_camera.centerShiftX = centerShiftX;
         m_camera.axisMode = axisMode;
     }
 
@@ -248,6 +253,13 @@ public:
     void setActiveVisibleLayer(int layer) { if (m_activeRenderer) m_activeRenderer->setVisibleLayer(layer); }
 
 private:
+    // Zoom to fit can go past the limit, and then the first turn of the wheel
+    // should not jump back to it.
+    float clampDistance(float distance) const
+    {
+        return glm::clamp(distance, 5.0f, glm::max(2000.0f, m_camera.distance));
+    }
+
     // Cancels an in-flight animateTo() without touching m_camera itself --
     // called from every manual camera-control entry point above so user
     // input always wins over a still-resolving transition.

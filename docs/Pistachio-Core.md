@@ -238,7 +238,8 @@ The parts panel floats over the 3D view, on the left with a margin, and the scen
 - It is a child window of "Build Plate", so it is always on top of the scene and moves with the window.
 - Clicks, drags, the wheel and drops on the panel do not reach the scene. `BuildPlateViewport` only uses the mouse while its own window is hovered, which also covers any other window in front of it.
 - The layer sliders, their checkboxes and the mini-map go beside the panel, not behind it.
-- The camera does not take the panel into account, so zoom to fit can put a plate behind it.
+- The plates are kept beside the panel too. The camera aims at the middle of the space next to it (`CameraState::centerShiftX`, a shift of the projection), and zoom to fit uses the size of that space. The scene itself is still drawn behind the panel.
+- Plates that are zoomed to fit stay so when the panel opens, closes or changes width, or when the window changes size (`BuildPlateViews::setViewArea()`). After the user has moved the camera, only the aim moves. Panning or zooming in can still put a plate behind the panel.
 - Its right edge can be dragged to change the width. The width is not saved.
 - The tree has scroll bars when it does not fit.
 

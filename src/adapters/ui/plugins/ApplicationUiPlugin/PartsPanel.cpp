@@ -14,6 +14,7 @@ namespace {
 
     constexpr float k_margin = 12.0f;            // around the panel, to the edges of the view
     constexpr float k_minWidth = 200.0f;
+    constexpr float k_maxPartOfView = 0.6f;      // leaves room for the plates
     constexpr float k_minHeight = 260.0f;        // what the sections need at their smallest
     constexpr float k_backgroundAlpha = 0.65f;
 
@@ -51,17 +52,22 @@ void PartsPanel::setOpen(bool open)
     m_host.rememberWindowOpen(k_name, open);
 }
 
-float PartsPanel::render(ImVec2 viewTopLeft, ImVec2 viewSize)
+float PartsPanel::coveredWidth(ImVec2 viewSize) const
 {
-    if (!m_open) return 0.0f;
+    const float maxWidth = viewSize.x * k_maxPartOfView;
+    if (!m_open || viewSize.y - k_margin * 2.0f < k_minHeight || maxWidth < k_minWidth) return 0.0f;
+    return k_margin + ImClamp(m_width, k_minWidth, maxWidth);
+}
+
+void PartsPanel::render(ImVec2 viewTopLeft, ImVec2 viewSize)
+{
+    const float covered = coveredWidth(viewSize);
+    if (covered == 0.0f) return;
 
     const ImVec2 topLeft(viewTopLeft.x + k_margin, viewTopLeft.y + k_margin);
     const float height = viewSize.y - k_margin * 2.0f;
-    const float maxWidth = viewSize.x - k_margin * 2.0f;
-    if (height < k_minHeight || maxWidth < k_minWidth) return 0.0f;
-
-    m_width = ImClamp(m_width, k_minWidth, maxWidth);
-    const float width = m_width;
+    const float maxWidth = viewSize.x * k_maxPartOfView;
+    const float width = covered - k_margin;
 
     // A child window, because those are always drawn on top of their parent and
     // keep the mouse from it.
@@ -83,8 +89,6 @@ float PartsPanel::render(ImVec2 viewTopLeft, ImVec2 viewSize)
     ImGui::EndChild();
 
     renderWidthHandle(ImVec2(topLeft.x + width, topLeft.y), height, maxWidth);
-
-    return k_margin + width;
 }
 
 void PartsPanel::renderHeader()

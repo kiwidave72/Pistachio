@@ -158,6 +158,7 @@ private:
                 m_ui->views.create();
                 m_ui->actions.arrangeWithoutUndo();
                 m_ui->views.refresh();
+                m_ui->views.showPlateNow(m_ui->ctx.navigation().currentBuildPlate());
             });
 
         // Undo, redo and load replace the plates the views hold raw pointers to.

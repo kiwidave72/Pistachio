@@ -23,9 +23,12 @@ public:
 
     void toggle() { setOpen(!m_open); }
 
+    // How much of the left side of a view it takes up, 0 if it is not shown.
+    float coveredWidth(ImVec2 viewSize) const;
+
     // Draws the panel in the current window, on top of what the window itself
-    // draws. Returns how much of the view's left side it takes up.
-    float render(ImVec2 viewTopLeft, ImVec2 viewSize);
+    // draws.
+    void render(ImVec2 viewTopLeft, ImVec2 viewSize);
 
 private:
     // Only the name in imgui.ini. From when this was a window of its own.

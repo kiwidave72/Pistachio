@@ -83,6 +83,7 @@ namespace domain::v1 {
             right.z, up.z, -forward.z, 0.0f,
             -glm::dot(right, camPos), -glm::dot(up, camPos), glm::dot(forward, camPos), 1.0f);
         glm::mat4 proj = glm::perspective(camera.fovYRadians, aspect, camera.nearPlane, camera.farPlane);
+        proj[2][0] -= camera.centerShiftX;   // minus, because the camera looks along -Z
         return { view, proj, camPos, camera.target };
     }
 

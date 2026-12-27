@@ -6,6 +6,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -384,6 +385,48 @@ void BuildPlateViews::showPlateNow(domain::v1::BuildPlate* plate)
     const CameraState camera = editableSceneDefaultCamera();
     makeRoomFor(camera);
     m_controller.setCameraImmediate(camera);
+}
+
+void BuildPlateViews::setViewArea(float width, float height, float coveredLeft)
+{
+    const float freeWidth = width - coveredLeft;
+    if (height < 1.0f || freeWidth < 1.0f) return;
+
+    m_controller.setCenterShiftX(coveredLeft / width);
+
+    const float aspect = freeWidth / height;
+    if (!ready())
+    {
+        m_aspect = aspect;
+        return;
+    }
+    // A running switch ends where it was going, and is corrected after that.
+    if (aspect == m_aspect || m_controller.isCameraAnimating() || m_pendingSwitchToEditable) return;
+
+    const bool wasZoomedToFit = isZoomedToFit();   // with the old aspect
+    m_aspect = aspect;
+    if (!wasZoomedToFit) return;
+
+    const CameraState camera = fitCamera();
+    makeRoomFor(camera);
+    m_controller.setCameraImmediate(camera);
+}
+
+CameraState BuildPlateViews::fitCamera()
+{
+    return isMultiPlateActive()
+        ? m_multiPlateScene->computeOverviewCamera(m_controller.camera().fovYRadians, m_aspect)
+        : editableSceneDefaultCamera();
+}
+
+bool BuildPlateViews::isZoomedToFit()
+{
+    const CameraState& now = m_controller.camera();
+    const CameraState fit = fitCamera();
+    return glm::length(now.target - fit.target) < 0.01f
+        && std::fabs(now.distance - fit.distance) < 0.01f
+        && std::fabs(now.yaw - fit.yaw) < 0.001f
+        && std::fabs(now.pitch - fit.pitch) < 0.001f;
 }
 
 // editable_scene always re-centers whichever plate is active at world

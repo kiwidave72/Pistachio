@@ -39,7 +39,12 @@ void BuildPlateViewport::renderView(bool inputEnabled)
     const bool viewHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
 
     uint32_t w = (uint32_t)avail.x, h = (uint32_t)avail.y;
-    if (h > 0) m_views.setAspect((float)w / (float)h);
+    // The plates and the overlays on the left go beside the parts panel.
+    const float panelWidth = m_parts.coveredWidth(avail);
+    const ImVec2 besidePanel(viewportTopLeft.x + panelWidth, viewportTopLeft.y);
+    const ImVec2 besideSize(avail.x - panelWidth, avail.y);
+    m_views.setViewArea(avail.x, avail.y, panelWidth);
+
     GLuint tex = controller.renderAndGetTexture(w, h, ImGui::GetIO().DeltaTime, ImGui::IsWindowHovered());
     // NOT flipped -- unlike PartsPanel's STL thumbnail and
     // CameraGizmoOverlay's camera gizmo (both of which do need the
@@ -112,19 +117,16 @@ void BuildPlateViewport::renderView(bool inputEnabled)
 
     m_gizmo.render(controller, viewportTopLeft, avail, !m_views.isMultiPlateActive() && inputEnabled);
 
-    // The overlays on the left go beside the parts panel, not behind it.
-    const float panelWidth = m_parts.render(viewportTopLeft, avail);
-    const ImVec2 besidePanel(viewportTopLeft.x + panelWidth, viewportTopLeft.y);
-    const ImVec2 besideSize(avail.x - panelWidth, avail.y);
+    m_parts.render(viewportTopLeft, avail);
 
     float minimapHeight = 0.0f;
     if (auto* layout = m_views.multiPlateLayout())
         minimapHeight = renderMultiPlateMinimap(*layout, controller.camera(), m_views.aspect(), besidePanel, besideSize);
 
     const ImVec2 layerControlsEnd = renderLayerControls(besidePanel, besideSize, minimapHeight);
-    renderHiddenPlateMessage(viewportTopLeft, avail);
-    renderViewToggle(viewportTopLeft, avail, layerControlsEnd);
-    renderNotice(viewportTopLeft, avail);
+    renderHiddenPlateMessage(besidePanel, besideSize);
+    renderViewToggle(besidePanel, besideSize, layerControlsEnd);
+    renderNotice(besidePanel, besideSize);
 
     // Not a widget for ImGui, so IsAnyItemHovered() does not know about it.
     const bool onMoveHandle = m_moveGizmo.render(m_views, m_actions, viewportTopLeft, avail, inputEnabled);
