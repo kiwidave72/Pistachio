@@ -325,16 +325,9 @@ A few overrides are needed for the test itself, not for a Pistachio setting. The
 5. **The presets can be updated.** Prusa's file says version 1.0.22. Save the version and the complete settings with each test result, so that a test can be repeated.
 
 
-## A difference the A/B test will show at once
+## Differences that are fixed
 
-With the same settings, the walls will not line up:
-
-| 0.224 mm lines, 0.2 mm layers | Distance between walls |
-| --- | --- |
-| Kinetica (read from `WallGenerationPhase.cpp`) | 0.224 mm, the full line width |
-| PrusaSlicer 2.7.2 (measured in its G-code) | 0.181 mm |
-
-PrusaSlicer treats a line as having rounded sides, and moves the lines closer so that they press together. The distance is `width - layer height x (1 - pi/4)`. Kinetica places them a full width apart, which would leave small gaps between walls. This is worth changing in Kinetica, and should not be hidden in the adapter.
+**The distance between walls is now the same.** Kinetica used to place walls a full line width apart: 0.224 mm for 0.2 mm layers, and 0.181 mm in PrusaSlicer. Now both press the lines together, see [Walls](Pistachio-Slicer.md#walls).
 
 **The layer count is now the same.** Kinetica used to cut at the top of each layer and lost the last one: 149 layers for a 30 mm cube, and 150 from PrusaSlicer. Now both cut in the middle, see [Slicing](Pistachio-Slicer.md#planar).
 
