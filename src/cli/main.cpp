@@ -16,6 +16,7 @@
 #include "domain/ToolpathSerialization.h"
 #include "domain/WorkspaceStore.h"
 #include "rootstock/core/EventSubscriptions.h"
+#include "ports/IExternalSlicer.h"
 #include "ports/ISliceService.h"
 #include "ports/IStlLibrary.h"
 #include "ports/IWorkspaceService.h"
@@ -52,6 +53,9 @@ namespace {
         "                       the plate itself is hidden\n"
         "  --toolpath <file>    Save the toolpath, as JSON if the name ends in .json,\n"
         "                       otherwise in Pistachio's binary format. Implies --slice\n"
+        "  --prusa <file>       Slice the plate with PrusaSlicer too, and save its G-code.\n"
+        "                       The name must end in .gcode\n"
+        "  --prusaslicer <exe>  PrusaSlicer.exe to use instead of the one in the settings\n"
         "  --library <folder>   STL folder to use instead of the one in the settings\n"
         "  --verbose            Show the log\n"
         "  --help               Show this text\n";
@@ -62,6 +66,8 @@ namespace {
         std::string plate;
         std::string saveAs;
         std::string toolpath;
+        std::string prusaGcode;
+        std::string prusaSlicer;
         std::string library;
         bool arrange = false;
         bool slice = false;
@@ -91,6 +97,8 @@ namespace {
             else if (arg == "--save") options.saveAs = value();
             else if (arg == "--slice") options.slice = true;
             else if (arg == "--toolpath") { options.toolpath = value(); options.slice = true; }
+            else if (arg == "--prusa") options.prusaGcode = value();
+            else if (arg == "--prusaslicer") options.prusaSlicer = value();
             else if (arg == "--library") options.library = value();
             else if (arg == "--verbose") options.verbose = true;
             else if (arg == "--help") options.help = true;
@@ -215,6 +223,8 @@ namespace {
         // for this run: IStlLibrary::setFolder() would save it.
         if (!options.library.empty())
             app.config().set("slicer.library", "folder", std::filesystem::path(options.library).u8string());
+        if (!options.prusaSlicer.empty())
+            app.config().set("slicer.prusa", "executable", std::filesystem::path(options.prusaSlicer).u8string());
         library.scan();
         finishTasks(app.taskRunner(), reporter);
         if (library.status().failed)
@@ -226,7 +236,7 @@ namespace {
 
         const domain::v1::BuildPlate& plate = selectPlate(store, options.plate, out);
 
-        if (options.arrange || options.slice) checkParts(plate, cache);
+        if (options.arrange || options.slice || !options.prusaGcode.empty()) checkParts(plate, cache);
 
         // Before arranging and saving, which would be for nothing.
         if (options.slice)
@@ -288,6 +298,18 @@ namespace {
                 if (!saved) throw std::runtime_error("could not save " + options.toolpath);
                 fprintf(out, "Saved %s\n", options.toolpath.c_str());
             }
+        }
+
+        if (!options.prusaGcode.empty())
+        {
+            auto& prusa = require<ports::IExternalSlicer>(services, "external slicer");
+            const auto start = std::chrono::steady_clock::now();
+            const ports::ExternalSliceResult result = prusa.slice(store, plate.Id,
+                std::filesystem::path(options.prusaGcode).u8string());
+            if (!result.problem.empty()) throw std::runtime_error(result.problem);
+            const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
+            fprintf(out, "Sliced %s with %s in %.1f s\nSaved %s\nSaved %s\n", plate.name.c_str(),
+                prusa.name().c_str(), seconds.count(), options.prusaGcode.c_str(), result.settingsFile.c_str());
         }
     }
 

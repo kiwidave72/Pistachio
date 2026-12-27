@@ -693,6 +693,35 @@ foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
 endforeach()
 
 # -------------------------
+# pistachio_prusa (PrusaSlicerPlugin, IServiceModule)
+# Runs PrusaSlicer, which is a separate program. Must not link imgui or OpenGL.
+# -------------------------
+add_library(pistachio_prusa SHARED
+    src/adapters/plugins/PrusaSlicerPlugin/PlateStl.cpp
+    src/adapters/plugins/PrusaSlicerPlugin/ProcessRunner.cpp
+    src/adapters/plugins/PrusaSlicerPlugin/PrusaSettings.cpp
+    src/adapters/plugins/PrusaSlicerPlugin/PrusaSlicer.cpp
+    src/adapters/plugins/PrusaSlicerPlugin/PrusaSlicerPlugin.cpp
+)
+
+target_include_directories(pistachio_prusa PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_link_libraries(pistachio_prusa PRIVATE
+    pistachio_core
+)
+
+foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
+    string(TOUPPER "${cfg}" CFGU)
+    set_target_properties(pistachio_prusa PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/services"
+        LIBRARY_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/services"
+        ARCHIVE_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/lib/${cfg}"
+    )
+endforeach()
+
+# -------------------------
 # pistachio_application_ui (ApplicationUiPlugin, IUiModule)
 # -------------------------
 add_library(pistachio_application_ui SHARED
@@ -767,7 +796,7 @@ target_link_libraries(pistachio_cli PRIVATE
 )
 
 # Loaded at run time, so CMake does not see that they are needed.
-add_dependencies(pistachio_cli pistachio_application pistachio_kinetica)
+add_dependencies(pistachio_cli pistachio_application pistachio_kinetica pistachio_prusa)
 
 set_target_properties(pistachio_cli PROPERTIES
     VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
