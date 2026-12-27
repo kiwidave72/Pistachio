@@ -34,9 +34,9 @@ public:
     ToolpathRibbonGLRender();
     ~ToolpathRibbonGLRender() override;
 
-    void setVisibleLayerRange(int startLayer, int endLayer);
-    int visibleLayerStart() const { return m_layerRangeStart; }
-    int visibleLayerEnd() const { return m_layerRangeEnd; }
+    void setVisibleLayerRange(int startLayer, int endLayer) override;
+    int visibleLayerStart() const override { return m_layerRangeStart; }
+    int visibleLayerEnd() const override { return m_layerRangeEnd; }
 
     int layerCount() const override { return m_mesh.layerCount(); }
 

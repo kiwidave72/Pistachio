@@ -95,6 +95,7 @@ The names of the two `pistachio_application` projects are still **provisional**.
 | Pistachio | `pistachio_application` | Service plugin: workspaces, plates, parts and the STL library. No ImGui or OpenGL |
 | Pistachio | `pistachio_application_ui` | UI plugin: 3D views and panels for those |
 | Pistachio | `pistachio_kinetica` | Service plugin: slicing |
+| Pistachio | `pistachio_gcode_ui` | UI plugin: opens G-code files, see [G-code in the 3D view](#g-code-in-the-3d-view) |
 | Pistachio | `pistachio_cli` | Command line program that loads only service plugins |
 
 **Proposed** rules:
@@ -323,6 +324,29 @@ The button at the top centre of the 3D view switches between the one-plate view 
 - **In a narrow window**, the button moves below the checkboxes of the toolpath view.
 
 `BuildPlateViewport::renderViewToggle()` draws the button, and `BuildPlateViews::toggle()` switches.
+
+## G-code in the 3D view
+
+**File > Open G-code** shows the toolpaths of a G-code file in the 3D view, each kind of line in its own color, and a small window with the slicer, layers, print time and filament. The sliders on the left choose which layers are shown.
+
+- **The plugin:** `pistachio_gcode_ui` (`src/adapters/ui/plugins/GcodeUiPlugin`) has the menu item, the file dialog and the small window. It reads the file on a background thread with `GcodeToolpathLoader`, the same reader as the [A/B tests](Pistachio-ABTesting.md).
+- **Drawing it:** the plugin puts the toolpath in the toolpath store and raises `toolpathStore.updated`, like a slicing engine does. The existing toolpath view draws it, so our own slices and G-code always look the same.
+- **One toolpath at a time:** opening G-code replaces the slice that is shown, and slicing replaces the G-code. The build plates and the workspace do not change.
+- **The camera:** from the all-plates view it moves to one plate. `BuildPlateViews::showToolpath()` does this for our own slices too. A new toolpath always starts with all of its layers shown.
+- **If a file can't be read**, the small window says why.
+
+| Color | Lines |
+| --- | --- |
+| Green | Outer walls |
+| Blue | Inner walls |
+| Red | Overhanging walls |
+| Orange | Infill |
+| Pink | Solid layers and bridges |
+| Yellow | Support |
+| Purple | Skirt and brim |
+| Grey | Anything else, such as gap fill |
+
+**Current limits:** only text G-code from PrusaSlicer can be read. Travel moves are not shown. The grid has the bed size from Pistachio's own settings, not from the file.
 
 ## Lighter all-plates view
 

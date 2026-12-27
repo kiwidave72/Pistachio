@@ -434,6 +434,20 @@ bool BuildPlateViews::isZoomedToFit()
 // "come back to the single-plate view" target. The distance is the one that
 // fits the whole plate in the viewport -- shared by the
 // toggle button and the multi-plate double-click handoff below.
+// Like the one-plate view, the toolpath view has its plate at the world origin,
+// so a camera from the all-plates view would look past it.
+void BuildPlateViews::showToolpath()
+{
+    if (ready() && isMultiPlateActive())
+    {
+        m_pendingSwitchToEditable = false;
+        const CameraState camera = editableSceneDefaultCamera();
+        makeRoomFor(camera);
+        m_controller.setCameraImmediate(camera);
+    }
+    m_controller.setActiveRenderer("toolpath_ribbon");
+}
+
 CameraState BuildPlateViews::editableSceneDefaultCamera() const
 {
     CameraState c;

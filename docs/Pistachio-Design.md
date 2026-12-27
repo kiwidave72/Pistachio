@@ -10,7 +10,7 @@ Pistachio is a framework for building a new kind of slicer, one that can grow to
 
 | Area | What it is for | Status |
 | --- | --- | --- |
-| Slicer | Our own slicing engine, Kinetica, and a way to compare it with other slicers | Basic slicer and toolpath viewer work. No G-code yet |
+| Slicer | Our own slicing engine, Kinetica, and a way to compare it with other slicers | Basic slicer and toolpath viewer work. PrusaSlicer G-code can be opened, Kinetica does not write any yet |
 | Library | The source of truth for STL files that come from git repositories: file changes, and several copies of the same model | Scans one folder. No git support yet |
 | CAD | Sketches, constraints and feature-based modelling | Early sketch tools exist, but the app does not load their UI |
 
@@ -101,7 +101,7 @@ Which slicer phases already carry over is in [Pistachio-Slicer](Pistachio-Slicer
 ## Order of work (Proposed)
 
 1. **Core:** split `SlicerCorePlugin` into a service plugin and a UI plugin (done), with interfaces that work with more than one workspace. Prove it with a small command line that runs without the UI. Then define the slicing engine interface and move the current engine behind it. The steps are in [Pistachio-Core](Pistachio-Core.md#splitting-slicercoreplugin).
-2. **Toolpath and G-code parser:** load a G-code file into the existing viewer.
+2. **Toolpath and G-code parser:** load a G-code file into the existing viewer (done, for PrusaSlicer's G-code). See [Pistachio-Core](Pistachio-Core.md#g-code-in-the-3d-view).
 3. **PrusaSlicer plugin:** slice the same plate with both and compare them.
 4. **Kinetica:** finish the planar slicer, including G-code output, using the comparison to check it. The missing phases are listed in [Pistachio-Slicer](Pistachio-Slicer.md#pipeline-overview).
 5. **Library:** git repositories, changed files and duplicates.

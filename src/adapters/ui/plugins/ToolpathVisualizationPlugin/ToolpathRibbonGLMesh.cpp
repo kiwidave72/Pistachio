@@ -27,6 +27,9 @@ namespace {
         case domain::v1::ToolpathMoveType::InnerWall: return { 0.0f, 0.55f, 0.9f };
         case domain::v1::ToolpathMoveType::Infill:    return { 0.9f, 0.55f, 0.0f };
         case domain::v1::ToolpathMoveType::Skin:      return { 0.9f, 0.0f, 0.8f };
+        case domain::v1::ToolpathMoveType::Perimeter: return { 0.95f, 0.2f, 0.15f };   // overhanging walls in G-code
+        case domain::v1::ToolpathMoveType::Support:   return { 0.95f, 0.85f, 0.2f };
+        case domain::v1::ToolpathMoveType::Skirt:     return { 0.5f, 0.4f, 0.9f };
         default:                                        return { 0.6f, 0.6f, 0.6f };
         }
     }

@@ -316,7 +316,9 @@ ImVec2 BuildPlateViewport::renderLayerControls(ImVec2 topLeft, ImVec2 avail, flo
     controller.renderActiveUI(topLeft, avail);   // submitted after the image, so it is on top
 
     int maxLayer = controller.activeLayerCount() - 1;
-    static int startLayer = 0, endLayer = 0;
+    // The view keeps the range. A new toolpath starts with all of its layers.
+    int startLayer = controller.activeVisibleLayerStart();
+    int endLayer = controller.activeVisibleLayerEnd();
 
     ImVec2 scrubPos(topLeft.x + 8.0f, topLeft.y + 8.0f);
     // Stop above the minimap in the bottom-left corner.

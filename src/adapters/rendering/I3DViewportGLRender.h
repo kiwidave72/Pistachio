@@ -66,6 +66,8 @@ public:
 
 
     virtual void setVisibleLayerRange(int startLayer, int endLayer) {}
+    virtual int visibleLayerStart() const { return 0; }
+    virtual int visibleLayerEnd() const { return layerCount() - 1; }
     virtual int layerCount() const { return 0; }
     virtual int visibleLayer() const { return -1; }
     virtual void setVisibleLayer(int layer) {}
