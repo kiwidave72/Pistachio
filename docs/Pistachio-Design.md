@@ -27,6 +27,7 @@ The first goal is small on purpose: a simple planar 3D slicer inside a solid cor
 | [Pistachio-Automation](Pistachio-Automation.md) | Proposed: automatic tests with the command line program, an MCP server in the app, and querying several running apps |
 | [Pistachio-Profiles](Pistachio-Profiles.md) | The printer, toolhead, filament and print profile files. Proposed: the full profile model, starting with a single toolhead, and the adapter that uses a Prusa profile with our settings as overrides |
 | [Pistachio-ABTesting](Pistachio-ABTesting.md) | The plugin that slices a plate with Pistachio and with PrusaSlicer and compares the two. Proposed: showing the results in the app |
+| [Pistachio-Settings](Pistachio-Settings.md) | Which slicing settings we support, next to all of PrusaSlicer's. Proposed: which ones come next, and where we do it our own way |
 | [AI rules](../ai_rules.md) | Rules for AI tools working on this code |
 | [README](../README.md) | How to build and run |
 
