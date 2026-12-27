@@ -12,6 +12,12 @@
 
 namespace {
 
+    constexpr float k_margin = 12.0f;            // around the panel, to the edges of the view
+    constexpr float k_minWidth = 200.0f;
+    constexpr float k_maxPartOfView = 0.6f;      // leaves room for the plates
+    constexpr float k_minHeight = 260.0f;        // what the sections need at their smallest
+    constexpr float k_backgroundAlpha = 0.65f;
+
     void sectionHeader(const char* title)
     {
         ImGui::Spacing();
@@ -40,30 +46,76 @@ namespace {
 
 } // namespace
 
-void PartsPanel::render()
+void PartsPanel::setOpen(bool open)
 {
-    if (m_open) renderWindow();
-
-    // Reported last, so that closing it with the X counts too.
-    m_host.rememberWindowOpen(k_title, m_open);
+    m_open = open;
+    m_host.rememberWindowOpen(k_name, open);
 }
 
-void PartsPanel::renderWindow()
+float PartsPanel::coveredWidth(ImVec2 viewSize) const
 {
-    ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar |
-        ImGuiWindowFlags_NoScrollWithMouse;
+    const float maxWidth = viewSize.x * k_maxPartOfView;
+    if (!m_open || viewSize.y - k_margin * 2.0f < k_minHeight || maxWidth < k_minWidth) return 0.0f;
+    return k_margin + ImClamp(m_width, k_minWidth, maxWidth);
+}
 
-    ImGui::SetNextWindowSize(ImVec2(360, 700), ImGuiCond_FirstUseEver);
+void PartsPanel::render(ImVec2 viewTopLeft, ImVec2 viewSize)
+{
+    const float covered = coveredWidth(viewSize);
+    if (covered == 0.0f) return;
 
-    if (!ImGui::Begin(k_title, &m_open, flags))
-    {
-        ImGui::End();
-        return;
-    }
+    const ImVec2 topLeft(viewTopLeft.x + k_margin, viewTopLeft.y + k_margin);
+    const float height = viewSize.y - k_margin * 2.0f;
+    const float maxWidth = viewSize.x * k_maxPartOfView;
+    const float width = covered - k_margin;
 
+    // A child window, because those are always drawn on top of their parent and
+    // keep the mouse from it.
+    ImVec4 background = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
+    background.w = k_backgroundAlpha;
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, background);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0f);
+    ImGui::SetCursorScreenPos(topLeft);
+    ImGui::BeginChild("##parts_panel", ImVec2(width, height), true,
+        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+
+    // The sections inside show the panel's background, not one of their own.
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
+    renderHeader();
     renderSplitView();
+    ImGui::PopStyleColor();
+    ImGui::EndChild();
 
-    ImGui::End();
+    renderWidthHandle(ImVec2(topLeft.x + width, topLeft.y), height, maxWidth);
+}
+
+void PartsPanel::renderHeader()
+{
+    ImGui::TextUnformatted("Parts");
+    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - ImGui::GetFontSize());
+    if (ImGui::SmallButton("X##close"))
+        setOpen(false);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Close, the Parts button opens it again");
+}
+
+// Along the right edge, just outside the panel.
+void PartsPanel::renderWidthHandle(ImVec2 topLeft, float height, float maxWidth)
+{
+    const float handleWidth = 6.0f;
+    ImGui::SetCursorScreenPos(topLeft);
+    ImGui::InvisibleButton("##parts_width", ImVec2(handleWidth, height));
+
+    if (ImGui::IsItemActive())
+        m_width = ImClamp(m_width + ImGui::GetIO().MouseDelta.x, k_minWidth, maxWidth);
+    if (ImGui::IsItemHovered() || ImGui::IsItemActive())
+    {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(topLeft.x + 1.0f, topLeft.y),
+            ImVec2(topLeft.x + 3.0f, topLeft.y + height), ImGui::GetColorU32(ImGuiCol_SeparatorHovered));
+    }
 }
 
 // Tree on top, then properties, then the preview.

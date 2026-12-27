@@ -76,15 +76,22 @@ public:
     ViewportController& controller() { return m_controller; }
     MultiPlateSceneLayout* multiPlateLayout() { return m_multiPlateScene ? &m_multiPlateScene->sceneLayout() : nullptr; }
 
-    // Of the main viewport in the last frame. Switching views needs it, and
-    // can be started from outside the viewport.
-    void setAspect(float aspect) { m_aspect = aspect; }
+    // Call every frame with the size of the viewport and how much of its left
+    // side is covered by a panel. The camera aims at the middle of the rest, and
+    // plates that are zoomed to fit stay so when the size of the rest changes.
+    void setViewArea(float width, float height, float coveredLeft);
+
+    // Of the part of the viewport that is not covered.
     float aspect() const { return m_aspect; }
 
 private:
     // Shows the whole active plate. Its far plane is not applied by
     // animateTo(), see makeRoomFor().
     CameraState editableSceneDefaultCamera() const;
+
+    // What the active view zooms to, and whether the camera is still there.
+    CameraState fitCamera();
+    bool isZoomedToFit();
     void makeRoomFor(const CameraState& camera);
     void animateToAllPlates();
 
@@ -107,6 +114,7 @@ private:
     bool m_buildVolumeShown = false;
     bool m_savedBuildVolumeShown = false;
 
+    // Switching views needs it, and can be started from outside the viewport.
     float m_aspect = 16.0f / 9.0f;
 
     // Set on every frame the camera is mid-animateTo(); used to detect

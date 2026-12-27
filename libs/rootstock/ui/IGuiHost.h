@@ -26,7 +26,11 @@ struct IGuiHost
     // Whether a window is open, kept in imgui.ini next to its position and size.
     // The host stores only the title and the state, so nothing here points into a
     // plugin that has been unloaded. Use the title passed to ImGui::Begin().
-    // Read the state in onLoad, and report it every frame.
+    // Read the state in onLoad, and report it when it changes.
     virtual bool wasWindowOpen(const char* title, bool fallback) const = 0;
     virtual void rememberWindowOpen(const char* title, bool open) = 0;
+
+    // The area below the ribbon, for ImGui::SetNextWindowDockID(). Lets a window
+    // without a title bar fill it, which nobody could dock by hand.
+    virtual ImGuiID mainDockspaceId() const = 0;
 };

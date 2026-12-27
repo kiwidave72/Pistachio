@@ -5,16 +5,23 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/MultiPlateMinimap.h"
 
 #include <imgui.h>
+#include <imgui_internal.h>   // ImGuiDockNodeFlags_NoTabBar
 
 #include <algorithm>
 #include <cstdint>
 
 void BuildPlateViewport::render(bool inputEnabled)
 {
-    if (!m_open) return;
+    // Always fills the area below the ribbon, with no tab bar, title or close
+    // button. Nothing can be docked over it, because without tabs there would be
+    // no way back.
+    ImGuiWindowClass windowClass;
+    windowClass.DockNodeFlagsOverrideSet = ImGuiDockNodeFlags_NoTabBar | ImGuiDockNodeFlags_NoDockingOverMe;
+    ImGui::SetNextWindowClass(&windowClass);
+    ImGui::SetNextWindowDockID(m_host.mainDockspaceId(), ImGuiCond_Always);
 
-    ImGui::SetNextWindowSize(ImVec2(360, 700), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin("Build Plate", &m_open))
+    // The name is only for imgui.ini.
+    if (ImGui::Begin("Build Plate"))
         renderView(inputEnabled);
     ImGui::End();
 }
@@ -27,8 +34,17 @@ void BuildPlateViewport::renderView(bool inputEnabled)
     ImVec2 viewportTopLeft = ImGui::GetCursorScreenPos();
     ImVec2 avail = ImGui::GetContentRegionAvail();
 
+    // False over the parts panel and over any window in front of this one. Not
+    // blocked by an active item, because a part dragged from the panel is one.
+    const bool viewHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+
     uint32_t w = (uint32_t)avail.x, h = (uint32_t)avail.y;
-    if (h > 0) m_views.setAspect((float)w / (float)h);
+    // The plates and the overlays on the left go beside the parts panel.
+    const float panelWidth = m_parts.coveredWidth(avail);
+    const ImVec2 besidePanel(viewportTopLeft.x + panelWidth, viewportTopLeft.y);
+    const ImVec2 besideSize(avail.x - panelWidth, avail.y);
+    m_views.setViewArea(avail.x, avail.y, panelWidth);
+
     GLuint tex = controller.renderAndGetTexture(w, h, ImGui::GetIO().DeltaTime, ImGui::IsWindowHovered());
     // NOT flipped -- unlike PartsPanel's STL thumbnail and
     // CameraGizmoOverlay's camera gizmo (both of which do need the
@@ -44,9 +60,8 @@ void BuildPlateViewport::renderView(bool inputEnabled)
         ImGui::Image((ImTextureID)(intptr_t)tex, avail);
 
         // These use the rect of the last item, so they must directly follow Image().
-        if (m_registry) m_registry->renderDragDropTargets("ASSET_PATHS");
-        if (m_registry && inputEnabled && ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
-            m_registry->renderFileDropTarget();
+        if (m_registry && viewHovered) m_registry->renderDragDropTargets("ASSET_PATHS");
+        if (m_registry && viewHovered && inputEnabled) m_registry->renderFileDropTarget();
     }
 
     // ImGui::Image() registers with id=0, so IsItemHovered() on it
@@ -56,7 +71,7 @@ void BuildPlateViewport::renderView(bool inputEnabled)
     // geometric rect test avoids that trap; the actual "is a *real*
     // widget on top of the cursor" check happens further down, once
     // every overlay for this frame has actually been submitted.
-    bool imageAreaHovered = inputEnabled && w > 0 && h > 0 &&
+    bool imageAreaHovered = inputEnabled && viewHovered && w > 0 && h > 0 &&
         ImGui::IsMouseHoveringRect(viewportTopLeft, ImVec2(viewportTopLeft.x + (float)w, viewportTopLeft.y + (float)h));
 
     bool leftClicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
@@ -102,14 +117,16 @@ void BuildPlateViewport::renderView(bool inputEnabled)
 
     m_gizmo.render(controller, viewportTopLeft, avail, !m_views.isMultiPlateActive() && inputEnabled);
 
+    m_parts.render(viewportTopLeft, avail);
+
     float minimapHeight = 0.0f;
     if (auto* layout = m_views.multiPlateLayout())
-        minimapHeight = renderMultiPlateMinimap(*layout, controller.camera(), m_views.aspect(), viewportTopLeft, avail);
+        minimapHeight = renderMultiPlateMinimap(*layout, controller.camera(), m_views.aspect(), besidePanel, besideSize);
 
-    const ImVec2 layerControlsEnd = renderLayerControls(viewportTopLeft, avail, minimapHeight);
-    renderHiddenPlateMessage(viewportTopLeft, avail);
-    renderViewToggle(viewportTopLeft, avail, layerControlsEnd);
-    renderNotice(viewportTopLeft, avail);
+    const ImVec2 layerControlsEnd = renderLayerControls(besidePanel, besideSize, minimapHeight);
+    renderHiddenPlateMessage(besidePanel, besideSize);
+    renderViewToggle(besidePanel, besideSize, layerControlsEnd);
+    renderNotice(besidePanel, besideSize);
 
     // Not a widget for ImGui, so IsAnyItemHovered() does not know about it.
     const bool onMoveHandle = m_moveGizmo.render(m_views, m_actions, viewportTopLeft, avail, inputEnabled);
@@ -291,17 +308,17 @@ void BuildPlateViewport::renderNotice(ImVec2 viewportTopLeft, ImVec2 avail)
 }
 
 // Only shown for a renderer that has layers, such as the toolpath view.
-ImVec2 BuildPlateViewport::renderLayerControls(ImVec2 viewportTopLeft, ImVec2 avail, float minimapHeight)
+ImVec2 BuildPlateViewport::renderLayerControls(ImVec2 topLeft, ImVec2 avail, float minimapHeight)
 {
     ViewportController& controller = m_views.controller();
-    if (controller.activeLayerCount() <= 0) return viewportTopLeft;
+    if (controller.activeLayerCount() <= 0) return topLeft;
 
-    controller.renderActiveUI(viewportTopLeft, avail);   // submitted after the image, so it is on top
+    controller.renderActiveUI(topLeft, avail);   // submitted after the image, so it is on top
 
     int maxLayer = controller.activeLayerCount() - 1;
     static int startLayer = 0, endLayer = 0;
 
-    ImVec2 scrubPos(viewportTopLeft.x + 8.0f, viewportTopLeft.y + 8.0f);
+    ImVec2 scrubPos(topLeft.x + 8.0f, topLeft.y + 8.0f);
     // Stop above the minimap in the bottom-left corner.
     ImVec2 scrubSize(20.0f, (std::max)(avail.y - 16.0f - minimapHeight, 40.0f));
 
@@ -316,7 +333,7 @@ ImVec2 BuildPlateViewport::renderLayerControls(ImVec2 viewportTopLeft, ImVec2 av
 
     static bool showModel = true, showRibbon = true;
 
-    ImVec2 debugPos(viewportTopLeft.x + 150.0f, viewportTopLeft.y + 8.0f);
+    ImVec2 debugPos(topLeft.x + 150.0f, topLeft.y + 8.0f);
     ImGui::SetCursorScreenPos(debugPos);
 
     if (ImGui::Checkbox("Show Mesh", &showModel))
@@ -328,7 +345,7 @@ ImVec2 BuildPlateViewport::renderLayerControls(ImVec2 viewportTopLeft, ImVec2 av
         m_ctx.eventBus->publish("debug.toggle.ribbon", showRibbon ? "1" : "0");
     const float right = ImGui::GetItemRectMax().x;
 
-    ImVec2 debugPos2(viewportTopLeft.x + 150.0f, viewportTopLeft.y + 30.0f);
+    ImVec2 debugPos2(topLeft.x + 150.0f, topLeft.y + 30.0f);
     ImGui::SetCursorScreenPos(debugPos2);
     static bool solidShader = false;
     if (ImGui::Checkbox("Solid Shading", &solidShader))

@@ -1,30 +1,32 @@
 #pragma once
 
 #include "rootstock/ui/ContributionRegistry.h"
+#include "rootstock/ui/IGuiHost.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/CameraGizmoOverlay.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/PartMoveGizmo.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
 
-// The "Build Plate" window: draws the active 3D view with its overlays, and
-// turns mouse input into camera moves and selection.
+// The "Build Plate" window: draws the active 3D view with its overlays and the
+// parts panel on top, and turns mouse input into camera moves and selection.
 class BuildPlateViewport
 {
 public:
     // registry may be null, then nothing can be dropped on the viewport.
     BuildPlateViewport(ApplicationContext& ctx, BuildPlateViews& views, WorkspaceActions& actions,
-        adapters::ContributionRegistry* registry)
-        : m_ctx(ctx), m_views(views), m_actions(actions), m_registry(registry) {}
+        PartsPanel& parts, adapters::ContributionRegistry* registry, IGuiHost& host)
+        : m_ctx(ctx), m_views(views), m_actions(actions), m_parts(parts), m_registry(registry), m_host(host) {}
 
     // inputEnabled is false while something modal is on top.
     void render(bool inputEnabled);
 
 private:
     void renderView(bool inputEnabled);
-    // Returns the bottom right corner of its checkboxes, or viewportTopLeft
+    // Returns the bottom right corner of its checkboxes, or topLeft
     // if there are none.
-    ImVec2 renderLayerControls(ImVec2 viewportTopLeft, ImVec2 avail, float minimapHeight);
+    ImVec2 renderLayerControls(ImVec2 topLeft, ImVec2 avail, float minimapHeight);
     void renderHiddenPlateMessage(ImVec2 viewportTopLeft, ImVec2 avail);
     void renderViewToggle(ImVec2 viewportTopLeft, ImVec2 avail, ImVec2 layerControlsEnd);
     void renderNotice(ImVec2 viewportTopLeft, ImVec2 avail);
@@ -36,10 +38,11 @@ private:
     ApplicationContext& m_ctx;
     BuildPlateViews& m_views;
     WorkspaceActions& m_actions;
+    PartsPanel& m_parts;
     adapters::ContributionRegistry* m_registry;
+    IGuiHost& m_host;
     CameraGizmoOverlay m_gizmo;
     PartMoveGizmo m_moveGizmo;
-    bool m_open = true;
 
     // Camera drag state. "Armed" means the button-down that
     // started the drag wasn't on top of a model part, decided once at

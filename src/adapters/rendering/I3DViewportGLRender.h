@@ -35,6 +35,10 @@ struct CameraState
     float nearPlane = 0.05f;
     float farPlane = 2000.0f;
 
+    // Where the target is on the screen: 0 in the middle, 1 at the right edge.
+    // For a panel that covers a part of the view.
+    float centerShiftX = 0.0f;
+
     // Diagnostic only -- see the long comment on ViewportController::
     // cycleCameraAxisMode(). A field here (not a static in a header
     // function) because CameraState is a plain struct passed by reference
