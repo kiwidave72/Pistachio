@@ -1,10 +1,7 @@
 #include "adapters/plugins/ToolpathEnginePlugin/SolidLayersPhase.h"
 #include "adapters/plugins/ToolpathEnginePlugin/LineFill.h"
 #include "adapters/plugins/ToolpathEnginePlugin/LineSpacing.h"
-
-#include <clipper2/clipper.h>
-
-#include <cmath>
+#include "adapters/plugins/ToolpathEnginePlugin/PolygonTools.h"
 
 namespace kinetica {
 
@@ -13,56 +10,8 @@ namespace kinetica {
         using Clipper2Lib::FillRule;
         using Clipper2Lib::Paths64;
 
-        constexpr double kClipperScale = 100000.0;
-
         // How far the lines press into the walls, as a part of their spacing.
         constexpr double k_overlap = 0.25;
-
-        Paths64 toPaths(const std::vector<std::vector<glm::vec3>>& polygons)
-        {
-            Paths64 paths;
-            paths.reserve(polygons.size());
-            for (const auto& polygon : polygons)
-            {
-                Clipper2Lib::Path64 path;
-                path.reserve(polygon.size());
-                for (const auto& point : polygon)
-                    path.push_back(Clipper2Lib::Point64(
-                        static_cast<int64_t>(std::llround(point.x * kClipperScale)),
-                        static_cast<int64_t>(std::llround(point.y * kClipperScale))));
-                paths.push_back(std::move(path));
-            }
-            return paths;
-        }
-
-        std::vector<std::vector<glm::vec3>> toPolygons(const Paths64& paths, float z)
-        {
-            std::vector<std::vector<glm::vec3>> polygons;
-            polygons.reserve(paths.size());
-            for (const auto& path : paths)
-            {
-                std::vector<glm::vec3> polygon;
-                polygon.reserve(path.size());
-                for (const auto& point : path)
-                    polygon.push_back(glm::vec3(
-                        static_cast<float>(point.x / kClipperScale),
-                        static_cast<float>(point.y / kClipperScale), z));
-                polygons.push_back(std::move(polygon));
-            }
-            return polygons;
-        }
-
-        Paths64 offset(const Paths64& paths, double distance)
-        {
-            return Clipper2Lib::InflatePaths(paths, distance * kClipperScale, Clipper2Lib::JoinType::Miter,
-                Clipper2Lib::EndType::Polygon);
-        }
-
-        // Leaves out what is narrower than the width, because no line fits.
-        Paths64 withoutNarrowParts(const Paths64& paths, double width)
-        {
-            return offset(offset(paths, -width / 2.0), width / 2.0);
-        }
 
     } // anonymous namespace
 

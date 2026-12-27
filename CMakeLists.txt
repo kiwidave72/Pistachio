@@ -575,6 +575,7 @@ add_library(pistachio_kinetica SHARED
     src/adapters/plugins/ToolpathEnginePlugin/WallGenerationPhase.cpp
     src/adapters/plugins/ToolpathEnginePlugin/InfillRegionPhase.cpp
     src/adapters/plugins/ToolpathEnginePlugin/SolidLayersPhase.cpp
+    src/adapters/plugins/ToolpathEnginePlugin/BridgePhase.cpp
     src/adapters/plugins/ToolpathEnginePlugin/LineFill.cpp
     src/adapters/plugins/ToolpathEnginePlugin/RectilinearInfillStrategy.cpp
     src/adapters/plugins/ToolpathEnginePlugin/TopologyRepairPhase.cpp

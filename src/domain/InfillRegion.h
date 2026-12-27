@@ -19,6 +19,13 @@
 
 namespace domain::v1 {
 
+    // A solid part that hangs over infill or air.
+    struct Bridge
+    {
+        std::vector<std::vector<glm::vec3>> polygons;
+        float angle = 0.0f;   // of its lines, degrees
+    };
+
     struct InfillRegion
     {
         // One or more disjoint polygons — Difference can split a region
@@ -30,6 +37,8 @@ namespace domain::v1 {
         // of the space inside the walls that `polygons` leaves out.
         std::vector<std::vector<glm::vec3>> solid;      // near a top or bottom surface
         std::vector<std::vector<glm::vec3>> topSkin;    // the top surface itself
+
+        std::vector<Bridge> bridges;
 
         int holesFilteredAsSpurious = 0;   // reported, not hidden — see run.json extension
     };

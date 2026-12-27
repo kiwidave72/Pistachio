@@ -31,6 +31,7 @@
 #include "adapters/plugins/ToolpathEnginePlugin/RectilinearInfillStrategy.h"
 #include "adapters/plugins/ToolpathEnginePlugin/InfillRegionPhase.h"
 #include "adapters/plugins/ToolpathEnginePlugin/SolidLayersPhase.h"
+#include "adapters/plugins/ToolpathEnginePlugin/BridgePhase.h"
 
 #include "domain/ToolpathSerialization.h"
 #include "domain/ToolpathBinaryIO.h"
@@ -389,6 +390,24 @@ private:
                             workItems.push_back({ instIdx, layerIdx });
                     }
 
+                    // What is filled how, for every layer first: a bridge depends on
+                    // the layer below it.
+                    std::vector<std::vector<domain::v1::InfillRegion>> regions(ctx->topologized.size());
+                    for (size_t instIdx = 0; instIdx < regions.size(); ++instIdx)
+                        regions[instIdx].resize(ctx->topologized[instIdx].topology.layers.size());
+                    core::parallelFor(workItems.size(), [&](size_t start, size_t end)
+                        {
+                            const kinetica::SolidLayersPhase solidLayers(*m_config);
+                            for (size_t w = start; w < end; ++w)
+                            {
+                                const WorkItem& item = workItems[w];
+                                const auto& walls = ctx->wallData[item.instIdx].wallResults;
+                                auto& region = regions[item.instIdx][item.layerIdx];
+                                region = kinetica::InfillRegionPhase::run(walls[item.layerIdx]);
+                                solidLayers.run(walls, item.layerIdx, region);
+                            }
+                        });
+
                     std::atomic<size_t> completed{ 0 };
                     progress->fraction.store(totalLayers > 0 ? 0.f : 1.f);
                     progress->setMessage(totalLayers > 0
@@ -400,6 +419,7 @@ private:
                             // Fresh instance per chunk, like the walls above.
                             const auto infillStrategy = makeInfillStrategy(infillId);
                             const kinetica::SolidLayersPhase solidLayers(*m_config);
+                            const kinetica::BridgePhase bridges(*m_config);
 
                             for (size_t w = start; w < end; ++w)
                             {
@@ -411,8 +431,11 @@ private:
                                 tpLayer.z = topoLayer.z;
                                 tpLayer.segments = wallResult.segments;
 
-                                auto infillRegion = kinetica::InfillRegionPhase::run(wallResult);
-                                solidLayers.run(ctx->wallData[item.instIdx].wallResults, item.layerIdx, infillRegion);
+                                const auto infillRegion = bridges.run(ctx->wallData[item.instIdx].wallResults,
+                                    regions[item.instIdx], item.layerIdx);
+                                auto bridgeSegments = bridges.fill(infillRegion, topoLayer.z);
+                                tpLayer.segments.insert(tpLayer.segments.end(), bridgeSegments.begin(), bridgeSegments.end());
+
                                 auto solidSegments = solidLayers.fill(infillRegion, topoLayer.layerIndex, topoLayer.z);
                                 tpLayer.segments.insert(tpLayer.segments.end(), solidSegments.begin(), solidSegments.end());
 

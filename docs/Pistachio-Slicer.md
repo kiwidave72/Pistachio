@@ -496,8 +496,16 @@ The toolpath format already has move types for skin, support, skirt and travel. 
 - The part with nothing in the layer right above it is the top surface. It has its own move type, `TopSkin`.
 - Solid lines are as far apart as walls, and turn 90° on every other layer. They press into the innermost wall by a quarter of that distance, and so does infill.
 - Parts narrower than one line get infill instead.
-- **Not built yet:** bridges. A solid layer over infill or air is printed like any other.
 - **Not built yet:** gap fill. Where the innermost walls leave less than a line of space, nothing is printed.
+
+## Bridges
+
+`BridgePhase` finds the solid parts with nothing or only infill below them, and gives those lines the move type `Bridge`. Parts narrower than 3 lines are left as they are.
+
+- **Over air:** it tries a direction every 5°, and takes the one where the most lines rest on something at both ends. If directions are equally good, the one with the shortest way across wins. The bridge reaches 2 mm onto what holds it.
+- **Over infill:** the lines cross the infill lines below. The bridge reaches as far as the distance between two infill lines, so that every end rests on one.
+- An overhang that is held on one side only is no bridge, and is printed as a normal solid layer.
+- **Not built yet:** thicker lines, slower speed and more cooling, which PrusaSlicer uses for bridges. That needs speeds and extrusion amounts first.
 
 ## Input
 
