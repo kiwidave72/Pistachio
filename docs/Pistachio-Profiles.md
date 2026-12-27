@@ -310,7 +310,7 @@ These carry over a Pistachio setting, because Kinetica uses it:
 | Infill density, angle | `fill_density`, `fill_angle` | Add the `%` sign |
 | Infill type | `fill_pattern`, and the ones for top and bottom | Always `rectilinear`, the only one Kinetica has |
 
-These wait until Pistachio does something with them: speeds, temperatures, retraction, cooling and max flow. Until then Prusa's values are used.
+These wait until Pistachio does something with them: speeds, temperatures, retraction, cooling and max flow. Until then Prusa's values are used. [Pistachio-Settings](Pistachio-Settings.md) lists every PrusaSlicer setting and what we support.
 
 The others are needed for the test itself, not for a Pistachio setting:
 
