@@ -10,10 +10,10 @@ namespace kinetica {
     namespace {
 
         // Same tolerance philosophy as SlicingPhase's own classify()
-        // epsilon (1e-5f) -- a triangle's stored Z-extent and a query
-        // sliceZ are computed via completely independent floating-point
+        // epsilon (1e-5f) -- a triangle's stored Z-extent and the height
+        // of a cut are computed via completely independent floating-point
         // paths (one from raw mesh vertex data, the other from
-        // minZ + firstLayerHeight + N*layerHeight), even when both are
+        // minZ and the layer heights), even when both are
         // meant to represent the same real-world height. Without this
         // padding, a triangle whose true crossing is exactly at a slice
         // height can end up registered in a different bucket than the

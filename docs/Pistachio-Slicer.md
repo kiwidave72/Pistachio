@@ -338,6 +338,11 @@ Only planar is built. It is part of `SlicingPhase`, without a strategy interface
 Z = Constant
 ```
 
+A layer is printed at its top, but its outline is cut in the middle: the layer from 0.2 to 0.4 mm is cut at 0.3 mm. PrusaSlicer does the same. Cutting at the top, as Kinetica did before, lost the last layer of most parts and put 45 degree walls half a layer off.
+
+- The cut is really 0.001 mm below the middle, because flat faces are often exactly there. The layer then gets the outline below the face.
+- A layer is printed if the part reaches its middle. So the print can be up to half a layer taller or shorter than the part.
+
 ### Non-Planar
 
 ```text
@@ -392,6 +397,8 @@ Segment B start
 ```
 
 ### Gap Repair
+
+A loop is closed when it is back at its start, within 0.05 mm. Segments can be shorter than that, so a segment that continues nearer than the start comes first. Otherwise a speck is cut out of the outline, and the rest of it stays open and gets no walls.
 
 Close small gaps. Chains that still do not close are reported, and later phases skip them.
 

@@ -336,7 +336,7 @@ With the same settings, the walls will not line up:
 
 PrusaSlicer treats a line as having rounded sides, and moves the lines closer so that they press together. The distance is `width - layer height x (1 - pi/4)`. Kinetica places them a full width apart, which would leave small gaps between walls. This is worth changing in Kinetica, and should not be hidden in the adapter.
 
-**The layer count differs too.** Plate 2 of the cube workspace, 30 mm high with 0.2 mm layers, gets 150 layers from PrusaSlicer and 149 from Kinetica. Kinetica cuts at the top of each layer (`SlicingPhase.cpp`), so the last cut is right at the top of the part and is lost. PrusaSlicer cuts in the middle of a layer.
+**The layer count is now the same.** Kinetica used to cut at the top of each layer and lost the last one: 149 layers for a 30 mm cube, and 150 from PrusaSlicer. Now both cut in the middle, see [Slicing](Pistachio-Slicer.md#planar).
 
 ## Two kinds of A/B test
 
