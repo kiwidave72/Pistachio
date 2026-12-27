@@ -1,5 +1,6 @@
 #include "adapters/plugins/ToolpathEnginePlugin/WallGenerationPhase.h"
 #include "adapters/plugins/ToolpathEnginePlugin/LayerHeights.h"
+#include "adapters/plugins/ToolpathEnginePlugin/LineSpacing.h"
 
 #include <clipper2/clipper.h>
 
@@ -121,15 +122,6 @@ namespace kinetica {
             return result;
         }
 
-        // From the middle of one wall to the middle of the next. The sides of a
-        // line are round, so lines a full width apart leave gaps. They are moved
-        // together until the plastic fills those, the same as in PrusaSlicer.
-        float wallSpacing(float extrusionWidth, float layerHeight)
-        {
-            constexpr float k_quarterPi = 0.785398163f;
-            return extrusionWidth - std::min(layerHeight, extrusionWidth) * (1.0f - k_quarterPi);
-        }
-
         void addLoop(const std::vector<glm::vec3>& points, domain::v1::ToolpathMoveType moveType,
             float extrusionWidth, std::vector<domain::v1::ToolpathSegment>& segments)
         {
@@ -160,10 +152,12 @@ namespace kinetica {
         const float extrusionWidth = nozzleSize * (extrusionWidthPct / 100.0f);
 
         const LayerHeights heights = readLayerHeights(m_config);
-        const float spacing = wallSpacing(extrusionWidth, layer.layerIndex == 0 ? heights.first : heights.other);
+        const float spacing = lineSpacing(extrusionWidth, layer.layerIndex == 0 ? heights.first : heights.other);
 
         for (const Island& island : findIslands(layer))
         {
+            for (const auto& path : island) result.material.push_back(pathToContour(path, layer.z));
+
             Clipper2Lib::Paths64 walls = island;
 
             for (int i = 0; i < wallCount && !walls.empty(); ++i)

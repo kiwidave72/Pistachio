@@ -25,6 +25,10 @@ namespace domain::v1 {
         std::vector<ToolpathSegment> segments;
         std::vector<std::vector<glm::vec3>> innermostOuterBoundaries;
         std::vector<std::vector<glm::vec3>> innermostHoleBoundaries;
+
+        // The edges of the material, before the walls. Outlines run
+        // counterclockwise and holes clockwise.
+        std::vector<std::vector<glm::vec3>> material;
     };
 
 } // namespace domain::v1

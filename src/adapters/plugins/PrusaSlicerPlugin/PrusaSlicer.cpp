@@ -102,8 +102,8 @@ ports::ExternalSliceResult PrusaSlicer::slice(const domain::v1::WorkspaceStore& 
 
         std::vector<std::string> arguments = presets.arguments();
         arguments.insert(arguments.begin(), { "--datadir", data.u8string() });
-        if (settings == ports::ExternalSettings::OurWallsOnly)
-            for (std::string& setting : prusa::ourWallsOnly(m_config)) arguments.push_back(std::move(setting));
+        if (settings == ports::ExternalSettings::Matched)
+            for (std::string& setting : prusa::matchedSettings(m_config)) arguments.push_back(std::move(setting));
 
         std::vector<std::string> saveSettings = arguments;
         const fs::path newSettings = run.file("settings.json");

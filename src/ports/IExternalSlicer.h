@@ -31,9 +31,9 @@ namespace ports {
         // The slicer's own profile, unchanged.
         Own,
 
-        // The same walls as Pistachio: our layer heights, line width and
-        // number of walls, and nothing else is printed. For comparing walls.
-        OurWallsOnly
+        // The same print as Pistachio's: our layer heights, line width, walls,
+        // infill and solid layers, and nothing that we don't make.
+        Matched
     };
 
     class IExternalSlicer

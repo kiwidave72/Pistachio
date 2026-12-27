@@ -40,6 +40,7 @@ namespace abtest {
                 { "outlines", toJson(gaps.outlines) },
                 { "holes", toJson(gaps.holes) },
                 { "innerWalls", toJson(gaps.innerWalls) },
+                { "solid", toJson(gaps.solid) },
             };
         }
 

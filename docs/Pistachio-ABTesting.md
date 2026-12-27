@@ -47,7 +47,7 @@ The second form compares with G-code that was saved earlier, and does not run Pr
 
 ### The same settings on both sides
 
-Kinetica makes walls and infill, but no solid layers yet. So by default PrusaSlicer prints walls only, with Pistachio's layer height, line width and number of walls. Everything else comes from the Prusa profile. The overrides are in `PrusaSettings.cpp`.
+By default PrusaSlicer gets Pistachio's layer height, line width, number of walls, infill and number of solid layers, and prints nothing that Kinetica can't make yet, such as supports and gap fill. Everything else comes from the Prusa profile. The overrides are in `PrusaSettings.cpp`.
 
 - `--nozzle 0.4` and `--layer-height 0.2` change our settings for one run. The line width follows from the nozzle size.
 - The nozzle of the Prusa profile is a part of the preset name, and is not changed. Use the same size.
@@ -80,6 +80,7 @@ From code, call `IAbTestService::start()` and wait for the event `abtest.finishe
 | Lengths | How far the nozzle moves for outer walls, inner walls, infill, solid layers, support and travel. For the whole print and for each layer |
 | Number of loops | Outlines and holes in each layer. A loop inside another one is a hole |
 | Outlines, holes and inner walls | Each on its own: the distance between the walls of both slicers, every 0.5 mm along the wall and in both directions. The average, the biggest and where that is, and the part that is **the same**, which means less than 0.05 mm apart |
+| Solid layers | If the same area is filled: the part of the solid lines with a solid line of the other slicer within 0.5 mm. Bridges and top layers count as solid. The lines themselves don't start at the same place, so they are not expected to line up |
 | Slicing time | Of each slicer |
 | Print time and filament | Only from PrusaSlicer. Kinetica does not work these out yet |
 
@@ -121,6 +122,23 @@ Known differences that are left:
 - `pulley_jig` at 3.2 mm: a hole and an outline that almost touch are one loop in PrusaSlicer and two in Kinetica. The lines are in the same place.
 - `z_motor_mount_a_x2` at 10.4 mm: the part has flat faces exactly in the middle of the layer. Kinetica gets the shape below them, and PrusaSlicer another one.
 - `pinda_adapter` at 9.6 mm: a slit of about 0.1 mm, right at the limit, is open in Kinetica and closed in PrusaSlicer.
+
+## The solid layers of 25 models
+
+The same models and settings, with 20 % infill and 4 solid layers at the top and bottom:
+
+| | Lowest score | Solid lines without a match |
+| --- | --- | --- |
+| Solid near missing material | 61.6 % | 11.6 % |
+| Also solid near a wall that moves sideways | 87.1 % | 3.3 % |
+
+What is left, as shares of that 3.3 %:
+
+- **About 60 %, narrow strips.** The slicers don't keep the same ones when they are about one line wide.
+- **26 %, bridges.** PrusaSlicer's first solid layer over infill reaches up to 2 mm further.
+- **The rest:** mostly places where PrusaSlicer goes one layer further.
+
+Our infill is 12 % longer in total. It follows the walls for longer than PrusaSlicer's.
 
 ## Traps
 

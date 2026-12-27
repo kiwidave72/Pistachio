@@ -65,6 +65,10 @@ namespace ports {
         // Walls closer than this count as the same.
         static constexpr float k_same = 0.05f;
 
+        // For solid layers, about one line. Their lines don't start at the
+        // same place, so this only says if the same area is filled.
+        static constexpr float k_sameArea = 0.5f;
+
         bool measured = false;       // false if neither has such walls here
         float average = 0.0f;
         float biggest = 0.0f;
@@ -77,6 +81,7 @@ namespace ports {
         AbWallGap outlines;          // outer walls around the part
         AbWallGap holes;             // outer walls around holes
         AbWallGap innerWalls;        // of both
+        AbWallGap solid;             // lines of solid layers, top and bottom included
     };
 
     // Closed loops of outer wall.
@@ -126,7 +131,7 @@ namespace ports {
         std::string folder;
 
         // How the other slicer is set up.
-        ExternalSettings settings = ExternalSettings::OurWallsOnly;
+        ExternalSettings settings = ExternalSettings::Matched;
 
         // G-code to use as B, as UTF-8. If empty, B is the plate sliced with
         // ports::IExternalSlicer.
@@ -140,7 +145,7 @@ namespace ports {
 
         // As in AbTestRequest. Each model gets a folder in it.
         std::string folder;
-        ExternalSettings settings = ExternalSettings::OurWallsOnly;
+        ExternalSettings settings = ExternalSettings::Matched;
     };
 
     struct AbModelResult
