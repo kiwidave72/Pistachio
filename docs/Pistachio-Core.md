@@ -336,16 +336,26 @@ The button at the top centre of the 3D view switches between the one-plate view 
 - **Kinds of line:** the panel has a row for each kind in the toolpath, with its color, its description and a tickbox. **Hide all** and then one tick shows a single kind. The choice stays when another toolpath is opened or sliced, until the app closes. Only drawing changes. `ToolpathLineKinds.h` in the toolpath view plugin has the colors and descriptions, and works for our own slices too.
 - **If a file can't be read**, the small window says why.
 
+The colors are the ones of PrusaSlicer's own preview, so that the two are easy to compare:
+
 | Color | Lines |
 | --- | --- |
-| Green | Outer walls |
-| Blue | Inner walls |
-| Red | Overhanging walls |
-| Orange | Infill |
-| Pink | Solid layers and bridges |
-| Yellow | Support |
-| Purple | Skirt and brim |
-| Grey | Anything else, such as gap fill |
+| Orange | Outer walls |
+| Yellow | Inner walls |
+| Blue | Overhanging walls |
+| Dark red | Infill |
+| Purple | Solid infill |
+| Red | Top solid infill |
+| Light blue | Bridges |
+| Salmon | Ironing |
+| White | Gap fill |
+| Green | Support |
+| Dark green | Support interface |
+| Teal | Skirt and brim |
+| Light green | Wipe tower |
+| Grey | Anything else |
+
+Kinetica only makes outer walls, inner walls and infill so far. An A/B test still counts top solid infill and bridges as solid layers, and support interface as support.
 
 **Current limits:** only text G-code from PrusaSlicer can be read. Travel moves are not shown. The grid has the bed size from Pistachio's own settings, not from the file.
 

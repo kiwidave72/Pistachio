@@ -32,7 +32,10 @@ namespace abtest {
             case ToolpathMoveType::InnerWall: return lengths.innerWall;
             case ToolpathMoveType::Perimeter: return lengths.overhangWall;
             case ToolpathMoveType::Infill: return lengths.infill;
-            case ToolpathMoveType::Skin: return lengths.skin;
+            case ToolpathMoveType::Skin:
+            case ToolpathMoveType::TopSkin:
+            case ToolpathMoveType::Bridge: return lengths.skin;
+            case ToolpathMoveType::SupportInterface:
             case ToolpathMoveType::Support: return lengths.support;
             case ToolpathMoveType::Skirt: return lengths.skirt;
             default: return lengths.other;
