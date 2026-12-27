@@ -95,7 +95,7 @@ Every setting is in here once. The number after a heading is how many settings i
 | Close narrow gaps in the outline | Fixed | Done | `slice_closing_radius` | 0.049 mm, the same as Prusa |
 | Simplify the outline | Fixed | Done | `resolution` | Points that bend it by less than 0.005 mm are left out |
 | How a broken mesh is filled | Fixed | Done | `slicing_mode` | Even and odd loops are outlines and holes, and [phase 5R](Pistachio-Slicer.md#phase-5r--topology-repair) replaces broken layers |
-| Layers of different height in one part | No | Better print | `variable_layer_height`, `min_layer_height`, `max_layer_height` | **Ours.** Start from the spatial layer heights in [Pistachio-Slicer](Pistachio-Slicer.md), and choose the height from the shape |
+| Layers of different height in one part | No | Better print | `variable_layer_height`, `min_layer_height`, `max_layer_height` | **Ours.** Start from [spatial layer heights](Pistachio-Slicer.md#the-spatial-nozzle), and choose the height from the shape |
 | Correct the size: first layer, whole outline | No | Better print | `elefant_foot_compensation`, `xy_size_compensation` |  |
 | Correct for shrinking | No | Better print | `filament_shrinkage_compensation_xy`, `filament_shrinkage_compensation_z` | Belongs to the filament |
 | Vase mode | No | If asked for | `spiral_vase` |  |
