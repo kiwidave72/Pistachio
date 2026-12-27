@@ -1,0 +1,107 @@
+# Pistachio A/B Testing
+
+How Pistachio slices the same build plate with two slicers, compares the results, and gives them to whatever wants to show them.
+
+**From Dave:** a plugin manages the A/B tests and returns the results, for visualization and comparison. PrusaSlicer is run from its command line.
+
+**Built:** the plugin, the G-code reader, the comparison and the command line. **Proposed:** showing the results in the app, and everything under [Next](#next).
+
+## How it fits together
+
+```text
+  pistachio_cli        the app (proposed)
+        |                    |
+        +---------+----------+
+                  v
+   ports::IAbTestService, in pistachio_abtest
+        |                             |
+        v                             v
+A: ports::ISliceService      B: ports::IExternalSlicer, in pistachio_prusa
+   (Kinetica)                         |
+        |                             v
+        |                          G-code --> GcodeToolpathLoader
+        v                             v
+     Toolpath  ---> comparison <--- Toolpath
+                        |
+                        v
+          AbTestResult and the files of the test
+```
+
+- `pistachio_abtest` is a service plugin, so it has no ImGui or OpenGL and also works from the command line.
+- It knows the other slicer only by its interface. Prusa's settings stay in `pistachio_prusa`.
+- The G-code reader is in `src/adapters/loaders`, so that other parts of Pistachio can use it too.
+- A test does not change the toolpath that the app is showing. `ISliceService::start()` can now give its result to the caller, instead of to the toolpath store.
+
+## Running a test
+
+From the Pistachio folder:
+
+```text
+pistachio_cli workspace.json --plate "Plate 1" --prusaslicer <PrusaSlicer.exe> --ab my-test
+pistachio_cli workspace.json --plate "Plate 1" --ab my-test --ab-gcode saved.gcode
+```
+
+The second form compares with G-code that was saved earlier, and does not run PrusaSlicer.
+
+| File in the folder | Holds |
+| --- | --- |
+| `result.json` | Every number of the comparison, layer by layer, and Pistachio's own profile settings |
+| `a.toolpath` | Pistachio's toolpath, in its binary format |
+| `b.gcode` | PrusaSlicer's G-code. Not there with `--ab-gcode` |
+| `b.settings.json` | Every setting that PrusaSlicer used. Not there with `--ab-gcode` |
+
+Slicers that disagree are a result, not an error, so the exit code is still 0.
+
+From code, call `IAbTestService::start()` and wait for the event `abtest.finished`. `latest()` then has the result, with both toolpaths, or the reason why the test failed.
+
+## What is compared
+
+| Compared | How |
+| --- | --- |
+| Layers | Matched by height, not by number. A missing layer does not shift the rest |
+| Lengths | How far the nozzle moves for outer walls, inner walls, infill, solid layers, support and travel. For the whole print and for each layer |
+| Outer walls | The distance between the outer walls of both slicers, every 0.5 mm along the wall and in both directions. The average, the biggest, and where that is |
+| Slicing time | Of each slicer |
+| Print time and filament | Only from PrusaSlicer. Kinetica does not work these out yet |
+
+**Reading the wall distance:** it is measured between the middles of the lines. If the slicers use different line widths, half of the difference is expected. With 0.224 and 0.45 mm lines that is 0.11 mm. Distances over 2 mm count as 2 mm, for example where a wall is missing.
+
+## What the first test showed
+
+The body of the emblem cube, against PrusaSlicer 2.7.2 with the same nozzle, line width, layer height, wall count and infill density:
+
+| | Pistachio | PrusaSlicer |
+| --- | --- | --- |
+| Layers | 149 | 150 |
+| Outer walls | 27.49 m | 27.47 m |
+| Inner walls | 80.25 m | 81.96 m |
+| Infill | 89.25 m | 94.25 m |
+
+The outer walls are 0.015 mm apart on average. The big differences have one cause: **Kinetica cuts at the top of each layer, and PrusaSlicer in the middle.**
+
+- On the 45 degree edges at the bottom and top, the walls are half a layer, 0.1 mm, apart.
+- At 3.4 mm two slots begin one layer earlier in Kinetica, so their walls are missing in PrusaSlicer.
+- The last layer is lost.
+
+## Traps
+
+- **Parts that touch.** PrusaSlicer gets the whole plate as one object, but Kinetica slices each part on its own and gives each its own walls. The three color parts of the emblem cube have 42.6 m of outer walls in Kinetica and 25.3 m in PrusaSlicer. Test one part, or parts that don't touch, until the adapter sends separate parts.
+- **Settings.** The test does not make the settings of the two slicers equal. That needs the overrides in [Pistachio-Profiles](Pistachio-Profiles.md#the-override-list). Until then, a test with the Prusa presets also shows the difference in settings.
+- **Editing during a test.** The slicers run one after the other, so don't change the plate until the test is finished.
+- **G-code from other slicers.** Only text G-code with PrusaSlicer's comments can be read.
+- **PrusaSlicer's overhanging walls** can be outer or inner walls, it does not say which. They are counted separately. A Pistachio wall next to one is not reported as missing.
+
+## Next
+
+All proposed, in this order:
+
+1. **Show the results in the app.** An A/B Test window with a button, the numbers side by side, and a list of layers with the biggest difference first. Clicking a layer shows both toolpaths on top of each other in the 3D view, one color for each slicer, and marks where the walls are furthest apart. Each slicer can be hidden. This is a UI plugin of its own, which only uses `IAbTestService`.
+2. **Matched settings.** The overrides in the Prusa adapter, and a choice between a matched test and the Prusa profile as it is.
+3. **Earlier tests.** Open a saved test again, and see if a change in Kinetica brought it closer.
+4. **Several tests in one run.** A list of plates and settings, for example to try three wall counts or to compare Kinetica with itself before and after a change.
+5. **Limits that fail a test.** For example "walls at most 0.05 mm apart", for the automatic tests in [Pistachio-Automation](Pistachio-Automation.md#automatic-tests).
+
+## Open questions
+
+- Which differences matter most to you: the shape of the walls, print time, or filament? Print time and filament need speeds and extrusion amounts in Kinetica first.
+- Should A and B be free to choose, so that Kinetica can also be compared with itself? The plugin always uses Kinetica as A today.

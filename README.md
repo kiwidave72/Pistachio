@@ -13,6 +13,7 @@ The design documents are in the [docs](docs) folder. Start with [Pistachio-Desig
 | [Pistachio-Slicer](docs/Pistachio-Slicer.md) | The Kinetica slicing engine |
 | [Pistachio-CAD](docs/Pistachio-CAD.md) | Sketching, constraints, features and the CAD roadmap |
 | [Pistachio-Automation](docs/Pistachio-Automation.md) | Proposed: automatic tests, an MCP server and querying several running apps |
+| [Pistachio-ABTesting](docs/Pistachio-ABTesting.md) | Comparing our slicer with PrusaSlicer |
 | [AI rules](ai_rules.md) | Rules for AI tools working on this code |
 
 Older versions are kept in [archived-docs](archived-docs).

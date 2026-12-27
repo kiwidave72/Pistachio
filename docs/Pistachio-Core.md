@@ -149,7 +149,7 @@ Plugins bring everything to the application, by one of two routes:
 Slicing works this way (**done**). The Slice button used to raise an event, and if nothing was listening, nobody found out. Now there are two interfaces in `src/ports`:
 
 - `ports::ISliceService`, in `pistachio_application`, is what the UI and `pistachio_cli` call. It checks if the plate can be sliced, and returns the reason if it can't: the plate or all its parts are hidden, or no slicing plugin is loaded.
-- `ports::ISlicingEngine` is what a slicing plugin implements. `pistachio_kinetica` is the only one so far. The engine puts the toolpath in the toolpath store and raises `toolpathStore.updated`.
+- `ports::ISlicingEngine` is what a slicing plugin implements. `pistachio_kinetica` is the only one so far. The engine puts the toolpath in the toolpath store and raises `toolpathStore.updated`. A caller that wants the result for itself, such as an [A/B test](Pistachio-ABTesting.md), passes a callback, and then the toolpath store is not touched.
 
 **Limit:** only one engine is used, the last one that registers itself. Choosing between several engines does not exist yet.
 

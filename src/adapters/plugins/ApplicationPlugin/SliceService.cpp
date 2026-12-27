@@ -3,6 +3,7 @@
 #include "ports/ISlicingEngine.h"
 
 #include <algorithm>
+#include <utility>
 
 std::string SliceService::whyNot(const domain::v1::WorkspaceStore& store, const std::string& buildPlateId) const
 {
@@ -38,5 +39,13 @@ std::string SliceService::start(const domain::v1::WorkspaceStore& store, const s
 {
     std::string reason = whyNot(store, buildPlateId);
     if (reason.empty()) m_services.resolve<ports::ISlicingEngine>()->start(store, buildPlateId);
+    return reason;
+}
+
+std::string SliceService::start(const domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
+    ports::SliceCallback onResult)
+{
+    std::string reason = whyNot(store, buildPlateId);
+    if (reason.empty()) m_services.resolve<ports::ISlicingEngine>()->start(store, buildPlateId, std::move(onResult));
     return reason;
 }

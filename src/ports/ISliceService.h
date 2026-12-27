@@ -11,6 +11,7 @@
 // -----------------------------------------------------------------------
 
 #include "domain/WorkspaceStore.h"
+#include "ports/ISlicingEngine.h"
 
 #include <string>
 
@@ -30,6 +31,11 @@ namespace ports {
         // parts. Returns whyNot(), and starts nothing, if that is not empty.
         // See ISlicingEngine for how the result arrives.
         virtual std::string start(const domain::v1::WorkspaceStore& store, const std::string& buildPlateId) = 0;
+
+        // The same, but gives the result to onResult instead of showing it.
+        // onResult is not called if this returns a reason.
+        virtual std::string start(const domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
+            SliceCallback onResult) = 0;
     };
 
 } // namespace ports

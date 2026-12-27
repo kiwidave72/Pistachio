@@ -113,6 +113,9 @@ namespace
         kinetica::TopologyRepairResult repairResult;
         std::vector<InstanceWallData> wallData;
         domain::v1::Toolpath toolpath;
+
+        // Why the run failed, if a step knows.
+        std::string problem;
     };
 }
 
@@ -166,6 +169,13 @@ private:
     // ports::ISlicingEngine
     void start(const domain::v1::WorkspaceStore& store, const std::string& buildPlateId) override
     {
+        start(store, buildPlateId, nullptr);
+    }
+
+    // Without onResult, the toolpath goes to the ToolpathStore.
+    void start(const domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
+        ports::SliceCallback onResult) override
+    {
         domain::v1::BuildPlate* plate = nullptr;
 
         store.read([&](const domain::v1::Workspace& ws)
@@ -183,6 +193,7 @@ private:
         if (!plate)
         {
             printf("[ToolpathEngine] start: no BuildPlate found for id '%s'\n", buildPlateId.c_str());
+            if (onResult) onResult({ "the build plate does not exist", {} });
             return;
         }
 
@@ -212,6 +223,7 @@ private:
                     catch (const std::exception& e)
                     {
                         printf("[ToolpathEngine] can't slice: %s\n", e.what());
+                        ctx->problem = e.what();
                         progress->setMessage(e.what());
                         progress->failed = true;
                         return;
@@ -332,7 +344,7 @@ private:
                     printf("[ToolpathEngine] P6a wall generation (parallel, %zu instances flattened): %.1fms\n",
                         ctx->topologized.size(), parallelTiming.milliseconds);
                 })
-            .step("Infill Phase", [this, ctx](std::shared_ptr<TaskProgress> progress)
+            .step("Infill Phase", [this, ctx, toStore = !onResult](std::shared_ptr<TaskProgress> progress)
                 {
                     size_t maxLayerCount = 0;
                     size_t totalLayers = 0;
@@ -347,7 +359,8 @@ private:
                     if (!makeInfillStrategy(infillId))
                     {
                         printf("[ToolpathEngine] can't fill: %s\n", unknownInfillMessage(infillId).c_str());
-                        progress->setMessage(unknownInfillMessage(infillId));
+                        ctx->problem = unknownInfillMessage(infillId);
+                        progress->setMessage(ctx->problem);
                         progress->failed = true;
                         return;
                     }
@@ -432,11 +445,16 @@ private:
                         }
                     }
 
-                    if (m_toolPathStore)
+                    if (toStore && m_toolPathStore)
                         m_toolPathStore->set(toolpath);   // publishes "toolpath.updated" internally, no payload needed
                 })
-            .completed([this](bool success) {
-            if (success)
+            .completed([this, ctx, onResult](bool success) {
+            if (onResult)
+            {
+                if (!success && ctx->problem.empty()) ctx->problem = "slicing failed, see the log";
+                onResult({ ctx->problem, std::move(ctx->toolpath) });
+            }
+            else if (success)
             {
                 printf("[ToolpathEngine] slicing completed successfully\n");
                 m_eventBus->publish("toolpathStore.updated", "");
