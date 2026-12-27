@@ -85,7 +85,8 @@ Visual correctness must not be used to justify domain hacks.
 
 ## 6. CLI Tools & Slicing
 
-- All slicers are accessed via **CLI adapters**
+- External slicers, such as PrusaSlicer, are accessed via **CLI adapters**
+- Our own slicer, Kinetica, is a plugin behind the `ISlicingEngine` interface
 - No slicer-specific logic in the domain
 - A/B slicing comparison is a first-class goal
 

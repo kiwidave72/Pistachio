@@ -12,6 +12,7 @@ The design documents are in the [docs](docs) folder. Start with [Pistachio-Desig
 | [Pistachio-Core](docs/Pistachio-Core.md) | Services, events, plugins, workspaces and the refactoring plan |
 | [Pistachio-Slicer](docs/Pistachio-Slicer.md) | The Kinetica slicing engine |
 | [Pistachio-CAD](docs/Pistachio-CAD.md) | Sketching, constraints, features and the CAD roadmap |
+| [Pistachio-Profiles](docs/Pistachio-Profiles.md) | Printer, toolhead, filament and print profiles, and slicing with PrusaSlicer |
 | [Pistachio-Automation](docs/Pistachio-Automation.md) | Proposed: automatic tests, an MCP server and querying several running apps |
 | [Pistachio-ABTesting](docs/Pistachio-ABTesting.md) | Comparing our slicer with PrusaSlicer |
 | [AI rules](ai_rules.md) | Rules for AI tools working on this code |
@@ -64,6 +65,9 @@ For Visual Studio 2022, use `-G "Visual Studio 17 2022"`.
 - The splash screen shows at startup, with the STL folder and the recent workspaces. The rest of the app is blocked until you pick a workspace or close it with the X. Use **Help > Splash Screen** to get it back. Its banner is `Assets/Images/splash.png`.
 - The program icon, for the `.exe` and the taskbar, is `Assets/Icons/Pistachio.ico`. The logo in the title bar is a 48 pixel PNG of the same picture, stored as bytes in `PistachioIcon.embed`.
 - The title bar and the taskbar show the name of the open workspace file, such as "Pistachio - voron.json". A workspace that has never been saved shows only "Pistachio".
+- **File > Open G-code** shows the toolpaths of a G-code file from PrusaSlicer. It has to be a text file (`.gcode`), not `.bgcode`.
+- Printer, toolhead, filament and print settings are saved in `pistachio.printer.json`, `pistachio.toolhead.json`, `pistachio.filament.json` and `pistachio.print.json`, in the folder the app starts in. They are created when missing.
+- `pistachio_cli.exe` does the same work without a window, and compares our slicer with PrusaSlicer 3.0. See [Command line](docs/Pistachio-Core.md#command-line) and [Running a test](docs/Pistachio-ABTesting.md#running-a-test).
 - **File > Recent Files** reopens any of the last 10 workspaces loaded. The list is kept in `pistachio.config.json`.
 
 ### Third-party code
