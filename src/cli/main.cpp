@@ -16,6 +16,7 @@
 #include "domain/ToolpathSerialization.h"
 #include "domain/WorkspaceStore.h"
 #include "rootstock/core/EventSubscriptions.h"
+#include "ports/IAbTestService.h"
 #include "ports/IExternalSlicer.h"
 #include "ports/ISliceService.h"
 #include "ports/IStlLibrary.h"
@@ -55,6 +56,10 @@ namespace {
         "                       otherwise in Pistachio's binary format. Implies --slice\n"
         "  --prusa <file>       Slice the plate with PrusaSlicer too, and save its G-code.\n"
         "                       The name must end in .gcode\n"
+        "  --ab <folder>        A/B test: slice the plate with Pistachio and with\n"
+        "                       PrusaSlicer, compare them, and save the results there\n"
+        "  --ab-gcode <file>    Compare with this G-code file from PrusaSlicer, instead\n"
+        "                       of running PrusaSlicer. Needs --ab\n"
         "  --prusaslicer <exe>  PrusaSlicer.exe to use instead of the one in the settings\n"
         "  --library <folder>   STL folder to use instead of the one in the settings\n"
         "  --verbose            Show the log\n"
@@ -68,6 +73,8 @@ namespace {
         std::string toolpath;
         std::string prusaGcode;
         std::string prusaSlicer;
+        std::string abFolder;
+        std::string abGcode;
         std::string library;
         bool arrange = false;
         bool slice = false;
@@ -98,6 +105,8 @@ namespace {
             else if (arg == "--slice") options.slice = true;
             else if (arg == "--toolpath") { options.toolpath = value(); options.slice = true; }
             else if (arg == "--prusa") options.prusaGcode = value();
+            else if (arg == "--ab") options.abFolder = value();
+            else if (arg == "--ab-gcode") options.abGcode = value();
             else if (arg == "--prusaslicer") options.prusaSlicer = value();
             else if (arg == "--library") options.library = value();
             else if (arg == "--verbose") options.verbose = true;
@@ -107,6 +116,7 @@ namespace {
             else throw UsageError("more than one workspace given");
         }
         if (options.workspace.empty() && !options.help) throw UsageError("no workspace given");
+        if (!options.abGcode.empty() && options.abFolder.empty()) throw UsageError("--ab-gcode needs --ab");
         return options;
     }
 
@@ -210,6 +220,55 @@ namespace {
         return std::move(*toolpath);
     }
 
+    void printAbTest(const ports::AbTestResult& result, FILE* out)
+    {
+        const ports::AbSide& a = result.a;
+        const ports::AbSide& b = result.b;
+        auto text = [&](const char* label, const std::string& valueA, const std::string& valueB)
+            {
+                fprintf(out, "  %-24s %18s %18s\n", label, valueA.c_str(), valueB.c_str());
+            };
+        auto number = [&](const char* label, double valueA, double valueB, int decimals, const char* unit)
+            {
+                char texts[2][32];
+                snprintf(texts[0], sizeof(texts[0]), "%.*f%s", decimals, valueA, unit);
+                snprintf(texts[1], sizeof(texts[1]), "%.*f%s", decimals, valueB, unit);
+                text(label, texts[0], texts[1]);
+            };
+        auto length = [&](const char* label, double ports::AbLengths::* part)
+            {
+                if (a.lengths.*part > 0.0 || b.lengths.*part > 0.0)
+                    number(label, a.lengths.*part / 1000.0, b.lengths.*part / 1000.0, 2, " m");
+            };
+
+        fprintf(out, "A/B test of %s\n", result.plateName.c_str());
+        text("", a.name, b.name);
+        number("Layers", a.layers, b.layers, 0, "");
+        number("Height", a.height, b.height, 2, " mm");
+        number("Outer wall line width", a.outerWallWidth, b.outerWallWidth, 3, " mm");
+        length("Outer walls", &ports::AbLengths::outerWall);
+        length("Inner walls", &ports::AbLengths::innerWall);
+        length("Overhanging walls", &ports::AbLengths::overhangWall);
+        length("Infill", &ports::AbLengths::infill);
+        length("Solid layers", &ports::AbLengths::skin);
+        length("Support", &ports::AbLengths::support);
+        length("Skirt and brim", &ports::AbLengths::skirt);
+        length("Other", &ports::AbLengths::other);
+        length("Travel", &ports::AbLengths::travel);
+        if (b.seconds > 0.0) number("Time to slice", a.seconds, b.seconds, 1, " s");
+        if (!b.printTime.empty()) text("Print time", "-", b.printTime);
+        if (!b.filament.empty()) text("Filament", "-", b.filament);
+
+        fprintf(out, "Layers only in %s: %d, only in %s: %d\n", a.name.c_str(), result.layersOnlyInA,
+            b.name.c_str(), result.layersOnlyInB);
+        const ports::AbWallGap& gap = result.wallGap;
+        if (gap.measured)
+            fprintf(out, "Outer walls are %.3f mm apart on average, and up to %.3f mm%s at X %.1f, Y %.1f, Z %.2f\n",
+                gap.average, gap.biggest, gap.biggest >= ports::AbWallGap::k_longest ? " or more" : "",
+                gap.biggestAt.x, gap.biggestAt.y, gap.biggestAt.z);
+        fprintf(out, "Saved the results in %s\n", result.folder.c_str());
+    }
+
     void run(core::Application& app, const Options& options, FILE* out)
     {
         auto& services = app.services();
@@ -236,7 +295,8 @@ namespace {
 
         const domain::v1::BuildPlate& plate = selectPlate(store, options.plate, out);
 
-        if (options.arrange || options.slice || !options.prusaGcode.empty()) checkParts(plate, cache);
+        if (options.arrange || options.slice || !options.prusaGcode.empty() || !options.abFolder.empty())
+            checkParts(plate, cache);
 
         // Before arranging and saving, which would be for nothing.
         if (options.slice)
@@ -310,6 +370,20 @@ namespace {
             const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
             fprintf(out, "Sliced %s with %s in %.1f s\nSaved %s\nSaved %s\n", plate.name.c_str(),
                 prusa.name().c_str(), seconds.count(), gcodeFile.c_str(), result.settingsFile.c_str());
+        }
+
+        if (!options.abFolder.empty())
+        {
+            auto& tests = require<ports::IAbTestService>(services, "A/B test service");
+            const std::string problem = tests.start(store, { plate.Id, std::filesystem::path(options.abFolder).u8string(),
+                std::filesystem::path(options.abGcode).u8string() });
+            if (!problem.empty()) throw std::runtime_error(problem);
+            // Its first tasks start new ones when they are done.
+            while (tests.running()) finishTasks(app.taskRunner(), reporter);
+
+            const auto result = tests.latest();
+            if (!result->problem.empty()) throw std::runtime_error(result->problem);
+            printAbTest(*result, out);
         }
     }
 

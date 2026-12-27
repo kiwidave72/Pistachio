@@ -325,6 +325,7 @@ add_library(pistachio_core SHARED
     src/core/FileDialog.cpp
 
     # Adapters
+    src/adapters/loaders/GcodeToolpathLoader.cpp
     src/adapters/loaders/StlMeshLoader.cpp
     src/adapters/loaders/StlLoaderAdapter.cpp
 
@@ -722,6 +723,34 @@ foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
 endforeach()
 
 # -------------------------
+# pistachio_abtest (AbTestPlugin, IServiceModule)
+# Compares our own slicer with another one. Must not link imgui or OpenGL.
+# -------------------------
+add_library(pistachio_abtest SHARED
+    src/adapters/plugins/AbTestPlugin/AbTestPlugin.cpp
+    src/adapters/plugins/AbTestPlugin/AbTestService.cpp
+    src/adapters/plugins/AbTestPlugin/ResultFile.cpp
+    src/adapters/plugins/AbTestPlugin/ToolpathComparison.cpp
+)
+
+target_include_directories(pistachio_abtest PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_link_libraries(pistachio_abtest PRIVATE
+    pistachio_core
+)
+
+foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
+    string(TOUPPER "${cfg}" CFGU)
+    set_target_properties(pistachio_abtest PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/services"
+        LIBRARY_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/services"
+        ARCHIVE_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/lib/${cfg}"
+    )
+endforeach()
+
+# -------------------------
 # pistachio_application_ui (ApplicationUiPlugin, IUiModule)
 # -------------------------
 add_library(pistachio_application_ui SHARED
@@ -796,7 +825,7 @@ target_link_libraries(pistachio_cli PRIVATE
 )
 
 # Loaded at run time, so CMake does not see that they are needed.
-add_dependencies(pistachio_cli pistachio_application pistachio_kinetica pistachio_prusa)
+add_dependencies(pistachio_cli pistachio_application pistachio_kinetica pistachio_prusa pistachio_abtest)
 
 set_target_properties(pistachio_cli PROPERTIES
     VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
