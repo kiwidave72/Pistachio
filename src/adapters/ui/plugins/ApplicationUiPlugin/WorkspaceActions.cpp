@@ -115,6 +115,7 @@ bool WorkspaceActions::openWorkspace(const std::filesystem::path& filePath)
     {
         m_notice = describe(*arranged);
         m_ctx.recentWorkspaces()->add(filePath.u8string());
+        m_views.showAllPlates();
     }
     else
     {

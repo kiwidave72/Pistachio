@@ -22,8 +22,11 @@ public:
 
 private:
     void renderView(bool inputEnabled);
-    void renderLayerControls(ImVec2 viewportTopLeft, ImVec2 avail, float minimapHeight);
+    // Returns the bottom right corner of its checkboxes, or viewportTopLeft
+    // if there are none.
+    ImVec2 renderLayerControls(ImVec2 viewportTopLeft, ImVec2 avail, float minimapHeight);
     void renderHiddenPlateMessage(ImVec2 viewportTopLeft, ImVec2 avail);
+    void renderViewToggle(ImVec2 viewportTopLeft, ImVec2 avail, ImVec2 layerControlsEnd);
     void renderNotice(ImVec2 viewportTopLeft, ImVec2 avail);
 
     // The ray through a pixel of the viewport.

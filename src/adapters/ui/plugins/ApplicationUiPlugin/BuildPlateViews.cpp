@@ -245,10 +245,10 @@ void BuildPlateViews::cancelDrag()
 // fades out/in rather than popping.
 void BuildPlateViews::toggle()
 {
-    if (isMultiPlateActive())
+    if (isShowingAllPlates())
         switchToEditable(nullptr);
     else
-        switchToMultiPlate();
+        showAllPlates();   // also turns back a switch to one plate that is still fading
 }
 
 // Swaps to multi_plate_scene immediately and fades every OTHER plate

@@ -290,6 +290,16 @@ In the default view, X runs from front to back on the screen and Y from left to 
 
 **Current limit:** nothing checks the build height, and slicing does not check the plate size. A selected part that hangs over the edge brings up a red glass box, see below, but can still be sliced.
 
+## Switching between one plate and all plates
+
+The button at the top centre of the 3D view switches between the one-plate view and the all-plates view. It is named after the view that a click goes to: **Multi view** or **Single view**. **Toggle View** in the ribbon does the same. From the toolpath view, both go to all plates.
+
+- **Loading a workspace** always ends in the all-plates view, zoomed to fit every plate.
+- **During the change to one plate**, a second click turns back to all plates.
+- **In a narrow window**, the button moves below the checkboxes of the toolpath view.
+
+`BuildPlateViewport::renderViewToggle()` draws the button, and `BuildPlateViews::toggle()` switches.
+
 ## Lighter all-plates view
 
 With many parts, the all-plates view can get slow. **Lighter all-plates view** in Settings, under Editor > Optimizations, leaves out what costs the most there. It is on by default (`pistachio.Optimizations`, `allPlates.lightweight`), and a change shows straight away. **Save** in the settings window keeps it for the next start.
