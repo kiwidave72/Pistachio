@@ -19,6 +19,10 @@ namespace kinetica {
         // Loops shorter than this are what is left of a gap that closed. mm
         constexpr double k_shortestLoop = 0.05;
 
+        // A corner that would stick out further than this many times the offset
+        // is cut off. The same as in PrusaSlicer.
+        constexpr double k_miterLimit = 3.0;
+
         // One piece of material: its outline, and the outlines of its holes.
         // Outlines run counterclockwise and holes clockwise.
         using Island = Clipper2Lib::Paths64;
@@ -89,10 +93,11 @@ namespace kinetica {
 
         // Outlines and holes move together, so that walls join where the
         // material between them is too thin, instead of crossing.
+        // Corners stay sharp.
         Clipper2Lib::Paths64 shrink(const Clipper2Lib::Paths64& paths, double distance)
         {
             auto result = Clipper2Lib::InflatePaths(paths, -distance * kClipperScale,
-                Clipper2Lib::JoinType::Square, Clipper2Lib::EndType::Polygon);
+                Clipper2Lib::JoinType::Miter, Clipper2Lib::EndType::Polygon, k_miterLimit);
 
             result.erase(std::remove_if(result.begin(), result.end(), [](const Clipper2Lib::Path64& path)
                 {
