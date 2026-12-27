@@ -1,5 +1,7 @@
 #include "adapters/plugins/ApplicationPlugin/PrinterSettings.h"
 
+#include "ports/BedSize.h"
+
 #include <string>
 #include <utility>
 
@@ -11,9 +13,8 @@ namespace {
 
     void registerBed(ports::IConfigPort& config)
     {
-        // Slicing plugins add their own settings to this namespace.
-        const std::string ns = "slicer.Settings";
-        config.registerNamespace(NamespaceInfo(ns, "slicer", "Slicer Settings", "", 0));
+        const std::string ns = ports::k_printerSettings;
+        config.registerNamespace(NamespaceInfo(ns, "printer", "Printer Settings", "", 0));
 
         config.registerSetting(SettingInfo(ns, "bed.size.X", "Bed Size X", "Printable Bed Size in X",
             "Printable Bed Size", SettingType::Int, 250, "", false));
@@ -21,11 +22,9 @@ namespace {
             "Printable Bed Size", SettingType::Int, 250, "", false));
         config.registerSetting(SettingInfo(ns, "bed.size.Z", "Bed Size Z", "Printable height above the bed",
             "Printable Bed Size", SettingType::Int, 300, "", false));
-        config.registerSetting(SettingInfo(ns, "bed.temp", "Bed Temp C", "Bed Temp in C",
-            "", SettingType::Int, 250, "", false));
     }
 
-    void registerFilament(ports::IConfigPort& config, int index, const std::string& name)
+    void registerFilament(ports::IConfigPort& config, int index, const std::string& name, int bedTemp)
     {
         const std::string parent = "filament.Settings." + std::to_string(index);
         const std::string ns = parent + ".generalSettings";
@@ -38,6 +37,8 @@ namespace {
             "", SettingType::Colour, "#FF6600FF", "", false));
         config.registerSetting(SettingInfo(ns, "temp", "Filament Temp", "",
             "", SettingType::Int, 230, "", false));
+        config.registerSetting(SettingInfo(ns, "bed.temp", "Bed Temp C", "Bed temperature for this filament in C",
+            "", SettingType::Int, bedTemp, "", false));
     }
 
     void registerToolhead(ports::IConfigPort& config, int index)
@@ -83,13 +84,45 @@ namespace {
             "", SettingType::Enum, "ABS", "filament.Settings", false));
     }
 
+    // The bed used to be in slicer.Settings, which now holds the print
+    // settings. Keeps the size the user had. The old bed temperature is
+    // dropped: nothing used it, and its default of 250 C was wrong.
+    void moveOldBedSettings(ports::IConfigPort& config)
+    {
+        const char* old = "slicer.Settings";
+        for (const char* key : { "bed.size.X", "bed.size.Y", "bed.size.Z" })
+        {
+            const nlohmann::json value = config.get(old, key);
+            if (!value.is_null()) config.set(ports::k_printerSettings, key, value);
+            config.resetToDefault(old, key);
+        }
+        config.resetToDefault(old, "bed.temp");
+    }
+
+    // One file for each type of profile. The names are relative to the working
+    // directory, like pistachio.config.json.
+    void registerProfileFiles(ports::IConfigPort& config)
+    {
+        config.registerFile({ "printer", "Printer", "pistachio.printer.json", { ports::k_printerSettings }, "" });
+        config.registerFile({ "toolhead", "Toolheads", "pistachio.toolhead.json", { "slicer.toolheads" }, "" });
+        config.registerFile({ "filament", "Filaments", "pistachio.filament.json", { "filament.Settings" }, "" });
+
+        // Slicing plugins add their own settings to these namespaces.
+        config.registerFile({ "print", "Print", "pistachio.print.json", { "slicer.Settings", "slicer.infill" }, "" });
+        config.registerNamespace(NamespaceInfo("slicer.Settings", "slicer", "Print Settings", "", 0));
+    }
+
 }
 
 void registerPrinterSettings(ports::IConfigPort& config)
 {
+    // In this order: a printer file that exists wins over the old settings.
+    moveOldBedSettings(config);
+    registerProfileFiles(config);
+
     registerBed(config);
-    registerFilament(config, 0, "ABS");
-    registerFilament(config, 1, "PLA");
+    registerFilament(config, 0, "ABS", 90);
+    registerFilament(config, 1, "PLA", 60);
     registerToolhead(config, 0);
     registerToolhead(config, 1);
 }
