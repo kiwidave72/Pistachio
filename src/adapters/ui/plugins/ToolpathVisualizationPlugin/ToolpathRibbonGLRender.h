@@ -17,6 +17,7 @@
 #include "domain/Toolpath.h"
 #include "adapters/rendering/I3DViewportGLRender.h"
 #include "adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathLineKinds.h"
+#include "adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathPlate.h"
 #include "adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathRibbonGLMesh.h"
 
 #include <memory>
@@ -56,11 +57,15 @@ public:
     // point a future "toolpath.updated" event handler would call.
     void loadToolpath(const std::string& path);
 
-    void setToolpath(const domain::v1::Toolpath& toolpath);
+    // `name` is written on the plinth of the build plate.
+    void setToolpath(const domain::v1::Toolpath& toolpath, const std::string& name = {});
 
     // Where the bed size comes from (printer.Settings, bed.size.X and
     // bed.size.Y). Without it the bed is 350 x 350 mm.
     void setConfig(const ports::IConfigPort* config) { m_config = config; }
+
+    // Loads the model of the build plate. Without it there is no plate.
+    void setModelCache(domain::v1::ModelCache* cache) { m_modelCache = cache; }
 
 
 private:
@@ -71,7 +76,6 @@ private:
     void ensureGl();
     void ensureFramebuffer(uint32_t width, uint32_t height);
     glm::vec2 bedSize() const;
-    void rebuildGrid(const glm::vec2& bedSize);
 
     // Chunk occlusion culling: reads back last frame's query results
     // (never stalls waiting on this frame's), updates m_chunkVisible,
@@ -80,11 +84,11 @@ private:
     void updateChunkVisibility(const glm::mat4& viewProj);
     void resetOcclusionState();
 
-    GLuint m_gridVao = 0, m_gridVbo = 0;
-    int m_gridVertexCount = 0;
-    glm::vec2 m_gridBedSize{ 0.0f };   // the size the grid was built for
+    ToolpathPlate m_plate;
+    std::string m_name;
 
     const ports::IConfigPort* m_config = nullptr;
+    domain::v1::ModelCache* m_modelCache = nullptr;
 
     float m_fpsAccumTime = 0.0f;
     int   m_fpsFrameCount = 0;
@@ -100,6 +104,7 @@ private:
     GLuint m_depthRenderbuffer = 0;
 
     GLuint m_shader = 0;
+    GLuint m_plateShader = 0;   // see SceneShader.h
 
     CameraState m_cameraState;
 

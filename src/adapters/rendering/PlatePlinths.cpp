@@ -200,7 +200,7 @@ std::array<glm::vec3, 4> PlatePlinths::frontCorners(const Plate& plate)
     glm::vec2 textSize(0.0f);
     if (ensureFont())
     {
-        const TextImage text = m_font.measure(shownName(plate.name), k_fontPixels, maxTextWidth(plate.size.z), kMaxLines);
+        const TextImage text = m_font.measure(shownName(plate.name), k_fontPixels, maxTextWidth(plate.size.z), m_maxLines);
         textSize = glm::vec2(text.width, text.height) * k_mmPerPixel;
     }
     const Face face = facesFor(plate)[0];
@@ -310,7 +310,7 @@ const PlatePlinths::Label& PlatePlinths::labelFor(const std::string& text, int m
     label.used = true;
     if (isNew)
     {
-        const TextImage image = m_font.render(text, k_fontPixels, maxWidth, kMaxLines);
+        const TextImage image = m_font.render(text, k_fontPixels, maxWidth, m_maxLines);
         if (!image.empty())
         {
             label.texture = createTexture(image);

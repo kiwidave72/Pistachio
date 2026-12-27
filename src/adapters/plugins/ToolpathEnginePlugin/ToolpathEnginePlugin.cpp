@@ -115,6 +115,7 @@ namespace
         kinetica::TopologyRepairResult repairResult;
         std::vector<InstanceWallData> wallData;
         domain::v1::Toolpath toolpath;
+        std::string plateName;
 
         // Why the run failed, if a step knows.
         std::string problem;
@@ -207,6 +208,7 @@ private:
         // captures. Every step captures [this, plate, ctx] / [this, ctx]
         // (ctx by value: cheap shared_ptr copy) and reads/writes ctx->xxx.
         auto ctx = std::make_shared<PipelineContext>();
+        ctx->plateName = plate->name;
 
         m_taskRunner->group("Slicing Pipeline")
             .sequential()
@@ -480,7 +482,7 @@ private:
                     }
 
                     if (toStore && m_toolPathStore)
-                        m_toolPathStore->set(toolpath);   // publishes "toolpath.updated" internally, no payload needed
+                        m_toolPathStore->set(toolpath, ctx->plateName);   // publishes "toolpath.updated" internally, no payload needed
                 })
             .completed([this, ctx, onResult](bool success) {
             if (onResult)

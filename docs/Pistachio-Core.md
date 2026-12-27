@@ -295,27 +295,34 @@ Windows blocks drops from Explorer onto a program that runs as administrator, fo
 All build plates have the size set by **Bed Size X** and **Bed Size Y** in Settings, under Printer (`printer.Settings`, `bed.size.X` and `bed.size.Y`). The size belongs to the printer profile and is not saved in the workspace file. The repository's `pistachio.config.json` still has 350 x 350 mm, which the printer profile file starts with, and the default without a setting is 250 x 250 mm. Sizes are limited to 20 to 2000 mm. **Bed Size Z** (`bed.size.Z`, 300 mm by default) is the height above the plate that the printer can use, read by `ports::buildHeight()`.
 
 - **One place reads the setting:** `ports::bedSize()` in `src/ports/BedSize.h`.
-- **The plate model is made to that size.** `attachBuildPlateModels()` in `pistachio_application` loads `Assets/STL/BuildPlate.stl` and moves its right and back sides, so the bevelled edges keep their shape. Arrange, zoom to fit, the all-plates view and the mini-map all measure this model, so they always agree with the plate on screen. The toolpath view draws its own grid from the same setting, with lines every 20 mm.
+- **The plate model is made to that size.** `attachBuildPlateModels()` in `pistachio_application` loads `Assets/STL/BuildPlate.stl` and moves its right and back sides, so the bevelled edges keep their shape. Arrange, zoom to fit, the all-plates view and the mini-map all measure this model, so they always agree with the plate on screen. The toolpath view makes the same model from the same setting. Both use `loadBuildPlateModel()` (`src/adapters/loaders/BuildPlateMesh.h`).
 - **A new size shows straight away.** `BuildPlateViews` calls `ports::IWorkspaceService::updateBedSize()` every frame, except while a value is being dragged or typed. Settings changes raise no event yet.
 - **Parts keep their distance to the front left corner.** On a smaller plate some can hang over the edge until Arrange is pressed.
 
-The plate shows grid lines every 40 mm, starting at the front left corner, where parts have position 0, 0. If the size is not a multiple of 40, the last cells are smaller: at 350 mm the last one is 30 mm. The lines are calculated in the shader (`src/adapters/rendering/SceneShader.h`, used by both 3D views) and not read from an image, so they stay sharp at any zoom and fit any size.
+The plate shows grid lines every 40 mm, starting at the front left corner, where parts have position 0, 0. If the size is not a multiple of 40, the last cells are smaller: at 350 mm the last one is 30 mm. The lines are calculated in the shader (`src/adapters/rendering/SceneShader.h`, used by all 3D views) and not read from an image, so they stay sharp at any zoom and fit any size.
 
 The top of the plate is a little shiny. It reflects a soft light, which moves over the plate as the camera turns, and faintly mirrors the parts that stand on it. `PlateReflection` (`src/adapters/rendering`) first draws the parts upside down into a picture of half the size, and `SceneShader.h` mixes that picture into the plate. So parts are drawn twice per frame, unless the camera is below the plate or the all-plates view is the lighter one, see [Lighter all-plates view](#lighter-all-plates-view). The strength, blur and fade are constants in `SceneShader.h`.
 
-When the camera goes below the plate, the plate becomes see-through, so that the bottom of the parts shows. It fades over the first 40 mm. The plate is then drawn last, by `drawSeeThroughPlate()` in `SceneShader.h`, and has no grid or reflections. This works in both 3D views, not in the toolpath view.
+When the camera goes below the plate, the plate becomes see-through, so that the bottom of the parts shows. It fades over the first 40 mm. The plate is then drawn last, by `drawSeeThroughPlate()` in `SceneShader.h`, and has no grid or reflections. This works in all 3D views. The lines of a toolpath only have a top side, which the toolpath view then draws from below too.
 
 Three arrows start at position 0, 0, 0 and show where the axes point: X is red, Y is green and Z is blue. They are 50 mm long on every plate size. They are only drawn (`src/adapters/rendering/AxisArrows.h`), so they cannot be selected, arranged or sliced.
 
 A glass box shows the build volume of a plate: Bed Size X by Y, and Bed Size Z high. It is off by default. **Views > Build Volume** shows it on every plate, and is saved in `pistachio.config.json` (`pistachio.UI`, `views.buildVolume`). While it is off, the box still appears in red on a plate that a selected part hangs over, see [Moving parts](#moving-parts). `BuildVolume` (`src/adapters/rendering`) draws it last in both 3D views, with a thin haze that gets denser the further you look through the box, a shine on the sides and lines along the edges. Parts hide the haze behind them, so they keep their own color. The box is only drawn, so it does not get in the way of the mouse. A new height shows straight away. The toolpath view does not have the box.
 
-Every plate stands on a **plinth**, in both 3D views: four planes that slope down and out from the bottom edges of the plate at 35 degrees and meet at the corners. The front one has the name of the plate in purple Arial. "In front" is the side that is nearest in the default view.
+Every plate stands on a **plinth**, in all 3D views: four planes that slope down and out from the bottom edges of the plate at 35 degrees and meet at the corners. The front one has the name of the plate in purple Arial. "In front" is the side that is nearest in the default view.
 
 - **Look:** the plinth has the color of the plate, also when the plate is blue because it is active, and the same soft light and mirrored parts. The shader code for this is shared (`k_plateSurfaceGLSL` in `SceneShader.h`). The name is dark purple on a silver plate and light purple on a blue one, because the purple of the parts is hard to read on both.
 - **Size:** the planes are 46 mm deep along the slope. A name that is wider than the plate wraps onto more lines, and only the front plane gets deeper. After three lines the name is cut off with dots. With these limits plinths never touch in the all-plates view. The rows there are 200 mm apart, so that a plate does not hide the plinth behind it.
 - **Code** (`src/adapters/rendering`): `FontFace` reads `arial.ttf` from the Windows fonts folder with FreeType and turns the name into a picture. `PlatePlinths` draws the planes and puts that picture on the front one, with its own shaders. All sizes are constants in `PlatePlinths.h`. The form is described by `PlatePlinths::Face` only, so a 3D model can replace the planes later.
 - **Cameras** include the front plane when they zoom to fit. From below, the plinth is see-through like the plate, except planes whose outside faces the camera.
-- On a computer without Arial the plinths have no names. The toolpath view has no plinths.
+- On a computer without Arial the plinths have no names.
+
+**In the toolpath view**, `ToolpathPlate` (in the toolpath view plugin) draws the plate, the arrows and the plinth with the same code, at the same place on the screen. The differences:
+
+- The plinth has the name of the plate that was sliced, or of the G-code file. It comes with the toolpath, from `ToolpathStore::name()`. It has only one line and ends with dots if it is longer.
+- The plate reflects the light, but not the toolpath. That would mean drawing every line twice.
+- The plate does not come from the workspace, so it also shows when there is none, or when the plate is hidden.
+- The near plane of the camera is further away, at 1 % of the camera distance. Otherwise the depth buffer cannot tell the first layer from the plate.
 
 In the default view, X runs from front to back on the screen and Y from left to right.
 
@@ -337,7 +344,7 @@ The button at the top centre of the 3D view switches between the one-plate view 
 
 - **The plugin:** `pistachio_gcode_ui` (`src/adapters/ui/plugins/GcodeUiPlugin`) has the menu item, the file dialog and the small window. It reads the file on a background thread with `GcodeToolpathLoader`, the same reader as the [A/B tests](Pistachio-ABTesting.md).
 - **Drawing it:** the plugin puts the toolpath in the toolpath store and raises `toolpathStore.updated`, like a slicing engine does. The existing toolpath view draws it, so our own slices and G-code always look the same.
-- **One toolpath at a time:** opening G-code replaces the slice that is shown, and slicing replaces the G-code. The build plates and the workspace do not change.
+- **One toolpath at a time:** opening G-code replaces the slice that is shown, and slicing replaces the G-code. The build plates and the workspace do not change. The name of the file is on the plinth.
 - **The camera:** from the all-plates view it moves to one plate. `BuildPlateViews::showToolpath()` does this for our own slices too. A new toolpath always starts with all of its layers shown.
 - **Kinds of line:** the panel has a row for each kind in the toolpath, with its color, its description and a tickbox. **Hide all** and then one tick shows a single kind. The choice stays when another toolpath is opened or sliced, until the app closes. Only drawing changes. `ToolpathLineKinds.h` in the toolpath view plugin has the colors and descriptions, and works for our own slices too.
 - **If a file can't be read**, the small window says why.
