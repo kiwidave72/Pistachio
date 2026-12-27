@@ -1,0 +1,163 @@
+{
+    "projects": [
+        {
+            "Id": "446fec32-6fdc-53eb-a616-caae114ab7b1",
+            "name": "Pistachio cubes",
+            "label": "Pistachio cubes",
+            "buildPlates": [
+                {
+                    "Id": "8a2f31e6-26e6-5a46-b201-3ef66440f22a",
+                    "name": "Plate 1",
+                    "label": "Leave empty",
+                    "instances": []
+                },
+                {
+                    "Id": "53cebb6c-220a-5855-8fbf-d2edcd6c4073",
+                    "name": "Plate 2",
+                    "label": "Emblem cube",
+                    "instances": [
+                        {
+                            "id": "eaac0911-397a-57ef-8ffb-f592405f6bb0",
+                            "name": "emblem-cube-body[0]",
+                            "modelHash": "ade75a8193eb8cae",
+                            "transform": {
+                                "position": [
+                                    100.0,
+                                    100.0,
+                                    0.0
+                                ],
+                                "rotation": [
+                                    0.0,
+                                    0.0,
+                                    0.0
+                                ],
+                                "scale": [
+                                    1.0,
+                                    1.0,
+                                    1.0
+                                ]
+                            }
+                        },
+                        {
+                            "id": "c3d65a31-6fe6-566d-9a07-3683af3280e9",
+                            "name": "emblem-cube-shell[0]",
+                            "modelHash": "b1d02eb0f11d93bc",
+                            "transform": {
+                                "position": [
+                                    100.0,
+                                    100.0,
+                                    0.0
+                                ],
+                                "rotation": [
+                                    0.0,
+                                    0.0,
+                                    0.0
+                                ],
+                                "scale": [
+                                    1.0,
+                                    1.0,
+                                    1.0
+                                ]
+                            }
+                        },
+                        {
+                            "id": "ebdc4ae0-6049-59dc-9369-93ff6afa3d12",
+                            "name": "emblem-cube-kernel[0]",
+                            "modelHash": "980b0061c2b3979f",
+                            "transform": {
+                                "position": [
+                                    100.0,
+                                    100.0,
+                                    0.0
+                                ],
+                                "rotation": [
+                                    0.0,
+                                    0.0,
+                                    0.0
+                                ],
+                                "scale": [
+                                    1.0,
+                                    1.0,
+                                    1.0
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "Id": "6b664a4d-7523-5976-8350-0eb07c50c4c2",
+                    "name": "Plate 3",
+                    "label": "Caged nut",
+                    "instances": [
+                        {
+                            "id": "b2c04b59-1d42-5961-9457-378d81925190",
+                            "name": "caged-nut-cage[0]",
+                            "modelHash": "47b6d3a521807bd2",
+                            "transform": {
+                                "position": [
+                                    100.0,
+                                    100.0,
+                                    0.0
+                                ],
+                                "rotation": [
+                                    0.0,
+                                    0.0,
+                                    0.0
+                                ],
+                                "scale": [
+                                    1.0,
+                                    1.0,
+                                    1.0
+                                ]
+                            }
+                        },
+                        {
+                            "id": "ac8e6775-6b5c-5661-b7cb-bdeeb606fa33",
+                            "name": "caged-nut-shell[0]",
+                            "modelHash": "f91878edc0ac7b02",
+                            "transform": {
+                                "position": [
+                                    100.0,
+                                    100.0,
+                                    0.0
+                                ],
+                                "rotation": [
+                                    0.0,
+                                    0.0,
+                                    0.0
+                                ],
+                                "scale": [
+                                    1.0,
+                                    1.0,
+                                    1.0
+                                ]
+                            }
+                        },
+                        {
+                            "id": "bf8bafcc-d2e3-5ce2-80ca-2c9eeed39b69",
+                            "name": "caged-nut-kernel[0]",
+                            "modelHash": "cdadd3d296e5e5d4",
+                            "transform": {
+                                "position": [
+                                    100.0,
+                                    100.0,
+                                    0.0
+                                ],
+                                "rotation": [
+                                    0.0,
+                                    0.0,
+                                    0.0
+                                ],
+                                "scale": [
+                                    1.0,
+                                    1.0,
+                                    1.0
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

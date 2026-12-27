@@ -29,3 +29,26 @@ To change the shape, edit and run `make_non_planar_test.py`. For example, this m
 ```
 python make_non_planar_test.py --height 5.9 --name non-planar-test-steep
 ```
+
+## pistachio-cube
+
+Two 30 mm cubes for testing dimensions and printing with several tools or colors. They have the size of the Voron design cube. Each has three parts, one for each color, that fit together without gaps or overlaps.
+
+![The emblem cube and the caged nut](pistachio-cube/pistachio-cubes.png)
+
+| Cube | Parts | What it tests |
+| --- | --- | --- |
+| Emblem cube | body, shell, kernel | Flat sides for measuring, a 12 mm hole through Z, colors that meet flush (front and back) and stand free (left and right) |
+| Caged nut | cage, shell, kernel | Three separate shapes on one layer, 0.9 mm gaps between shell and kernel, pointed windows and a 45 degree roof inside |
+
+An overhang check of the shapes found no need for supports. Nobody has printed them yet.
+
+| Files, in `pistachio-cube` | |
+| --- | --- |
+| `emblem-cube-*.stl`, `caged-nut-*.stl` | One STL for each color. All parts of a cube share one origin, so they fit when they are at the same position |
+| `*-one-color.stl` | The cube in one piece, for a printer with one tool. On this emblem cube, the emblem on the front and back is sunk 2 mm |
+| `emblem-cube.3mf`, `caged-nut.3mf` | The three parts with their colors, for other slicers |
+| `emblem-cube.step`, `caged-nut.step` | The exact shapes |
+| `pistachio-cubes.json` | A Pistachio workspace with the emblem cube on plate 2 and the caged nut on plate 3, parts in place. Set the STL folder to `Assets/TestParts` first. Arranging a plate moves its parts apart, and opening a workspace arranges the current plate. That is why plate 1 is empty. Make it the current plate before you open the file a second time |
+
+Pistachio cannot print these in several colors yet: it has no way to give a part a tool. It also counts layers from the bottom of each part, not from the plate. The kernel of the caged nut starts at 5 mm, but its first layer is put together with the first layer of the cage.
