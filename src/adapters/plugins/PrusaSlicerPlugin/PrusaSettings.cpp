@@ -124,7 +124,7 @@ namespace prusa {
             "--bottom-solid-layers=0",
             "--top-solid-min-thickness=0",
             "--bottom-solid-min-thickness=0",
-            "--support-material=0",
+            "--support-material=none",
             "--raft-layers=0",
             "--skirts=0",
             "--brim-type=no_brim",

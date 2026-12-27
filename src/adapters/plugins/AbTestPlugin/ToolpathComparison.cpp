@@ -195,10 +195,12 @@ namespace abtest {
             }
 
             // Overhanging walls belong to the loop that they are a part of. On
-            // their own they can be an inner wall.
+            // their own they can be an inner wall. Fewer than three lines are
+            // no loop, but what is left after one that already got back to
+            // where it started.
             loops.erase(std::remove_if(loops.begin(), loops.end(), [](const Loop& loop)
                 {
-                    return std::none_of(loop.segments.begin(), loop.segments.end(),
+                    return loop.segments.size() < 3 || std::none_of(loop.segments.begin(), loop.segments.end(),
                         [](const auto* segment) { return isOuterWall(*segment); });
                 }), loops.end());
 
