@@ -1,4 +1,5 @@
 #include "rootstock/core/ServiceModuleRegistry.h"
+#include "rootstock/core/PluginCopies.h"
 
 #include <cstdio>
 
@@ -93,6 +94,12 @@ void ServiceModuleRegistry::unloadAll(core::IApplication& app)
         }
     }
     m_entries.clear();
+}
+
+// ---------------------------------------------------------------------------
+void ServiceModuleRegistry::removeOldCopies() const
+{
+    removeOldPluginCopies(getServicesDir());
 }
 
 // ---------------------------------------------------------------------------

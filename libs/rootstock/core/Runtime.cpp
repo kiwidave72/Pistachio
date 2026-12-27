@@ -107,6 +107,8 @@ namespace core {
         // Not without a UI: values set by the command line are only for that run.
         if (m_uiAdapter) (void)m_config.save();
 
+        m_servicePlugins.removeOldCopies();
+
         updateStatus("Application shut down");
     }
 

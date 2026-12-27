@@ -33,6 +33,9 @@ public:
     // Unload all loaded plugins.
     void unloadAll(UiHostServices& svc);
 
+    // After unloadAll(), see removeOldPluginCopies().
+    void removeOldCopies() const;
+
     // Reload all loaded plugins (e.g. after manual hot-reload request).
     void reloadAll(UiHostServices& svc);
 

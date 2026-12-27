@@ -34,6 +34,9 @@ public:
     // Unload all loaded service plugins.
     void unloadAll(core::IApplication& app);
 
+    // After unloadAll(), see removeOldPluginCopies().
+    void removeOldCopies() const;
+
     int count()       const { return (int)m_entries.size(); }
     int loadedCount() const;
 
