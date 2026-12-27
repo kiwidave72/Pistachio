@@ -103,18 +103,20 @@ public:
         printf("[ApplicationUi] onLoad done\n");
     }
 
-    void onUnload(UiHostServices&) override
+    void onUnload(UiHostServices& svc) override
     {
         printf("[ApplicationUi] onUnload\n");
+        svc.guiHost->setDocumentName("");
         m_subscriptions.clear();
         if (m_registry) m_registry->removeAllContributions(k_pluginId);
         m_registry = nullptr;
         m_ui.reset();
     }
 
-    void render(UiHostServices&) override
+    void render(UiHostServices& svc) override
     {
         if (!m_ui) return;
+        showFileName(*svc.guiHost);
 
         using Clock = std::chrono::high_resolution_clock;
         const auto renderStart = Clock::now();
@@ -142,6 +144,14 @@ public:
 
 private:
     static constexpr const char* k_pluginId = "pistachio.application_ui";
+
+    // In the title bar. Load, save, new, undo and redo can all change it.
+    void showFileName(IGuiHost& host) const
+    {
+        std::string filePath;
+        m_ui->ctx.workspace->read([&](const domain::v1::Workspace& ws) { filePath = ws.filePath; });
+        host.setDocumentName(std::filesystem::u8path(filePath).filename().u8string().c_str());
+    }
 
     void subscribe()
     {

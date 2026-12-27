@@ -46,6 +46,13 @@ Open=1
 - The host keeps the state while a plugin is unloaded, so a window is also still open after a hot reload.
 - The parts panel (`PartsPanel`) is the only one that uses this so far. It is still called "Slicer" in the file, from when it was a window of its own.
 
+### The title bar shows the open file
+
+The host draws the title bar, but does not know about workspaces. `pistachio_application_ui` gives it the file name with `IGuiHost::setDocumentName()`, and the host shows "Pistachio - voron.json" there and in the taskbar. Without a file it is only "Pistachio".
+
+- The path is `Workspace::filePath`. `IWorkspaceService` sets it on load and save, and clears it for a new workspace. It is not written to the workspace file.
+- Undoing New or Load brings the previous file name back. Undoing any other change keeps the name, also if the workspace was saved in between.
+
 ### UI plugins and service plugins are separate
 
 There are two plugin interfaces, `IUiModule` and `IServiceModule`, for two reasons:

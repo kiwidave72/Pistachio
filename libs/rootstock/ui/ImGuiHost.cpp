@@ -665,6 +665,20 @@ namespace adapters {
         ImGui::MarkIniSettingsDirty();
     }
 
+    void ImGuiHost::setDocumentName(const char* name)
+    {
+        if (m_documentName == name) return;
+
+        m_documentName = name;
+        if (m_window)
+            glfwSetWindowTitle(m_window, m_documentName.empty() ? m_options.windowTitle.c_str() : titleText().c_str());
+    }
+
+    std::string ImGuiHost::titleText() const
+    {
+        return m_documentName.empty() ? m_options.title : m_options.title + " - " + m_documentName;
+    }
+
     void ImGuiHost::shutdown()
     {
         if (!m_initialized)
@@ -1300,13 +1314,19 @@ namespace adapters {
         const ImVec2& windowPadding,
         float titlebarVerticalOffset)
     {
-        const ImVec2 saved = ImGui::GetCursorPos();
-        const ImVec2 tSize = ImGui::CalcTextSize(m_options.title.c_str());
-        ImGui::SetCursorPos(ImVec2(
-            ImGui::GetWindowWidth() * 0.5f - tSize.x * 0.5f,
-            2.0f + windowPadding.y + 10.0f));
-        ImGui::TextUnformatted(m_options.title.c_str());
-        ImGui::SetCursorPos(saved);
+        const std::string title = titleText();
+        const ImVec2 tSize = ImGui::CalcTextSize(title.c_str());
+
+        // Centered. A long name ends in dots before it reaches the menus on the
+        // left or the window buttons on the right.
+        const float windowWidth = ImGui::GetWindowWidth();
+        const float width = ImMin(tSize.x, windowWidth * 0.5f);
+        const ImVec2 windowPos = ImGui::GetWindowPos();
+        const ImVec2 min(
+            windowPos.x + IM_FLOOR((windowWidth - width) * 0.5f),
+            windowPos.y + 2.0f + windowPadding.y + 10.0f);
+        const ImVec2 max(min.x + width, min.y + tSize.y);
+        ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), min, max, max.x, max.x, title.c_str(), nullptr, &tSize);
     }
 
     void ImGuiHost::beginFrame_RenderWindowButtons()

@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include <memory>
+#include <string>
 #include <utility>
 
 namespace {
@@ -48,18 +49,32 @@ namespace {
         void Undo() override { restore(m_before); }
 
     private:
-        nlohmann::json snapshot() const
+        struct Snapshot
         {
-            nlohmann::json j;
-            m_store.read([&](const domain::v1::Workspace& ws) { j = ws; });
-            return j;
+            nlohmann::json content;
+            std::string filePath;
+        };
+
+        Snapshot snapshot() const
+        {
+            Snapshot s;
+            m_store.read([&](const domain::v1::Workspace& ws)
+                {
+                    s.content = ws;
+                    s.filePath = ws.filePath;
+                });
+            return s;
         }
 
-        void restore(const nlohmann::json& j)
+        void restore(const Snapshot& s)
         {
             m_store.commit([&](domain::v1::Workspace& ws)
                 {
-                    j.get_to(ws);
+                    s.content.get_to(ws);
+                    // Only if the action opened another file or none. Otherwise
+                    // the workspace can have been saved since, and undoing an
+                    // edit does not change which file it belongs to.
+                    if (m_before.filePath != m_after.filePath) ws.filePath = s.filePath;
                     attachBuildPlateModels(ws, m_cache, ports::bedSize(m_config));
                 });
         }
@@ -69,8 +84,8 @@ namespace {
         const ports::IConfigPort& m_config;
         std::string m_name;
         std::function<void()> m_action;
-        nlohmann::json m_before;
-        nlohmann::json m_after;
+        Snapshot m_before;
+        Snapshot m_after;
         bool m_hasRun = false;
     };
 

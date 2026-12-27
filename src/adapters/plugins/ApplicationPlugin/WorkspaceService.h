@@ -19,7 +19,7 @@ public:
     bool load(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) override;
     std::optional<ports::ArrangeResult> loadAndArrange(domain::v1::WorkspaceStore& store,
         const std::filesystem::path& filePath, const std::string& buildPlateId) override;
-    bool save(const domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) override;
+    bool save(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) override;
     ports::ArrangeResult addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
         const std::vector<std::string>& stlPaths) override;
     ports::ArrangeResult addPartsByFolder(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
