@@ -30,6 +30,11 @@ struct IGuiHost
     virtual bool wasWindowOpen(const char* title, bool fallback) const = 0;
     virtual void rememberWindowOpen(const char* title, bool open) = 0;
 
+    // The name of the open document as UTF-8, shown after the program's name in
+    // the title bar and the taskbar. Empty if there is none. Cheap enough to call
+    // every frame, but only on the main thread.
+    virtual void setDocumentName(const char* name) = 0;
+
     // The area below the ribbon, for ImGui::SetNextWindowDockID(). Lets a window
     // without a title bar fill it, which nobody could dock by hand.
     virtual ImGuiID mainDockspaceId() const = 0;

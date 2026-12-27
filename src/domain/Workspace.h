@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 #include <vector>
 #include <nlohmann/json.hpp>
 #include "Project.h"
@@ -18,6 +19,10 @@ namespace domain::v1 {
 
         std::vector<domain::v1::Project*> projects;
         std::vector<domain::v1::Repository*> repositories;
+
+        // The file this was last loaded from or saved to, as UTF-8. Empty if
+        // there is none yet. Not written to the file itself.
+        std::string filePath;
 
     };
 

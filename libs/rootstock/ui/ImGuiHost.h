@@ -31,7 +31,7 @@ namespace adapters {
 // What the window shows of the program it belongs to.
 struct WindowOptions
 {
-    std::string windowTitle; // in the taskbar
+    std::string windowTitle; // in the taskbar, while no document is open
     std::string title;       // in the title bar the host draws
 
     // A PNG file in memory that outlives the host. No logo if it is null.
@@ -76,6 +76,7 @@ public:
     ) override;
     bool wasWindowOpen(const char* title, bool fallback) const override;
     void rememberWindowOpen(const char* title, bool open) override;
+    void setDocumentName(const char* name) override;
     ImGuiID mainDockspaceId() const override { return m_mainDockspaceId; }
 
     bool m_initialized = false;
@@ -110,6 +111,10 @@ private:
     void updateFps();
 
     WindowOptions m_options;
+    std::string m_documentName;
+
+    // The program's name, and the document's if there is one.
+    std::string titleText() const;
 
     void diagPrintInitState();
     void diagPrintFrameState(const char* stage);

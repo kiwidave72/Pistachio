@@ -116,6 +116,7 @@ void WorkspaceService::createNew(domain::v1::WorkspaceStore& store)
         {
             std::swap(ws.projects, created.projects);
             std::swap(ws.repositories, created.repositories);
+            ws.filePath.clear();
         });
 }
 
@@ -217,6 +218,7 @@ bool WorkspaceService::load(domain::v1::WorkspaceStore& store, const std::filesy
         {
             std::swap(ws.projects, loaded.projects);
             std::swap(ws.repositories, loaded.repositories);
+            ws.filePath = pathText;
         });
 
     printf("[WorkspaceService] loaded %s (%d part(s) skipped)\n", pathText.c_str(), missing);
@@ -236,7 +238,7 @@ std::optional<ports::ArrangeResult> WorkspaceService::loadAndArrange(domain::v1:
     return arrange(store, plateId);
 }
 
-bool WorkspaceService::save(const domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath)
+bool WorkspaceService::save(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath)
 {
     try {
         const std::filesystem::path parent = filePath.parent_path();
@@ -261,6 +263,8 @@ bool WorkspaceService::save(const domain::v1::WorkspaceStore& store, const std::
             std::cerr << "Error: Could not write file: " << filePath.u8string() << std::endl;
             return false;
         }
+
+        store.commit([&](domain::v1::Workspace& ws) { ws.filePath = filePath.u8string(); });
 
         printf("[WorkspaceService] saved workspace to %s\n", filePath.u8string().c_str());
         return true;

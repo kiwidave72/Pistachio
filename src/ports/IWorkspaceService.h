@@ -66,7 +66,8 @@ namespace ports {
             const std::filesystem::path& filePath, const std::string& buildPlateId) = 0;
 
         // Creates the folder if needed. Returns false if writing fails.
-        virtual bool save(const domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) = 0;
+        // load() and save() set Workspace::filePath, createNew() clears it.
+        virtual bool save(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) = 0;
 
         // Adds the parts in these STL files, as many of each as the file name
         // asks for (_x2), and arranges the plate as arrange() does. The files

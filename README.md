@@ -62,6 +62,7 @@ For Visual Studio 2022, use `-G "Visual Studio 17 2022"`.
 - `example-workspace.json` is a workspace to try with **Load**. It uses a part from Voron-2.
 - The splash screen shows at startup, with the STL folder and the recent workspaces. The rest of the app is blocked until you pick a workspace or close it with the X. Use **Help > Splash Screen** to get it back. Its banner is `Assets/Images/splash.png`.
 - The program icon, for the `.exe` and the taskbar, is `Assets/Icons/Pistachio.ico`. The logo in the title bar is a 48 pixel PNG of the same picture, stored as bytes in `PistachioIcon.embed`.
+- The title bar and the taskbar show the name of the open workspace file, such as "Pistachio - voron.json". A workspace that has never been saved shows only "Pistachio".
 - **File > Recent Files** reopens any of the last 10 workspaces loaded. The list is kept in `pistachio.config.json`.
 
 ### Third-party code
