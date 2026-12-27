@@ -49,6 +49,20 @@ struct NamespaceInfo {
 	}
 };
 
+// A settings file. The main file holds every setting that no other file holds.
+// A program can register more files, one for each type of settings, for example
+// to share them or to show them on their own.
+struct ConfigFileInfo {
+    std::string type;         // "toolhead". Also stands in the header of the file
+    std::string displayName;  // "Toolheads"
+    std::string path;
+    // The namespaces that are saved in this file, with everything below them.
+    std::vector<std::string> namespaces;
+    // Why the file could not be used, in words for the user. Empty if it is
+    // fine. A file with a problem is never written, so nothing in it is lost.
+    std::string problem;
+};
+
 struct SettingInfo {
     std::string ns;           // e.g. "myapp.editor"
     std::string key;          // e.g. "grid.spacing"
@@ -125,10 +139,29 @@ public:
     virtual std::vector<ports::SettingInfo> listSettingsInNamespace(const std::string& parentNs) const=0;
 
     // Persistence for values only (metadata is re-registered on startup / plugin load).
+    //
+    // Loads the main file, which replaces all values. Call it before
+    // registerFile(). Returns false if the file is missing or has a problem.
     virtual bool loadFromFile(const std::string& path) = 0;
-    virtual bool saveToFile(const std::string& path) const = 0;
 
-    // Saves to the file given to loadFromFile(). Returns false if there was none.
+    // Adds a file and loads it, if it exists. Its values then replace the ones
+    // that the main file has in the same namespaces. If it does not exist, it
+    // starts with the values from the main file. Registering a type again does
+    // not load the file again.
+    virtual void registerFile(const ConfigFileInfo& info) = 0;
+
+    // Writes the registered files that do not exist yet. Call it when the
+    // settings are registered, so that the files are complete.
+    virtual bool createMissingFiles() const = 0;
+
+    // The main file, with type "application", and then the registered files.
+    virtual std::vector<ConfigFileInfo> listFiles() const = 0;
+
+    // The type of the file that this namespace is saved in.
+    virtual std::string fileTypeOf(const std::string& ns) const = 0;
+
+    // Saves all files that changed. Returns false if loadFromFile() was never
+    // called or a file could not be written. Skips files with a problem.
     virtual bool save() const = 0;
 
     // New methods on IConfigPort

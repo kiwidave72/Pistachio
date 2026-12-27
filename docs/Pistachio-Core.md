@@ -157,9 +157,11 @@ Slicing works this way (**done**). The Slice button used to raise an event, and 
 
 Each plugin registers the settings it owns when it loads, with their names and defaults. The settings file is read before that, and keeps its values.
 
+The printer, toolhead, filament and print settings are saved in their own files. See [How profiles are stored](Pistachio-Profiles.md#how-profiles-are-stored).
+
 | Settings | Registered by |
 | --- | --- |
-| Bed size and temperature, toolheads, filaments, STL folder | `pistachio_application`, because they describe the printer and not one slicing plugin (`PrinterSettings.cpp`) |
+| The profile files, bed size, toolheads, filaments, STL folder | `pistachio_application`, because they describe the printer and not one slicing plugin (`PrinterSettings.cpp`) |
 | Layers, walls, speed, infill | `pistachio_kinetica` (`SlicerSettings.cpp`) |
 | Editor > Optimizations | `pistachio_application_ui` (`BuildPlateViews.cpp`) |
 | Theme, sketch, rendering | `core::Application` |
@@ -282,7 +284,7 @@ Windows blocks drops from Explorer onto a program that runs as administrator, fo
 
 ## Build plate size and grid
 
-All build plates have the size set by **Bed Size X** and **Bed Size Y** in Settings, under Slicer (`slicer.Settings`, `bed.size.X` and `bed.size.Y`). The size belongs to the app and is not saved in the workspace file. The repository's `pistachio.config.json` has 350 x 350 mm, and the default without a setting is 250 x 250 mm. Sizes are limited to 20 to 2000 mm. **Bed Size Z** (`bed.size.Z`, 300 mm by default) is the height above the plate that the printer can use, read by `ports::buildHeight()`.
+All build plates have the size set by **Bed Size X** and **Bed Size Y** in Settings, under Printer (`printer.Settings`, `bed.size.X` and `bed.size.Y`). The size belongs to the printer profile and is not saved in the workspace file. The repository's `pistachio.config.json` still has 350 x 350 mm, which the printer profile file starts with, and the default without a setting is 250 x 250 mm. Sizes are limited to 20 to 2000 mm. **Bed Size Z** (`bed.size.Z`, 300 mm by default) is the height above the plate that the printer can use, read by `ports::buildHeight()`.
 
 - **One place reads the setting:** `ports::bedSize()` in `src/ports/BedSize.h`.
 - **The plate model is made to that size.** `attachBuildPlateModels()` in `pistachio_application` loads `Assets/STL/BuildPlate.stl` and moves its right and back sides, so the bevelled edges keep their shape. Arrange, zoom to fit, the all-plates view and the mini-map all measure this model, so they always agree with the plate on screen. The toolpath view draws its own grid from the same setting, with lines every 20 mm.
@@ -379,7 +381,7 @@ build\bin\Release\pistachio_cli.exe example-workspace.json --plate "Plate 1" --a
 
 - Run it from the repository folder, like the app. The settings and the build plate model are found there. `--help` lists the options.
 - It scans the STL library first, because a workspace finds its parts there by file hash. Parts from elsewhere are found by the path saved with them. `--library` uses another folder for that run.
-- It never changes `pistachio.config.json`. It does update the scan results in `.cache`.
+- It never changes `pistachio.config.json`. It creates the [profile files](Pistachio-Profiles.md#how-profiles-are-stored) if they are missing, and does update the scan results in `.cache`.
 - Results go to stdout and errors to stderr. The exit code is 0 if everything worked, 1 if something failed, and 2 for a wrong command line. It stops with an error if a part is missing or is bigger than the plate.
 - The toolpath is saved in Pistachio's own binary format, or as JSON if the file name ends in `.json`. JSON is only practical for small parts: plate 1 of the example workspace gives a 572 MB file.
 - It cannot write G-code until that slicer phase exists.

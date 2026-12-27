@@ -145,6 +145,9 @@ private:
         static bool        s_onlyModified = false;
         static bool        s_showIcons = true;
         static std::string s_selectedNs;
+        static std::string s_fileType = "application"; // which file is shown, empty for all
+
+        const std::vector<ports::ConfigFileInfo> files = m_config->listFiles();
 
         static std::unordered_map<std::string, std::vector<char>> s_textBuf;
         static std::unordered_map<std::string, std::string>       s_textLast;
@@ -163,6 +166,7 @@ private:
             };
 
         auto matchesFilter = [&](const ports::SettingInfo& s) -> bool {
+            if (!s_fileType.empty() && m_config->fileTypeOf(s.ns) != s_fileType) return false;
             if (!showAdvanced && s.advanced) return false;
             if (s_onlyModified) {
                 nlohmann::json cur = m_config->get(s.ns, s.key);
@@ -178,15 +182,18 @@ private:
             return m_config->get(s.ns, s.key) != s.defaultValue;
             };
 
-        auto rootForNs = [](const std::string& ns) -> std::string {
+        auto rootForNs = [&](const std::string& ns) -> std::string {
+            const std::string type = m_config->fileTypeOf(ns);
+            for (std::size_t i = 1; i < files.size(); ++i)
+                if (files[i].type == type) return files[i].displayName;
             if (ns.rfind("plugin.", 0) == 0) return "Plugins";
             if (ns.rfind("slicer.", 0) == 0) return "Slicer";
-            if (ns.rfind("filament.", 0) == 0) return "Filament";
             return "Editor";
             };
 
         auto labelForNs = [&](const std::string& ns) -> std::string {
             std::string l = ns;
+            if (ns == "slicer.Settings" || ns == "printer.Settings") return m_config->getNamespace(ns).displayName;
             if (l.rfind("pistachio.", 0) == 0) l = l.substr(10);
             if (l.rfind("plugin.", 0) == 0) l = l.substr(7);
             if (l.rfind("slicer.", 0) == 0) l = l.substr(7);
@@ -390,23 +397,6 @@ private:
             ImGui::PopID();
             };
 
-        // ---- collect settings ----
-        std::vector<ports::SettingInfo> allSettings = m_config->listSettings();
-        std::map<std::string, std::vector<ports::SettingInfo>> byNs;
-        for (const auto& s : allSettings) {
-            if (!matchesFilter(s)) continue;
-            byNs[s.ns].push_back(s);
-        }
-        int filteredCount = 0, modifiedCount = 0;
-        for (const auto& s : allSettings) {
-            if (!matchesFilter(s)) continue;
-            filteredCount++;   
-            if (isModified(s)) modifiedCount++;
-        }
-        if (s_selectedNs.empty() && !byNs.empty())
-            s_selectedNs = byNs.begin()->first;
-
-
         ImGuiViewport* vp = ImGui::GetMainViewport();
 
         ImGuiWindowFlags flags =
@@ -437,6 +427,41 @@ private:
             return;
         }
 
+        // One tab for each settings file, and one for everything.
+        if (ImGui::BeginTabBar("##cfg_files")) {
+            auto fileTab = [&](const char* title, const std::string& type) {
+                if (!ImGui::BeginTabItem(title)) return;
+                if (s_fileType != type) {
+                    s_fileType = type;
+                    s_selectedNs.clear();
+                }
+                ImGui::EndTabItem();
+                };
+            for (const auto& file : files) fileTab(file.displayName.c_str(), file.type);
+            fileTab("All", "");
+            ImGui::EndTabBar();
+        }
+
+        for (const auto& file : files) {
+            if (file.problem.empty()) continue;
+            ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f),
+                "%s is not used and will not be saved: %s. Fix or remove it, then restart.",
+                file.path.c_str(), file.problem.c_str());
+        }
+
+        // ---- collect settings ----
+        std::vector<ports::SettingInfo> allSettings = m_config->listSettings();
+        std::map<std::string, std::vector<ports::SettingInfo>> byNs;
+        int filteredCount = 0, modifiedCount = 0;
+        for (const auto& s : allSettings) {
+            if (!matchesFilter(s)) continue;
+            byNs[s.ns].push_back(s);
+            filteredCount++;
+            if (isModified(s)) modifiedCount++;
+        }
+        if (s_selectedNs.empty() && !byNs.empty())
+            s_selectedNs = byNs.begin()->first;
+
         // toolbar
         {
             if (fontTitle) ImGui::PushFont(fontTitle);
@@ -450,7 +475,7 @@ private:
             ImGui::SameLine(); ImGui::Checkbox("Icons", &s_showIcons);
             ImGui::SameLine();
             if (ImGui::Button("Save")) m_config->save();
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Save to pistachio.config.json");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Save all settings files");
             ImGui::SameLine();
             if (ImGui::Button("Reset Filtered")) {
                 for (const auto& s : allSettings)
@@ -534,8 +559,14 @@ private:
 
             drawGroup("Editor", ImGui::GetColorU32(ImVec4(0.20f, 0.55f, 1.00f, 1)), "Editor");
             drawGroup("Plugins", ImGui::GetColorU32(ImVec4(0.95f, 0.65f, 0.20f, 1)), "Plugins");
-            drawGroup("Slicer", ImGui::GetColorU32(ImVec4(0.95f, 0.20f, 0.20f, 1)), "Slicer", false, "slicer.toolheads");
-            drawGroup("Filament", ImGui::GetColorU32(ImVec4(0.20f, 0.95f, 0.20f, 1)), "Filament", false, "filament.Settings");
+            drawGroup("Slicer", ImGui::GetColorU32(ImVec4(0.95f, 0.20f, 0.20f, 1)), "Slicer");
+            for (std::size_t i = 1; i < files.size(); ++i) {
+                // Numbered profiles, such as the toolheads, are shown as a tree.
+                const std::string& first = files[i].namespaces.front();
+                const bool numbered = !m_config->listChildNamespaces(first).empty();
+                drawGroup(files[i].displayName.c_str(), ImGui::GetColorU32(ImVec4(0.20f, 0.95f, 0.20f, 1)),
+                    files[i].displayName, false, numbered ? first : "");
+            }
         }
         ImGui::EndChild();
 

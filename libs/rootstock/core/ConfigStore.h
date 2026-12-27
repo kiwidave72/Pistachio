@@ -38,17 +38,25 @@ public:
 
 
     bool loadFromFile(const std::string& path) override;
-    bool saveToFile(const std::string& path) const override;
+    void registerFile(const ports::ConfigFileInfo& info) override;
+    bool createMissingFiles() const override;
+    std::vector<ports::ConfigFileInfo> listFiles() const override;
+    std::string fileTypeOf(const std::string& ns) const override;
     bool save() const override;
 
 private:
     static std::string makeId(const std::string& ns, const std::string& key);
 
+    // These need m_mutex to be locked.
+    const ports::ConfigFileInfo& fileFor(const std::string& ns) const;
+    bool writeFile(const ports::ConfigFileInfo& file) const;
+
     mutable std::mutex m_mutex;
 
-    // From loadFromFile(), also if the file did not exist yet.
-    std::string m_path;
-    
+    // The first one is the main file. Its path is empty until loadFromFile(),
+    // and it has no namespaces: it takes what the others leave.
+    std::vector<ports::ConfigFileInfo> m_files{ { "application", "Application", "", {}, "" } };
+
     std::unordered_map<std::string, ports::NamespaceInfo> m_namespaces;
 
     // registry: id -> SettingInfo

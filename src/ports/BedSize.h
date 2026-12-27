@@ -8,13 +8,16 @@
 
 namespace ports {
 
+    // The settings of the printer itself, in the printer profile file.
+    inline constexpr const char* k_printerSettings = "printer.Settings";
+
     // One of the bed size settings, in mm.
     inline float bedSizeSetting(const IConfigPort& config, const char* key, float fallback)
     {
         // The settings editor lets any number through.
         constexpr float smallest = 20.0f, largest = 2000.0f;
 
-        const nlohmann::json value = config.get("slicer.Settings", key);
+        const nlohmann::json value = config.get(k_printerSettings, key);
         return value.is_number() ? std::clamp(value.get<float>(), smallest, largest) : fallback;
     }
 

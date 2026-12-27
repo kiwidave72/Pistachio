@@ -57,7 +57,7 @@ public:
 
     void setToolpath(const domain::v1::Toolpath& toolpath);
 
-    // Where the bed size comes from (slicer.Settings, bed.size.X and
+    // Where the bed size comes from (printer.Settings, bed.size.X and
     // bed.size.Y). Without it the bed is 350 x 350 mm.
     void setConfig(const ports::IConfigPort* config) { m_config = config; }
 

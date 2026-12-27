@@ -52,6 +52,10 @@ namespace core {
         const int loaded = m_servicePlugins.loadAll(*this);
         std::cout << "[OK] " << loaded << " service plugin(s) loaded" << std::endl;
 
+        // The plugins have registered their files and settings now.
+        if (!m_config.createMissingFiles())
+            std::cout << "[X] Could not create all settings files" << std::endl;
+
         if (!m_uiAdapter)
         {
             std::cout << "[OK] No UI adapter, running without a window" << std::endl;
@@ -101,7 +105,7 @@ namespace core {
         m_servicePlugins.unloadAll(*this);
 
         // Not without a UI: values set by the command line are only for that run.
-        if (m_uiAdapter) (void)m_config.saveToFile(m_configPath);
+        if (m_uiAdapter) (void)m_config.save();
 
         updateStatus("Application shut down");
     }
