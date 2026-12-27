@@ -1,0 +1,42 @@
+#include "adapters/plugins/ApplicationPlugin/SliceService.h"
+
+#include "ports/ISlicingEngine.h"
+
+#include <algorithm>
+
+std::string SliceService::whyNot(const domain::v1::WorkspaceStore& store, const std::string& buildPlateId) const
+{
+    std::string reason = "Nothing to slice, because the build plate does not exist";
+    store.read([&](const domain::v1::Workspace& ws)
+        {
+            for (const auto* project : ws.projects)
+            {
+                if (!project) continue;
+                for (const auto* plate : project->buildPlates)
+                {
+                    if (!plate || plate->Id != buildPlateId) continue;
+
+                    const auto& parts = plate->modelInstances;
+                    if (!plate->visible)
+                        reason = "Nothing to slice, because " + plate->name + " is hidden";
+                    else if (!parts.empty() && std::none_of(parts.begin(), parts.end(),
+                        [](const auto& part) { return part && part->visible; }))
+                        reason = "Nothing to slice, because every part on " + plate->name + " is hidden";
+                    else
+                        reason.clear();
+                    return;
+                }
+            }
+        });
+
+    if (reason.empty() && !m_services.isRegistered<ports::ISlicingEngine>())
+        reason = "Can't slice, because no slicing plugin is loaded";
+    return reason;
+}
+
+std::string SliceService::start(const domain::v1::WorkspaceStore& store, const std::string& buildPlateId)
+{
+    std::string reason = whyNot(store, buildPlateId);
+    if (reason.empty()) m_services.resolve<ports::ISlicingEngine>()->start(store, buildPlateId);
+    return reason;
+}

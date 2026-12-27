@@ -6,6 +6,7 @@
 #include "ports/IWorkspaceService.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -16,8 +17,10 @@ public:
 
     void createNew(domain::v1::WorkspaceStore& store) override;
     bool load(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) override;
+    std::optional<ports::ArrangeResult> loadAndArrange(domain::v1::WorkspaceStore& store,
+        const std::filesystem::path& filePath, const std::string& buildPlateId) override;
     bool save(const domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) override;
-    std::vector<std::string> addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
+    ports::ArrangeResult addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
         const std::vector<std::string>& stlPaths) override;
     ports::ArrangeResult addPartsByFolder(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
         const std::vector<std::string>& stlPaths) override;

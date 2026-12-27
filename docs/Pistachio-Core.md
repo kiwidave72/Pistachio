@@ -119,7 +119,7 @@ The C++ namespaces have not changed yet. Rootstock classes are still in `core`, 
 | --- | --- |
 | Starting up and shutting down | The workspace and toolpath stores, the mesh cache |
 | The service registry, event bus and task runner | The current model and the sketch document |
-| Loading and saving the settings file | The default slicer, toolhead and filament settings |
+| Loading and saving the settings file | The settings for the theme, sketches and rendering |
 | Loading the service plugins, for the app and for `pistachio_cli` | File loaders, exporters, and the slicer and sketch solver adapters |
 
 `Application` adds its own part by overriding `registerSettings()`, `registerServices()` and `beforeShutdown()`. The desktop app also gives the runtime a `DesktopUi` (`libs/rootstock/ui/DesktopUi.h`), which owns the window and the UI plugins. Without one, the program runs without a window, as `pistachio_cli` does.
@@ -139,7 +139,23 @@ Plugins bring everything to the application, by one of two routes:
 | A plugin wants something done | Call an application service, which returns a result or an error | "Slice this plate" |
 | Something has already happened | Raise an event | "Slice finished" |
 
-The Slice button shows why. It raises the event `run.pipeline` today, and if nothing is listening, nobody finds out.
+Slicing works this way (**done**). The Slice button used to raise an event, and if nothing was listening, nobody found out. Now there are two interfaces in `src/ports`:
+
+- `ports::ISliceService`, in `pistachio_application`, is what the UI and `pistachio_cli` call. It checks if the plate can be sliced, and returns the reason if it can't: the plate or all its parts are hidden, or no slicing plugin is loaded.
+- `ports::ISlicingEngine` is what a slicing plugin implements. `pistachio_kinetica` is the only one so far. The engine puts the toolpath in the toolpath store and raises `toolpathStore.updated`.
+
+**Limit:** only one engine is used, the last one that registers itself. Choosing between several engines does not exist yet.
+
+### Where settings are registered
+
+Each plugin registers the settings it owns when it loads, with their names and defaults. The settings file is read before that, and keeps its values.
+
+| Settings | Registered by |
+| --- | --- |
+| Bed size and temperature, toolheads, filaments, STL folder | `pistachio_application`, because they describe the printer and not one slicing plugin (`PrinterSettings.cpp`) |
+| Layers, walls, speed, infill | `pistachio_kinetica` (`SlicerSettings.cpp`) |
+| Editor > Optimizations | `pistachio_application_ui` (`BuildPlateViews.cpp`) |
+| Theme, sketch, rendering | `core::Application` |
 
 ## Splitting SlicerCorePlugin
 
@@ -177,14 +193,15 @@ The app should build and work after every step.
 
 `pistachio_application` is in `src/adapters/plugins/ApplicationPlugin`. It provides these services, which `pistachio_application_ui` calls:
 
-- `ports::IWorkspaceService`: create, load, save, add parts, arrange, and give the plates [the size in the settings](#build-plate-size-and-grid). Arranging a plate moves the parts that do not fit to the other plates of the project, and adds a plate when none has room. Parts can also be added with a plate for each folder, see [Dropping several models](#dropping-several-models).
+- `ports::IWorkspaceService`: create, load, save, add parts, arrange, and give the plates [the size in the settings](#build-plate-size-and-grid). Arranging a plate moves the parts that do not fit to the other plates of the project, and adds a plate when none has room. Adding parts arranges the plate too, and `loadAndArrange()` opens a workspace and arranges a plate. Parts can also be added with a plate for each folder, see [Dropping several models](#dropping-several-models).
+- `ports::ISliceService`: checks if a plate can be sliced and starts it, see [Calls and events](#calls-and-events-proposed).
 - `ports::IWorkspaceHistory`: undo and redo, with a separate history for each workspace. It publishes `workspace.history.changed` after every change.
 - `ports::INavigationService`: the current project, build plate and selected parts of each workspace.
 - `ports::IStlLibrary`: the STL folder setting, the background scan and the files found. It publishes `library.scan.finished` when a scan ends.
 - `ports::IRecentWorkspaces`: the list of recently opened or saved workspace files, kept in the config.
 - `ports::IMeshLodService`: simplified copies of meshes, only for drawing. See [Simplified parts](#simplified-parts-level-of-detail).
 
-The first three take the workspace to work on, and build plates are passed by id. The STL library, the recent files and the simplified meshes are shared by all workspaces. With this, step 1 is done.
+The first four take the workspace to work on, and build plates are passed by id. The STL library, the recent files and the simplified meshes are shared by all workspaces. With this, step 1 is done.
 
 `pistachio_application_ui` is in `src/adapters/ui/plugins/ApplicationUiPlugin`. Each part of the UI has its own file:
 
@@ -227,7 +244,7 @@ Models can be dragged onto the build plate from the parts panel or from Windows 
 
 **OK** adds the models and then shows all plates. **Cancel** adds nothing. Enter and Esc do the same. The whole drop is one undo step.
 
-The dialog only asks. `WorkspaceActions::distributeParts()` acts on the answer, and the logic is in `ports::IWorkspaceService` (`addParts()` with `arrange()`, or `addPartsByFolder()`).
+The dialog only asks. `WorkspaceActions::distributeParts()` acts on the answer, and the logic is in `ports::IWorkspaceService` (`addParts()` or `addPartsByFolder()`, which both arrange).
 
 **Current limit:** the app has one workspace open at a time, so a new workspace replaces the open one. Undo brings it back until the app closes. This changes with [Several workspaces at once](#several-workspaces-at-once).
 
@@ -336,7 +353,7 @@ To make this possible, `Application::initialize()` registers the core services i
 
 **Limits:**
 
-- The slicer is started with the `run.pipeline` event, and reports back only when it works, with `toolpathStore.updated`. A slicing interface would let the caller get the toolpath or an error directly.
+- `ports::ISliceService` says straight away why a plate can't be sliced. If slicing fails later, the reason is only in the task list of the app and in the log, so `pistachio_cli` needs `--verbose` to show it.
 - There are no automatic tests yet that use it. A small test part in this repository would let them run without the Voron-2 repository.
 
 **Proposed:** more commands, automatic tests, and an MCP server that uses the same services. See [Pistachio-Automation](Pistachio-Automation.md).

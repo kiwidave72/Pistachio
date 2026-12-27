@@ -20,6 +20,7 @@
 #include <glm/glm.hpp>
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -33,8 +34,7 @@ namespace ports {
         // Names of the parts that are bigger than an empty plate.
         std::vector<std::string> tooBig;
 
-        // Names of the files that no model could be read from. Only filled by
-        // addPartsByFolder().
+        // Names of the files that no model could be read from, when adding parts.
         std::vector<std::string> unreadable;
     };
 
@@ -60,15 +60,20 @@ namespace ports {
         // have no mesh.
         virtual bool load(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) = 0;
 
+        // Loads the workspace as load() does, then arranges the given plate, or
+        // the first one if the file does not have it. Empty if load() fails.
+        virtual std::optional<ArrangeResult> loadAndArrange(domain::v1::WorkspaceStore& store,
+            const std::filesystem::path& filePath, const std::string& buildPlateId) = 0;
+
         // Creates the folder if needed. Returns false if writing fails.
         virtual bool save(const domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) = 0;
 
         // Adds the parts in these STL files, as many of each as the file name
-        // asks for (_x2). The files do not have to be in the STL library: a
-        // part from elsewhere keeps the location of its file, so that load()
-        // finds it again. Returns the names of the files that no model could
-        // be read from. A hidden plate is shown when parts are added to it.
-        virtual std::vector<std::string> addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
+        // asks for (_x2), and arranges the plate as arrange() does. The files
+        // do not have to be in the STL library: a part from elsewhere keeps the
+        // location of its file, so that load() finds it again. A hidden plate is
+        // shown when parts are added to it.
+        virtual ArrangeResult addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
             const std::vector<std::string>& stlPaths) = 0;
 
         // Adds the parts as addParts() does, but on one plate for each folder

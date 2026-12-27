@@ -46,8 +46,8 @@ public:
     void moveParts(const std::vector<ports::PartMove>& moves);
     void setPartVisible(const std::string& instanceId, bool visible);
     void setPlateVisible(const std::string& buildPlateId, bool visible);
-    // Leaves out hidden parts. Only shows a notice if the plate or all its parts
-    // are hidden.
+    // Slices the current plate without its hidden parts, or shows a notice that
+    // says why it can't be sliced.
     void slice();
 
     std::optional<std::string> browseStlFolder();
@@ -65,7 +65,6 @@ public:
 private:
     bool openWorkspace(const std::filesystem::path& filePath);
     bool viewsReady() const;
-    void addUnreadableToNotice(const std::vector<std::string>& fileNames);
 
     ApplicationContext& m_ctx;
     BuildPlateViews& m_views;

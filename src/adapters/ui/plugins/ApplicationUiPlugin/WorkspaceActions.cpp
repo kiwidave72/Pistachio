@@ -46,6 +46,11 @@ namespace {
             text += partCount(result.tooBig.size()) + " bigger than the build plate, left beside it:"
                 + listed(result.tooBig);
         }
+        if (!result.unreadable.empty())
+        {
+            if (!text.empty()) text += "\n";
+            text += "Not added, because Pistachio could not read a model from:" + listed(result.unreadable);
+        }
         return text;
     }
 
@@ -98,24 +103,24 @@ bool WorkspaceActions::openWorkspace(const std::filesystem::path& filePath)
 {
     if (!viewsReady()) return false;
 
-    bool loaded = false;
-    m_ctx.history()->execute(*m_ctx.workspace, "Load Workspace", [this, &filePath, &loaded]()
+    std::optional<ports::ArrangeResult> arranged;
+    m_ctx.history()->execute(*m_ctx.workspace, "Load Workspace", [this, &filePath, &arranged]()
         {
             // Scenes are refreshed by k_workspaceHistoryChanged.
-            loaded = m_ctx.workspaces()->load(*m_ctx.workspace, filePath);
-            if (loaded)
-                arrangeWithoutUndo();
+            arranged = m_ctx.workspaces()->loadAndArrange(*m_ctx.workspace, filePath,
+                m_ctx.navigation().currentBuildPlateId());
         });
 
-    if (loaded)
+    if (arranged)
     {
+        m_notice = describe(*arranged);
         m_ctx.recentWorkspaces()->add(filePath.u8string());
     }
     else
     {
         m_splash.setMessage("Could not load " + filePath.filename().u8string());
     }
-    return loaded;
+    return arranged.has_value();
 }
 
 void WorkspaceActions::save()
@@ -160,9 +165,7 @@ void WorkspaceActions::addParts(const std::vector<std::string>& stlPaths)
             if (!buildPlate) return;
 
             // Scenes are refreshed by k_workspaceHistoryChanged.
-            const auto unreadable = m_ctx.workspaces()->addParts(*m_ctx.workspace, buildPlate->Id, stlPaths);
-            arrangeWithoutUndo();
-            addUnreadableToNotice(unreadable);
+            m_notice = describe(m_ctx.workspaces()->addParts(*m_ctx.workspace, buildPlate->Id, stlPaths));
         });
 }
 
@@ -180,30 +183,13 @@ void WorkspaceActions::distributeParts(const std::vector<std::string>& stlPaths,
             if (!buildPlate) return;
 
             // Scenes are refreshed by k_workspaceHistoryChanged.
-            if (choice.platePerFolder)
-            {
-                dismissNotice();
-                const auto result = m_ctx.workspaces()->addPartsByFolder(*m_ctx.workspace, buildPlate->Id, stlPaths);
-                m_notice = describe(result);
-                addUnreadableToNotice(result.unreadable);
-            }
-            else
-            {
-                const auto unreadable = m_ctx.workspaces()->addParts(*m_ctx.workspace, buildPlate->Id, stlPaths);
-                arrangeWithoutUndo();
-                addUnreadableToNotice(unreadable);
-            }
+            auto* workspaces = m_ctx.workspaces();
+            m_notice = describe(choice.platePerFolder
+                ? workspaces->addPartsByFolder(*m_ctx.workspace, buildPlate->Id, stlPaths)
+                : workspaces->addParts(*m_ctx.workspace, buildPlate->Id, stlPaths));
         });
 
     m_views.showAllPlates();
-}
-
-void WorkspaceActions::addUnreadableToNotice(const std::vector<std::string>& fileNames)
-{
-    if (fileNames.empty()) return;
-
-    if (!m_notice.empty()) m_notice += "\n";
-    m_notice += "Not added, because Pistachio could not read a model from:" + listed(fileNames);
 }
 
 void WorkspaceActions::moveParts(const std::vector<ports::PartMove>& moves)
@@ -246,22 +232,9 @@ void WorkspaceActions::slice()
     auto* buildPlate = m_ctx.navigation().currentBuildPlate();
     if (!buildPlate) return;
 
-    if (!buildPlate->visible)
-    {
-        showNotice("Nothing to slice, because this plate is hidden");
-        return;
-    }
-
-    const auto& parts = buildPlate->modelInstances;
-    if (!parts.empty() && std::none_of(parts.begin(), parts.end(),
-        [](const auto& part) { return part && part->visible; }))
-    {
-        showNotice("Nothing to slice, because every part on this plate is hidden");
-        return;
-    }
-
-    printf("[ApplicationUi] publishing run.pipeline for plate %s\n", buildPlate->Id.c_str());
-    m_ctx.eventBus->publish("run.pipeline", buildPlate->Id);
+    printf("[ApplicationUi] slicing plate %s\n", buildPlate->Id.c_str());
+    const std::string problem = m_ctx.slicing()->start(*m_ctx.workspace, buildPlate->Id);
+    if (!problem.empty()) showNotice(problem);
 }
 
 std::optional<std::string> WorkspaceActions::browseStlFolder()

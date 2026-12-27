@@ -14,10 +14,26 @@ namespace {
     constexpr const char* k_settingsNamespace = "pistachio.UI";
     constexpr const char* k_buildVolumeKey = "views.buildVolume";
 
-    // Registered by core::Application, with its default.
+    constexpr const char* k_optimizationsNamespace = "pistachio.Optimizations";
+    constexpr const char* k_lightweightKey = "allPlates.lightweight";
+    constexpr const char* k_simplifiedPartsKey = "allPlates.simplifiedParts";
+
+    void registerOptimizations(ports::IConfigPort& config)
+    {
+        using ports::SettingInfo;
+        using ports::SettingType;
+
+        config.registerSetting(SettingInfo(k_optimizationsNamespace, k_lightweightKey, "Lighter all-plates view",
+            "Faster with many parts: no parts mirrored in the plates, and black edge lines only on selected parts. The one-plate view does not change.",
+            "3D view", SettingType::Bool, true, "", false));
+        config.registerSetting(SettingInfo(k_optimizationsNamespace, k_simplifiedPartsKey, "Simplified parts in the all-plates view",
+            "Faster with many parts: parts that are small on screen are drawn with fewer triangles. Slicing and the one-plate view always use the original parts.",
+            "3D view", SettingType::Bool, true, "", false));
+    }
+
     bool isOptimizationOn(const ports::IConfigPort& config, const char* key)
     {
-        const nlohmann::json value = config.get("pistachio.Optimizations", key);
+        const nlohmann::json value = config.get(k_optimizationsNamespace, key);
         return value.is_boolean() && value.get<bool>();
     }
 }
@@ -26,6 +42,8 @@ BuildPlateViews::BuildPlateViews(ApplicationContext& ctx)
     : m_ctx(ctx)
     , m_controller(*ctx.renderers)
 {
+    registerOptimizations(*ctx.config);
+
     const nlohmann::json shown = ctx.config->get(k_settingsNamespace, k_buildVolumeKey);
     m_buildVolumeShown = m_savedBuildVolumeShown = shown.is_boolean() && shown.get<bool>();
 }
@@ -114,9 +132,9 @@ void BuildPlateViews::update()
     m_multiPlateScene->sceneLayout().setBuildHeight(buildHeight);
     m_editableScene->sceneLayout().setBuildVolumeShown(m_buildVolumeShown);
     m_multiPlateScene->sceneLayout().setBuildVolumeShown(m_buildVolumeShown);
-    m_multiPlateScene->setLightweight(isOptimizationOn(*m_ctx.config, "allPlates.lightweight"));
+    m_multiPlateScene->setLightweight(isOptimizationOn(*m_ctx.config, k_lightweightKey));
     m_multiPlateScene->setMeshLodService(
-        isOptimizationOn(*m_ctx.config, "allPlates.simplifiedParts") ? m_ctx.meshLod() : nullptr);
+        isOptimizationOn(*m_ctx.config, k_simplifiedPartsKey) ? m_ctx.meshLod() : nullptr);
 
     // The project panel and the viewport only change navigation(); this is what
     // makes the 3D scenes follow it. Leaves the camera where it is.

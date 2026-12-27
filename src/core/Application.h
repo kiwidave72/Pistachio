@@ -83,9 +83,6 @@ namespace core {
         void loadFileThreaded(const std::string& filepath);
         void meshLoadFileThreaded(const std::string& filepath);
 
-        void initializeConfigToolhead(int index);
-        void initializeConfigFilament(int index,std::string name);
-        
         ports::IFileLoaderPort* findLoaderForFile(const std::string& filepath);
         ports::IExporterPort* findExporterForFormat(const std::string& format);
 

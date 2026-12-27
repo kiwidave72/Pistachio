@@ -39,6 +39,18 @@ namespace {
         return {};
     }
 
+    // Empty if there are no plates.
+    std::string firstBuildPlateId(const domain::v1::Workspace& ws)
+    {
+        for (const auto* project : ws.projects)
+        {
+            if (!project) continue;
+            for (const auto* plate : project->buildPlates)
+                if (plate) return plate->Id;
+        }
+        return {};
+    }
+
     // Null if not found.
     domain::v1::BuildPlate* findPlateOfPart(const domain::v1::Workspace& ws, const std::string& instanceId)
     {
@@ -211,6 +223,19 @@ bool WorkspaceService::load(domain::v1::WorkspaceStore& store, const std::filesy
     return true;
 }
 
+std::optional<ports::ArrangeResult> WorkspaceService::loadAndArrange(domain::v1::WorkspaceStore& store,
+    const std::filesystem::path& filePath, const std::string& buildPlateId)
+{
+    if (!load(store, filePath)) return std::nullopt;
+
+    std::string plateId = buildPlateId;
+    store.read([&](const domain::v1::Workspace& ws)
+        {
+            if (!findBuildPlate(ws, plateId).plate) plateId = firstBuildPlateId(ws);
+        });
+    return arrange(store, plateId);
+}
+
 bool WorkspaceService::save(const domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath)
 {
     try {
@@ -337,15 +362,16 @@ std::vector<std::unique_ptr<domain::v1::ModelInstance>> WorkspaceService::create
     return added;
 }
 
-std::vector<std::string> WorkspaceService::addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
+ports::ArrangeResult WorkspaceService::addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
     const std::vector<std::string>& stlPaths)
 {
+    ports::ArrangeResult result;
     std::vector<std::string> unreadable;
     auto added = createParts(stlPaths, unreadable);
 
     store.commit([&](domain::v1::Workspace& ws)
         {
-            auto* plate = findBuildPlate(ws, buildPlateId).plate;
+            const auto [project, plate] = findBuildPlate(ws, buildPlateId);
             if (!plate)
             {
                 printf("[WorkspaceService] addParts: no build plate %s\n", buildPlateId.c_str());
@@ -353,8 +379,10 @@ std::vector<std::string> WorkspaceService::addParts(domain::v1::WorkspaceStore& 
             }
             if (!added.empty()) plate->visible = true;
             std::move(added.begin(), added.end(), std::back_inserter(plate->modelInstances));
+            result = arrangeBuildPlate(*project, *plate, m_cache);
         });
-    return unreadable;
+    result.unreadable = std::move(unreadable);
+    return result;
 }
 
 ports::ArrangeResult WorkspaceService::addPartsByFolder(domain::v1::WorkspaceStore& store,
