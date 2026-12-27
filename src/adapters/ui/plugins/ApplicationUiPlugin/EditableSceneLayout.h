@@ -224,7 +224,9 @@ public:
             }
             m_axisArrows.render(shader, cameraContext, m_instanceOffset);
         }
-        renderParts(shader, cameraContext);
+        for (auto& part : m_parts)
+            if (part.model->isInView(cameraContext, m_instanceOffset))
+                part.model->render(shader, cameraContext, m_instanceOffset);
     }
 
     // Draws the plate that render() leaves out when the camera is below it.
@@ -236,6 +238,8 @@ public:
             [&] { m_plateModel->render(shader, cameraContext, m_plateOffset); });
     }
 
+    // For the reflection in the plate, so without the plate itself, but with the
+    // parts outside the view.
     void renderParts(GLuint shader, const domain::v1::RenderCameraContext& cameraContext)
     {
         for (auto& part : m_parts) part.model->render(shader, cameraContext, m_instanceOffset);
@@ -244,7 +248,9 @@ public:
     // Parts only, the build plate has no edge lines.
     void renderPartEdges(PartEdgeRenderer& edges, const domain::v1::RenderCameraContext& cameraContext)
     {
-        for (auto& part : m_parts) part.model->renderEdges(edges, cameraContext, m_instanceOffset);
+        for (auto& part : m_parts)
+            if (part.model->isInView(cameraContext, m_instanceOffset))
+                part.model->renderEdges(edges, cameraContext, m_instanceOffset);
     }
 
     void renderPlinths(PlatePlinths& plinths)
