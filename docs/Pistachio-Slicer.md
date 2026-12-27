@@ -14,7 +14,7 @@ Instead, Kinetica converts geometry into machine-independent motion representati
 - Streaming motion systems
 - Simulation backends
 
-The planar slicer runs today, up to walls and infill. It does not write G-code yet. [Pipeline Overview](#pipeline-overview) lists what is built and what is planned.
+The planar slicer runs today, up to walls, infill, solid layers and bridges. It does not write G-code yet. [Pipeline Overview](#pipeline-overview) lists what is built, and [Left to do](#left-to-do) what is not.
 
 Sections marked **Proposed** are not decided yet.
 
@@ -124,14 +124,14 @@ The phase numbers match the ones in the code (`src/adapters/plugins/ToolpathEngi
 | 5R Topology repair | Replaces a broken layer with a copy of its neighbor | Built |
 | 6a Walls | Generates the wall paths | Built |
 | 6b Infill | Fills the inside, then combines all parts into one toolpath for the viewer | Built |
-| 6c Solid top and bottom layers | Fills the first and last layers of a surface completely | Built |
+| 6c Solid top and bottom layers | Fills the first and last layers of a surface completely, as bridges where nothing holds them | Built |
 | 6d Supports | Holds up overhangs | Planned |
 | 6e Skirt or brim | Primes the nozzle, or helps the part stick to the bed | Planned |
 | 7 Motion planning | Orders the paths and adds the travel moves between them | Planned |
 | 8 Motion validation | Checks that the machine can follow the paths | Planned |
 | 9 Backend compilation | Writes G-code or other machine output | Planned |
 
-So nine phases run today, 0 to 6b. The order of 6c, 6d and 6e is **proposed**.
+So phases 0 to 6c run today. The order of 6d and 6e is **proposed**.
 
 ## Which settings each phase uses
 
@@ -144,6 +144,7 @@ So nine phases run today, 0 to 6b. The order of 6c, 6d and 6e is **proposed**.
 | 4, 5, 5R | Nothing else |
 | 6a Walls | Wall count, nozzle size, extrusion width |
 | 6b Infill | The walls, nozzle size, extrusion width, infill density, infill angle |
+| 6c Solid layers and bridges | The walls and infill of the layers around it, number of top and bottom layers, layer heights, and all settings of 6b |
 
 Phases 0 to 5R never look at the nozzle. [Preparing parts early](#preparing-parts-early) builds on this.
 
@@ -156,8 +157,40 @@ Phases 0 to 5R never look at the nozzle. [Preparing parts early](#preparing-part
 
 ## Known gaps in the built phases
 
-- **Top and bottom layers:** the settings exist, but no phase reads them.
 - **Infill choice:** the infill type setting is read, but only rectilinear exists. Any other name is refused with a message.
+- **Speeds:** the settings exist, but no phase reads them.
+
+## Left to do
+
+**From Dave, 2026-12-27:** stop after bridges for now. This is what is left before Kinetica can make a print like PrusaSlicer's. The order is **proposed**.
+
+**To get a first print**
+
+| What | Why |
+| --- | --- |
+| Extrusion amounts | Every line has a placeholder today. The amount follows from line width, layer height and filament diameter |
+| Speeds | The settings exist, but the toolpath has no speeds |
+| Travel moves and retraction (phase 7) | Paths are not connected yet, and their order is not planned |
+| Seams | Every wall starts wherever its outline starts |
+| Skirt or brim (6e) | Primes the nozzle and helps parts stick |
+| G-code output (phase 9) | With the start and end code of the printer, temperatures and fan |
+
+**To print better**
+
+| What | Why |
+| --- | --- |
+| Supports (6d) | Overhangs are printed in the air |
+| Gap fill | Nothing is printed where less than one line fits between the innermost walls |
+| Bridge flow, speed and cooling | Bridges are printed like other solid lines |
+| Overhanging walls | They are not marked, so they can't be printed slower |
+| Walls of variable width | PrusaSlicer's profile uses them by default (Arachne). The A/B test turns them off |
+| More infill types | Only straight lines exist |
+
+**Small differences from PrusaSlicer**, found with the [A/B tests](Pistachio-ABTesting.md#the-solid-layers-of-25-models)
+
+- Narrow solid strips: the slicers keep different ones when they are about one line wide.
+- Infill follows the walls for longer. PrusaSlicer stops after 12 mm (`infill_anchor_max`), which may be the reason.
+- Flat faces exactly in the middle of a layer: the slicers pick different sides.
 
 ---
 
@@ -477,7 +510,7 @@ Convert geometry into machine-independent motion.
 | 6d Supports: find overhangs and build removable material under them | Planned |
 | 6e Skirt or brim: draw loops around the first layer | Planned |
 
-The toolpath format already has move types for skin, support, skirt and travel. Only skin is produced so far.
+The toolpath format already has move types for skin, support, skirt and travel. Only skin and bridges are produced so far.
 
 ## Walls
 
@@ -496,7 +529,7 @@ The toolpath format already has move types for skin, support, skirt and travel. 
 - The part with nothing in the layer right above it is the top surface. It has its own move type, `TopSkin`.
 - Solid lines are as far apart as walls, and turn 90° on every other layer. They press into the innermost wall by a quarter of that distance, and so does infill.
 - Parts narrower than one line get infill instead.
-- **Not built yet:** gap fill. Where the innermost walls leave less than a line of space, nothing is printed.
+- There is no gap fill yet, so nothing is printed where the innermost walls leave less than a line of space.
 
 ## Bridges
 
@@ -505,7 +538,7 @@ The toolpath format already has move types for skin, support, skirt and travel. 
 - **Over air:** it tries a direction every 5°, and takes the one where the most lines rest on something at both ends. If directions are equally good, the one with the shortest way across wins. The bridge reaches 2 mm onto what holds it.
 - **Over infill:** the lines cross the infill lines below. The bridge reaches as far as the distance between two infill lines, so that every end rests on one.
 - An overhang that is held on one side only is no bridge, and is printed as a normal solid layer.
-- **Not built yet:** thicker lines, slower speed and more cooling, which PrusaSlicer uses for bridges. That needs speeds and extrusion amounts first.
+- Bridges have no flow, speed or cooling of their own yet. That needs speeds and extrusion amounts first.
 
 ## Input
 
@@ -575,6 +608,8 @@ struct Toolpath
 - WallGenerationPhase
 - InfillRegionPhase
 - RectilinearInfillStrategy
+- SolidLayersPhase
+- BridgePhase
 
 Planned:
 

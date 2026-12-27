@@ -355,7 +355,7 @@ The colors are the ones of PrusaSlicer's own preview, so that the two are easy t
 | Light green | Wipe tower |
 | Grey | Anything else |
 
-Kinetica only makes outer walls, inner walls and infill so far. An A/B test still counts top solid infill and bridges as solid layers, and support interface as support.
+Kinetica makes outer walls, inner walls, infill, solid infill, top solid infill and bridges so far. An A/B test counts top solid infill and bridges as solid layers, and support interface as support.
 
 **Current limits:** only text G-code from PrusaSlicer can be read. Travel moves are not shown. The grid has the bed size from Pistachio's own settings, not from the file.
 
