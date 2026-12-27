@@ -356,7 +356,7 @@ No PrusaSlicer setting was found for several gantries or rotary axes, so those p
 5. **Prusa adapter, overrides:** add the settings in the table one at a time, each with a test that it arrives.
 6. **Choosing a printer for a workspace:** the choice is saved in the workspace.
 
-Reading Prusa's G-code into a toolpath comes after step 3. Running PrusaSlicer and reading its G-code are steps 2 and 3 of the order of work in [Pistachio-Design](Pistachio-Design.md#order-of-work-proposed).
+Comparing the two slicers is in [Pistachio-ABTesting](Pistachio-ABTesting.md). Running PrusaSlicer and reading its G-code are steps 2 and 3 of the order of work in [Pistachio-Design](Pistachio-Design.md#order-of-work-proposed).
 
 After that: several toolheads (needs a toolhead for each part, and layers matched by height), then several gantries and multi-axis.
 

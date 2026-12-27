@@ -11,11 +11,21 @@
 // the plate can be sliced.
 // -----------------------------------------------------------------------
 
+#include "domain/Toolpath.h"
 #include "domain/WorkspaceStore.h"
 
+#include <functional>
 #include <string>
 
 namespace ports {
+
+    struct SliceResult
+    {
+        // Why it did not work, in words for the user. Empty if it did.
+        std::string problem;
+        domain::v1::Toolpath toolpath;
+    };
+    using SliceCallback = std::function<void(SliceResult)>;
 
     class ISlicingEngine
     {
@@ -29,6 +39,11 @@ namespace ports {
         // and publishes "toolpathStore.updated" on the UI thread. If not, the
         // task fails with the reason as its message, and nothing is published.
         virtual void start(const domain::v1::WorkspaceStore& store, const std::string& buildPlateId) = 0;
+
+        // The same, but the result goes to onResult only, so what the app
+        // shows stays as it is. It is called once, on the UI thread.
+        virtual void start(const domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
+            SliceCallback onResult) = 0;
     };
 
 } // namespace ports
