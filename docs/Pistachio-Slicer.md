@@ -151,12 +151,13 @@ Phases 0 to 5R never look at the nozzle. [Preparing parts early](#preparing-part
 
 - Line width is nozzle size × extrusion width %. The defaults are 0.2 mm and 112%, which gives 0.224 mm.
 - Walls and infill both use that width for their spacing.
+- Printer profiles are planned in [Pistachio-Profiles](Pistachio-Profiles.md), which also shows why the walls are spaced differently from PrusaSlicer's.
 - Only the first toolhead's nozzle and extrusion width are used, although each toolhead has its own settings. Nothing records which toolhead prints a part.
 
 ## Known gaps in the built phases
 
 - **Top and bottom layers:** the settings exist, but no phase reads them.
-- **Infill choice:** the setting for the infill type is not read. Rectilinear is always used.
+- **Infill choice:** the infill type setting is read, but only rectilinear exists. Any other name is refused with a message.
 
 ---
 
