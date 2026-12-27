@@ -314,7 +314,7 @@ These wait until Pistachio does something with them: speeds, temperatures, retra
 A few overrides are needed for the test itself, not for a Pistachio setting. They go in a separate, named list:
 
 - **Text G-code:** this profile makes binary G-code, which our comparison can't read. An output name that ends in `.gcode` is enough to get text.
-- **Matched test:** Kinetica has no top and bottom layers, supports or walls of variable width yet, so turn those off and use `perimeter_generator = classic`.
+- **Matched test:** Kinetica has no top and bottom layers, supports or walls of variable width yet, so turn those off and use `perimeter_generator = classic`. Prusa's ABS preset also makes the part 0.22 % bigger, because ABS shrinks (`filament_shrinkage_compensation_xy` and `_z`). Set both to 0.
 
 ### Traps
 
@@ -335,6 +335,8 @@ With the same settings, the walls will not line up:
 | PrusaSlicer 2.7.2 (measured in its G-code) | 0.181 mm |
 
 PrusaSlicer treats a line as having rounded sides, and moves the lines closer so that they press together. The distance is `width - layer height x (1 - pi/4)`. Kinetica places them a full width apart, which would leave small gaps between walls. This is worth changing in Kinetica, and should not be hidden in the adapter.
+
+**The layer count differs too.** Plate 2 of the cube workspace, 30 mm high with 0.2 mm layers, gets 150 layers from PrusaSlicer and 149 from Kinetica. Kinetica cuts at the top of each layer (`SlicingPhase.cpp`), so the last cut is right at the top of the part and is lost. PrusaSlicer cuts in the middle of a layer.
 
 ## Two kinds of A/B test
 

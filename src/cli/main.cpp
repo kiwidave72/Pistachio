@@ -304,12 +304,12 @@ namespace {
         {
             auto& prusa = require<ports::IExternalSlicer>(services, "external slicer");
             const auto start = std::chrono::steady_clock::now();
-            const ports::ExternalSliceResult result = prusa.slice(store, plate.Id,
-                std::filesystem::path(options.prusaGcode).u8string());
+            const std::string gcodeFile = std::filesystem::path(options.prusaGcode).u8string();
+            const ports::ExternalSliceResult result = prusa.slice(store, plate.Id, gcodeFile);
             if (!result.problem.empty()) throw std::runtime_error(result.problem);
             const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
             fprintf(out, "Sliced %s with %s in %.1f s\nSaved %s\nSaved %s\n", plate.name.c_str(),
-                prusa.name().c_str(), seconds.count(), options.prusaGcode.c_str(), result.settingsFile.c_str());
+                prusa.name().c_str(), seconds.count(), gcodeFile.c_str(), result.settingsFile.c_str());
         }
     }
 
