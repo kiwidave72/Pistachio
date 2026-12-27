@@ -407,6 +407,12 @@ private:
                                 solidLayers.run(walls, item.layerIdx, region);
                             }
                         });
+                    core::parallelFor(regions.size(), [&](size_t start, size_t end)
+                        {
+                            const kinetica::BridgePhase bridges(*m_config);
+                            for (size_t instIdx = start; instIdx < end; ++instIdx)
+                                bridges.run(ctx->wallData[instIdx].wallResults, regions[instIdx]);
+                        });
 
                     std::atomic<size_t> completed{ 0 };
                     progress->fraction.store(totalLayers > 0 ? 0.f : 1.f);
@@ -431,8 +437,7 @@ private:
                                 tpLayer.z = topoLayer.z;
                                 tpLayer.segments = wallResult.segments;
 
-                                const auto infillRegion = bridges.run(ctx->wallData[item.instIdx].wallResults,
-                                    regions[item.instIdx], item.layerIdx);
+                                const auto& infillRegion = regions[item.instIdx][item.layerIdx];
                                 auto bridgeSegments = bridges.fill(infillRegion, topoLayer.z);
                                 tpLayer.segments.insert(tpLayer.segments.end(), bridgeSegments.begin(), bridgeSegments.end());
 

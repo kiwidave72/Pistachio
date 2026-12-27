@@ -26,16 +26,20 @@ namespace kinetica {
     public:
         explicit BridgePhase(const ports::IConfigPort& config);
 
-        // The region of this layer, with its bridges taken out of the solid
-        // parts and the infill. `layers` and `regions` are those of the whole
-        // part, from the bottom up.
-        domain::v1::InfillRegion run(const std::vector<domain::v1::WallGenerationResult>& layers,
-            const std::vector<domain::v1::InfillRegion>& regions, size_t layerIndex) const;
+        // Takes the bridges of every layer out of its solid parts and infill.
+        // `layers` and `regions` are those of the whole part, from the bottom
+        // up. A bridge also covers some infill and so holds the layer above it,
+        // which is why the layers can't be done separately.
+        void run(const std::vector<domain::v1::WallGenerationResult>& layers,
+            std::vector<domain::v1::InfillRegion>& regions) const;
 
         // The lines for region.bridges.
         std::vector<domain::v1::ToolpathSegment> fill(const domain::v1::InfillRegion& region, float z) const;
 
     private:
+        void run(const domain::v1::WallGenerationResult& wallsBelow, const domain::v1::InfillRegion& regionBelow,
+            domain::v1::InfillRegion& region, int layerIndex) const;
+
         LayerHeights m_heights;
         float m_extrusionWidth = 0.0f;
         float m_density = 0.0f;   // of the infill, %

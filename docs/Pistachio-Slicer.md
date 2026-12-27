@@ -189,6 +189,8 @@ Phases 0 to 5R never look at the nozzle. [Preparing parts early](#preparing-part
 **Small differences from PrusaSlicer**, found with the [A/B tests](Pistachio-ABTesting.md#the-solid-layers-of-25-models)
 
 - Narrow solid strips: the slicers keep different ones when they are about one line wide.
+- In some places PrusaSlicer goes one layer further with solid.
+- Bridges over infill: PrusaSlicer seems to end each line on an infill line. Kinetica reaches the same distance everywhere.
 - Infill follows the walls for longer. PrusaSlicer stops after 12 mm (`infill_anchor_max`), which may be the reason.
 - Flat faces exactly in the middle of a layer: the slicers pick different sides.
 
@@ -533,10 +535,10 @@ The toolpath format already has move types for skin, support, skirt and travel. 
 
 ## Bridges
 
-`BridgePhase` finds the solid parts with nothing or only infill below them, and gives those lines the move type `Bridge`. Parts narrower than 3 lines are left as they are.
+`BridgePhase` finds the solid parts with nothing or only infill below them, and gives those lines the move type `Bridge`. The layers are done from the bottom up, because a bridge holds the layer above it.
 
 - **Over air:** it tries a direction every 5°, and takes the one where the most lines rest on something at both ends. If directions are equally good, the one with the shortest way across wins. The bridge reaches 2 mm onto what holds it.
-- **Over infill:** the lines cross the infill lines below. The bridge reaches as far as the distance between two infill lines, so that every end rests on one.
+- **Over infill:** the lines cross the infill lines below. The bridge reaches 1.5 mm further than the gap. Gaps narrower than 3 lines are left as they are.
 - An overhang that is held on one side only is no bridge, and is printed as a normal solid layer.
 - Bridges have no flow, speed or cooling of their own yet. That needs speeds and extrusion amounts first.
 

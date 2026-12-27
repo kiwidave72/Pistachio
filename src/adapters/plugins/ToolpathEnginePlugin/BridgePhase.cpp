@@ -16,12 +16,17 @@ namespace kinetica {
         using Clipper2Lib::Intersect;
         using Clipper2Lib::Paths64;
 
-        // Parts that hang over by less than this many lines are held well
-        // enough by the lines next to them.
-        constexpr double k_fewestLines = 3.0;
+        // Narrower parts are printed as before. Over infill, the solid parts
+        // next to them hold them well enough. In lines.
+        constexpr double k_fewestLinesOverAir = 1.0;
+        constexpr double k_fewestLinesOverInfill = 3.0;
 
         // How far a bridge over air reaches onto what holds it. mm
         constexpr double k_anchor = 2.0;
+
+        // The same over infill. PrusaSlicer runs each line up to the next line
+        // of infill, which is about this far. mm
+        constexpr double k_infillAnchor = 1.5;
 
         // Directions that are tried for a bridge over air. Degrees
         constexpr int k_angleStep = 5;
@@ -141,31 +146,35 @@ namespace kinetica {
     {
     }
 
-    domain::v1::InfillRegion BridgePhase::run(const std::vector<domain::v1::WallGenerationResult>& layers,
-        const std::vector<domain::v1::InfillRegion>& regions, size_t layerIndex) const
+    void BridgePhase::run(const std::vector<domain::v1::WallGenerationResult>& layers,
+        std::vector<domain::v1::InfillRegion>& regions) const
     {
-        domain::v1::InfillRegion region = regions[layerIndex];
-
         // The first layer lies on the bed.
-        if (layerIndex == 0 || (region.solid.empty() && region.topSkin.empty())) return region;
+        for (size_t index = 1; index < regions.size(); ++index)
+            run(layers[index - 1], regions[index - 1], regions[index], static_cast<int>(index));
+    }
+
+    void BridgePhase::run(const domain::v1::WallGenerationResult& wallsBelow,
+        const domain::v1::InfillRegion& regionBelow, domain::v1::InfillRegion& region, int layerIndex) const
+    {
+        if (region.solid.empty() && region.topSkin.empty()) return;
 
         const float z = region.solid.empty() ? region.topSkin.front().front().z : region.solid.front().front().z;
         Paths64 solid = toPaths(region.solid);
         Paths64 top = toPaths(region.topSkin);
         Paths64 infill = toPaths(region.polygons);
 
-        const Paths64 below = toPaths(layers[layerIndex - 1].material);
-        const Paths64 infillBelow = toPaths(regions[layerIndex - 1].polygons);
+        const Paths64 below = toPaths(wallsBelow.material);
+        const Paths64 infillBelow = toPaths(regionBelow.polygons);
 
         // Without infill, the space inside the part below is air too.
         const bool hasInfill = m_density > 0.0f;
         const Paths64 support = hasInfill ? below : Difference(below, infillBelow, FillRule::NonZero);
 
-        // Only gaps that need it, and a little further onto what holds them.
-        const auto widened = [&](const Paths64& gap, const Paths64& within, double anchor)
+        // A little further, onto what holds the bridge.
+        const auto widened = [](const Paths64& gap, const Paths64& within, double anchor)
             {
-                const Paths64 wide = withoutNarrowParts(gap, m_extrusionWidth * k_fewestLines);
-                return wide.empty() ? wide : Intersect(offset(wide, anchor), within, FillRule::NonZero);
+                return gap.empty() ? gap : Intersect(offset(gap, anchor), within, FillRule::NonZero);
             };
         const auto add = [&](const Paths64& bridge, float angle)
             {
@@ -185,7 +194,7 @@ namespace kinetica {
         Paths64 anySolid = solid;
         anySolid.insert(anySolid.end(), top.begin(), top.end());
         const Paths64 air = withoutNarrowParts(Difference(anySolid, support, FillRule::NonZero),
-            m_extrusionWidth * k_fewestLines);
+            m_extrusionWidth * k_fewestLinesOverAir);
         for (const Paths64& gap : separateParts(air))
         {
             const auto angle = bestAngle(gap, support, m_extrusionWidth);
@@ -196,18 +205,18 @@ namespace kinetica {
             if (!bridge.empty()) add(bridge, *angle);
         }
 
-        // Over infill, far enough to reach the next line of it.
+        // Over infill.
         if (hasInfill && m_density < 100.0f)
         {
-            const Paths64 bridge = widened(Intersect(solid, infillBelow, FillRule::NonZero), fillable(),
-                m_extrusionWidth / (m_density / 100.0f));
-            if (!bridge.empty()) add(bridge, turnedAngle(m_angle, static_cast<int>(layerIndex)));
+            const Paths64 gap = withoutNarrowParts(Intersect(solid, infillBelow, FillRule::NonZero),
+                m_extrusionWidth * k_fewestLinesOverInfill);
+            const Paths64 bridge = widened(gap, fillable(), k_infillAnchor);
+            if (!bridge.empty()) add(bridge, turnedAngle(m_angle, layerIndex));
         }
 
         region.solid = toPolygons(solid, z);
         region.topSkin = toPolygons(top, z);
         region.polygons = toPolygons(infill, z);
-        return region;
     }
 
     std::vector<domain::v1::ToolpathSegment> BridgePhase::fill(const domain::v1::InfillRegion& region, float z) const
