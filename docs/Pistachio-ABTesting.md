@@ -123,6 +123,23 @@ Known differences that are left:
 - `z_motor_mount_a_x2` at 10.4 mm: the part has flat faces exactly in the middle of the layer. Kinetica gets the shape below them, and PrusaSlicer another one.
 - `pinda_adapter` at 9.6 mm: a slit of about 0.1 mm, right at the limit, is open in Kinetica and closed in PrusaSlicer.
 
+## The solid layers of 25 models
+
+The same models and settings, with 20 % infill and 4 solid layers at the top and bottom:
+
+| | Lowest score | Solid lines without a match |
+| --- | --- | --- |
+| Solid near missing material | 61.6 % | 11.6 % |
+| Also solid near a wall that moves sideways | 87.1 % | 3.3 % |
+
+What is left, as shares of that 3.3 %:
+
+- **About 60 %, narrow strips.** The slicers don't keep the same ones when they are about one line wide.
+- **26 %, bridges.** PrusaSlicer's first solid layer over infill reaches up to 2 mm further.
+- **The rest:** mostly places where PrusaSlicer goes one layer further.
+
+Our infill is 12 % longer in total. It follows the walls for longer than PrusaSlicer's.
+
 ## Traps
 
 - **Parts that touch.** PrusaSlicer gets the whole plate as one object, but Kinetica slices each part on its own and gives each its own walls. The three color parts of the emblem cube have 42.6 m of outer walls in Kinetica and 25.3 m in PrusaSlicer. Test one part, or parts that don't touch, until the adapter sends separate parts.
