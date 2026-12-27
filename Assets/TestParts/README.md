@@ -22,7 +22,7 @@ What it asks of the slicer and the printer:
 - The surface rises at most 3 mm above the nozzle tip within 25 mm of it, and 6 mm across the whole part. Compare this with the space around your own nozzle before printing.
 - If all layers bend evenly from the bed up, a 0.2 mm layer becomes 0.15 mm under the hollow and 0.25 mm under the hill. That is too thick for a 0.2 mm nozzle, so use 0.4 mm.
 
-Sliced flat at 0.2 mm, it should give 74 layers with paths, plus an empty one exactly at the top, and 147 closed loops. The slicer also reports about 27 open chains. Those are specks shorter than 0.05 mm around the hole and the rounded corners, not gaps in the part.
+Sliced flat at 0.2 mm, it should give 75 layers and 148 closed loops. The slicer also reports 2 open chains. Those are specks shorter than 0.05 mm, not gaps in the part.
 
 To change the shape, edit and run `make_non_planar_test.py`. For example, this makes a part twice as steep (about 28 degrees), for testing collision checks:
 

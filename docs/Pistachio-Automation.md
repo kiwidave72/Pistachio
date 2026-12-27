@@ -2,7 +2,9 @@
 
 This document covers testing Pistachio automatically, letting Claude or another tool query and control a running app, and querying several apps on different machines. Start with [Pistachio-Design](Pistachio-Design.md) for the overall picture.
 
-**Everything here is proposed and none of it is built**, except where it says "today". Statements about the code were checked by reading it in December 2026.
+**The plan here is proposed and none of it is built**, except where it says "today" or "built". Statements about the code were checked by reading it in December 2026.
+
+**Built since this was written:** the [A/B tests](Pistachio-ABTesting.md). `pistachio_cli` can slice a folder of models with our slicer and with PrusaSlicer, and save the differences as JSON. That covers testing the slicer. Testing the app itself is still open, see [A smaller first version for testing](#a-smaller-first-version-for-testing).
 
 ## The questions behind this
 
@@ -27,9 +29,10 @@ Claude builds the app in the cloud, clicks it with a scripted mouse, and checks 
 | The app's state (selection, part positions, undo) has to be guessed from pictures and logs | State as JSON, from `pistachio_cli` or MCP |
 | Clicks use screen positions, so they break when the layout changes | Commands instead of clicks, where the button itself is not what is being tested |
 | Speed and feel on a real graphics card cannot be judged | Nothing here. This needs a real machine |
+| The cloud has no PrusaSlicer 3.0, so A/B tests only run on the laptop | Nothing here |
 | The cloud uses another compiler, so problems specific to Visual Studio builds are missed | Running the same tests on a Visual Studio build |
 
-There are no automatic tests of workspaces, plates or slicing. The tests in `src/tests` cover sketch constraints only, and `CMakeLists.txt` does not build them.
+There are no automatic tests of workspaces, plates or slicing that pass or fail by themselves. An A/B test measures differences, but does not decide if they are too big. The tests in `src/tests` cover sketch constraints only, and `CMakeLists.txt` does not build them.
 
 ## Which tool for which job
 
@@ -46,11 +49,11 @@ So the real app still has to be clicked. Problems such as missed clicks, the Par
 
 ## Step 1: extend the command line
 
-[`pistachio_cli`](Pistachio-Core.md#command-line) can already open a workspace, list its plates, arrange and slice one plate, and save the workspace or the toolpath. The services behind most of the missing commands exist already:
+[`pistachio_cli`](Pistachio-Core.md#command-line) can already open a workspace, list its plates, arrange and slice one plate, save the workspace or the toolpath, slice with PrusaSlicer, and run A/B tests. The services behind most of the missing commands exist already:
 
 | New command | Uses | Notes |
 | --- | --- | --- |
-| Create a workspace | `IWorkspaceService::createNew()` | Today a workspace file is always required |
+| Create a workspace | `IWorkspaceService::createNew()` | Today a workspace file is always required, except for `--ab-models` |
 | Add parts | `IWorkspaceService::addParts()` | It also arranges the plate. It returns the names of files that no model could be read from, so the command must report them |
 | Add parts with a plate for each folder | `IWorkspaceService::addPartsByFolder()` | The same as [dropping several models](Pistachio-Core.md#dropping-several-models) |
 | Undo and redo | `IWorkspaceHistory` | See below |
@@ -74,6 +77,7 @@ The names and the format are only an example.
 - The test parts must be small STL files kept in this repository, so the tests do not need the Voron-2 repository.
 - Compare positions with a small tolerance, and find parts and plates by name.
 - Tests need their own settings and scan cache, so they do not change yours.
+- The A/B tests can become automatic tests too, once there are [limits that fail a test](Pistachio-ABTesting.md#next). They need PrusaSlicer 3.0, or saved G-code from it (`--ab-gcode`).
 - Running them on every change needs a build server, for example GitHub Actions on Windows with Visual Studio. The repository has none today.
 
 This also finishes step 7 of the July plan, the headless test target.
@@ -109,10 +113,23 @@ Later versions could also make changes: load, add parts, arrange, slice, undo. T
 **Things to get right:**
 
 - **Threads.** Requests arrive on the server's own thread, but the app changes its workspace on the UI thread. Some calls return pointers that undo and load make invalid. So the plugin should hand each request to the main thread and wait for the answer. There is no general way to do that yet. `TaskRunner` only runs the callbacks of finished tasks there.
-- **Slicing** goes through `ISliceService`, which says why a plate can't be sliced. It does not return the reason if slicing fails later, see the limits under [Command line](Pistachio-Core.md#command-line).
+- **Slicing** goes through `ISliceService`, which says straight away why a plate can't be sliced. A caller that passes a callback also gets the reason if slicing fails later, but then the app does not show the toolpath.
 - **Unloading.** The server has to stop, and finish its open requests, before its DLL is unloaded.
 - **Loading.** Every plugin in the services folder is loaded by both the app and `pistachio_cli`. The server must therefore stay off until a setting turns it on.
 - **Several workspaces.** Requests should name the workspace from the start, see [Several workspaces at once](Pistachio-Core.md#several-workspaces-at-once).
+
+### A smaller first version for testing
+
+**From Dave, 27 December 2026:** an MCP service may be the better way to test. It could use a trusted connection to the laptop, to speed up testing and development, or a few copies of Pistachio could run in the cloud.
+
+**Proposed** answer, not decided yet:
+
+- **Do both with one service.** The same plugin runs on the laptop and in the cloud.
+- **Start with what testing needs:** load a workspace, slice, read the state, and take a screenshot. So this version makes changes from the start, unlike the read-only one above. Hiding a part and similar commands can follow.
+- **In the cloud:** Pistachio already runs there as a Windows build under Wine. Try two or three copies at once, each with its own folder for settings and its own port. This has not been tried. It suits most feature tests, and leaves the laptop free.
+- **On the laptop:** still needed for the Visual Studio build, the real graphics card and PrusaSlicer 3.0. Work there is started with Dave's approval, and the service only accepts connections from the laptop itself. Nothing is opened to the internet.
+- **The slicer** does not need MCP. The command line tests it already.
+- **The hub** can wait until there are many copies to manage.
 
 ### How Claude would reach it
 
@@ -162,14 +179,17 @@ Anyone who can reach the server can read the workspace, and later control the ap
 ## Order of work
 
 1. **Command line:** the new commands, state as JSON, then the automatic tests.
-2. **MCP plugin:** read-only and on the same computer. Then changes, errors and screenshots.
+2. **MCP plugin:** read-only and on the same computer. Then changes, errors and screenshots. Or [the smaller version for testing](#a-smaller-first-version-for-testing), which has changes and screenshots from the start, and could come before step 1.
 3. **Hub:** a version of Pistachio that keeps running without a window, then the hub and its sign-in.
 
 Each step is useful without the next one. The JSON from step 1 can be reused by the other two.
 
 ## Open questions
 
-- Does this come before or after separating Rootstock and the slicing interface? See the order of work in [Pistachio-Design](Pistachio-Design.md#order-of-work-proposed).
+- Do we build the MCP service for testing next, before extending the command line?
+- Can the first version make changes, or does it start read-only?
 - Is the hub part of this repository, or a project of its own?
 - Which sign-in should the hub use?
 - Is there a real need for several machines soon? If not, step 3 can wait without affecting steps 1 and 2.
+
+**Answered:** whether this comes before or after separating Rootstock and the slicing interface. Both are done now, so nothing in the way is left.

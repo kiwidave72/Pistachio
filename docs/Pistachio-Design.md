@@ -10,11 +10,13 @@ Pistachio is a framework for building a new kind of slicer, one that can grow to
 
 | Area | What it is for | Status |
 | --- | --- | --- |
-| Slicer | Our own slicing engine, Kinetica, and a way to compare it with other slicers | Basic slicer and toolpath viewer work. PrusaSlicer G-code can be opened, Kinetica does not write any yet |
+| Slicer | Our own slicing engine, Kinetica, and a way to compare it with other slicers | Kinetica makes walls, infill, solid layers and bridges, close to PrusaSlicer's in [tests with 25 models](Pistachio-ABTesting.md#the-solid-layers-of-25-models). It does not write G-code yet, so it can't be printed from. PrusaSlicer's G-code can be opened |
 | Library | The source of truth for STL files that come from git repositories: file changes, and several copies of the same model | Scans one folder. No git support yet |
 | CAD | Sketches, constraints and feature-based modelling | Early sketch tools exist, but the app does not load their UI |
 
-The first goal is small on purpose: a simple planar 3D slicer inside a solid core, tested side by side (A/B) against an external slicer such as PrusaSlicer.
+The first goal is small on purpose: a simple planar 3D slicer inside a solid core, tested side by side (A/B) against PrusaSlicer.
+
+**Where it stands, 27 December 2026:** the core is split into plugins, the A/B tests run from the command line, and Kinetica is paused after bridges (**from Dave**). What it still needs for a first print is in [Left to do](Pistachio-Slicer.md#left-to-do).
 
 ## Documents
 
@@ -22,10 +24,10 @@ The first goal is small on purpose: a simple planar 3D slicer inside a solid cor
 | --- | --- |
 | Pistachio-Design (this one) | Purpose, structure, order of work, open questions |
 | [Pistachio-Core](Pistachio-Core.md) | Services, events and plugins, the Rootstock framework, the `SlicerCorePlugin` split, the command line program, several open workspaces, the mesh cache, crash handling, and the July 2026 refactoring plan |
-| [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica, phases 0 to 9, from importing a mesh to machine output: what is built, what is planned, and the settings each phase uses. Proposed: preparing parts as soon as they are placed, and sharing the result between copies. Also which phases carry over to non-planar and multi-axis printing |
+| [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica, phases 0 to 9, from importing a mesh to machine output: what is built, what is left to do, and the settings each phase uses. Not built: preparing parts as soon as they are placed, and sharing the result between copies. Also which phases carry over to non-planar and multi-axis printing |
 | [Pistachio-CAD](Pistachio-CAD.md) | Sketching, constraints, features and the original CAD roadmap |
 | [Pistachio-Automation](Pistachio-Automation.md) | Proposed: automatic tests with the command line program, an MCP server in the app, and querying several running apps |
-| [Pistachio-Profiles](Pistachio-Profiles.md) | The printer, toolhead, filament and print profile files. Proposed: the full profile model, starting with a single toolhead, and the adapter that uses a Prusa profile with our settings as overrides |
+| [Pistachio-Profiles](Pistachio-Profiles.md) | The printer, toolhead, filament and print profile files, and the adapter that slices with a Prusa profile and our settings as overrides. Proposed: the full profile model, starting with a single toolhead |
 | [Pistachio-ABTesting](Pistachio-ABTesting.md) | The plugin that slices a plate with Pistachio and with PrusaSlicer and compares the two. Proposed: showing the results in the app |
 | [Pistachio-Settings](Pistachio-Settings.md) | Which slicing settings we support, next to all of PrusaSlicer's. Proposed: which ones come next, and where we do it our own way |
 | [AI rules](../ai_rules.md) | Rules for AI tools working on this code |
@@ -36,8 +38,9 @@ Not written yet:
 | Document | Will cover |
 | --- | --- |
 | Pistachio-Library | STL files from git repositories, versions and duplicates |
-| Pistachio-Toolpath | The toolpath format shared by every slicer and the viewer, with the G-code reader |
-| Pistachio-Prusa | The external PrusaSlicer plugin |
+| Pistachio-Toolpath | The toolpath format shared by every slicer and the viewer. The G-code reader and the viewer are in [Pistachio-Core](Pistachio-Core.md#g-code-in-the-3d-view) |
+
+A separate Pistachio-Prusa document is no longer planned. The PrusaSlicer plugin is covered in [Pistachio-Profiles](Pistachio-Profiles.md#the-prusa-adapter).
 
 The original core and slicer documents are kept unchanged in [archived-docs](../archived-docs), under their old names and folders. Edit the copies in `docs/`, not the archive.
 
@@ -66,13 +69,13 @@ Pistachio uses a hexagonal structure with hot-swappable plugins.
 - UI plugins call the core. The core calls slicing engines and other plugins through interfaces.
 - Plugins do not depend on each other.
 - Plugins can be replaced while the app runs. Today this works for UI plugins only.
-- Long term, the plugin framework, called **Rootstock**, moves to its own repository and Pistachio is an application built on it. See [Pistachio-Core](Pistachio-Core.md#rootstock-the-plugin-framework).
+- The plugin framework is called **Rootstock**, and has its own folder in this repository. Moving it to its own repository is parked (**from Dave**). See [Pistachio-Core](Pistachio-Core.md#rootstock-the-plugin-framework).
 
-The code does not fully follow this yet. For example, the app can have only one workspace open, and the slicing engine cannot be swapped for another yet.
+The code does not fully follow this yet. For example, the app can have only one workspace open. A plugin can supply another slicing engine through an interface, but there is no way to choose between engines yet.
 
-## How A/B testing fits together (Proposed)
+## How A/B testing fits together
 
-Every slicer returns the same thing, a toolpath. One viewer can then show and compare them all.
+Every slicer returns the same thing, a toolpath, so they can be compared, and one viewer can show them all. The comparison is built and runs from the command line. The viewer shows one toolpath at a time, and showing two on top of each other is **proposed**. Details are in [Pistachio-ABTesting](Pistachio-ABTesting.md).
 
 ```text
                  +--> Kinetica ------------------------------+
@@ -83,7 +86,7 @@ Every slicer returns the same thing, a toolpath. One viewer can then show and co
 ```
 
 - The PrusaSlicer plugin runs its command line and reads the G-code file it writes.
-- The G-code parser is separate from the PrusaSlicer plugin, so any other slicer's G-code can use it.
+- The G-code parser is separate from the PrusaSlicer plugin, so it can be extended to other slicers. Today it only understands PrusaSlicer's text G-code.
 - Opening the file in Prusa's own G-code viewer can be an extra option. It cannot compare against our toolpath.
 
 ## Rules that keep the future open (Proposed)
@@ -101,10 +104,10 @@ Which slicer phases already carry over is in [Pistachio-Slicer](Pistachio-Slicer
 
 ## Order of work (Proposed)
 
-1. **Core:** split `SlicerCorePlugin` into a service plugin and a UI plugin (done), with interfaces that work with more than one workspace. Prove it with a small command line that runs without the UI. Then define the slicing engine interface and move the current engine behind it. The steps are in [Pistachio-Core](Pistachio-Core.md#splitting-slicercoreplugin).
-2. **Toolpath and G-code parser:** load a G-code file into the existing viewer (done, for PrusaSlicer's G-code). See [Pistachio-Core](Pistachio-Core.md#g-code-in-the-3d-view).
-3. **PrusaSlicer plugin:** slice the same plate with both and compare them.
-4. **Kinetica:** finish the planar slicer, including G-code output, using the comparison to check it. The missing phases are listed in [Pistachio-Slicer](Pistachio-Slicer.md#pipeline-overview).
+1. **Core** (done): split `SlicerCorePlugin` into a service plugin and a UI plugin, with interfaces that take a workspace, a command line that runs without the UI, and the current engine behind a slicing engine interface. See [Pistachio-Core](Pistachio-Core.md#splitting-slicercoreplugin). Opening several workspaces at once is not built.
+2. **Toolpath and G-code parser** (done, for PrusaSlicer's text G-code): load a G-code file into the existing viewer. See [Pistachio-Core](Pistachio-Core.md#g-code-in-the-3d-view).
+3. **PrusaSlicer plugin** (done): slice the same plate with both and compare them. Showing the comparison in the app is left. See [Pistachio-ABTesting](Pistachio-ABTesting.md).
+4. **Kinetica** (paused after bridges): finish the planar slicer, including G-code output, using the comparison to check it. See [Left to do](Pistachio-Slicer.md#left-to-do).
 5. **Library:** git repositories, changed files and duplicates.
 6. **Later:** non-planar, 5-axis, twin gantry, CAD.
 
@@ -116,8 +119,15 @@ Preparing parts early, tighter arranging and the extra build plate views also ha
 
 - Are `pistachio_application` and `pistachio_application_ui` the final names for the two new plugins? See [Pistachio-Core](Pistachio-Core.md#splitting-slicercoreplugin).
 - Should the mesh cache belong to each workspace or to the whole application? See [Pistachio-Core](Pistachio-Core.md#mesh-cache-and-folder-scanner).
-- Are external slicers the main path or a comparison tool? The AI rules and Pistachio-CAD say all slicing goes through command-line tools. Pistachio-Slicer describes our own engine. This document assumes our own engine, with external slicers for comparison.
-- Which settings must match for a fair A/B test? [Pistachio-Profiles](Pistachio-Profiles.md#the-override-list) has a proposed list.
-- What else do we compare? [Pistachio-ABTesting](Pistachio-ABTesting.md#what-is-compared) lists what is compared now.
-- Does the default slicer ship as a plugin, or is it built in?
+- What do we call the command that slices a plate? See [Pistachio-Slicer](Pistachio-Slicer.md#a-word-for-slice).
+- Do we build the MCP server for testing next, and can it make changes from the start? See [Pistachio-Automation](Pistachio-Automation.md#a-smaller-first-version-for-testing).
 - Code comments in the slicing engine refer to a more detailed "design doc" that is not in this repository. Should it be added here?
+
+### Answered
+
+| Question | Answer |
+| --- | --- |
+| Are external slicers the main path or a comparison tool? | A comparison tool. PrusaSlicer is used for A/B testing (**from Dave**), and Kinetica is our own engine |
+| Which settings must match for a fair A/B test? | Layer height and nozzle size (**from Dave**). The test also matches line width, walls, infill and solid layers, see [The same settings on both sides](Pistachio-ABTesting.md#the-same-settings-on-both-sides) |
+| What else do we compare? | Outlines, holes, inner walls, solid layers, lengths and layers, see [What is compared](Pistachio-ABTesting.md#what-is-compared). Print time and filament have to wait until Kinetica has speeds and extrusion amounts |
+| Does the default slicer ship as a plugin, or is it built in? | As a plugin, `pistachio_kinetica` |
