@@ -131,12 +131,15 @@ The same models and settings, with 20 % infill and 4 solid layers at the top and
 | --- | --- | --- |
 | Solid near missing material | 61.6 % | 11.6 % |
 | Also solid near a wall that moves sideways | 87.1 % | 3.3 % |
+| Bridges | 87.5 % | 2.9 % |
 
-What is left, as shares of that 3.3 %:
+Kinetica makes 130 m of bridges and PrusaSlicer 122 m. Of the 245 bridges with more than 50 mm of line, 221 have the same direction.
 
-- **About 60 %, narrow strips.** The slicers don't keep the same ones when they are about one line wide.
-- **26 %, bridges.** PrusaSlicer's first solid layer over infill reaches up to 2 mm further.
-- **The rest:** mostly places where PrusaSlicer goes one layer further.
+What is left:
+
+- **Narrow strips**, the biggest part. The slicers don't keep the same ones when they are about one line wide.
+- **One layer further:** in some places PrusaSlicer starts solid a layer earlier, or bridges a second layer.
+- **Direction:** 24 small bridges, mostly over air, for example `a_drive_frame_lower` at 1.2 mm.
 
 Our infill is 12 % longer in total. It follows the walls for longer than PrusaSlicer's.
 

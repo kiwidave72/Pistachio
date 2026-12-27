@@ -189,7 +189,8 @@ Phases 0 to 5R never look at the nozzle. [Preparing parts early](#preparing-part
 **Small differences from PrusaSlicer**, found with the [A/B tests](Pistachio-ABTesting.md#the-solid-layers-of-25-models)
 
 - Narrow solid strips: the slicers keep different ones when they are about one line wide.
-- In some places PrusaSlicer goes one layer further with solid.
+- In some places PrusaSlicer goes one layer further with solid, or bridges a second layer.
+- Some small bridges over air have another direction.
 - Bridges over infill: PrusaSlicer seems to end each line on an infill line. Kinetica reaches the same distance everywhere.
 - Infill follows the walls for longer. PrusaSlicer stops after 12 mm (`infill_anchor_max`), which may be the reason.
 - Flat faces exactly in the middle of a layer: the slicers pick different sides.
