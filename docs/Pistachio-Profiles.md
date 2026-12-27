@@ -2,7 +2,7 @@
 
 How Pistachio describes a printer, its toolheads, the filament and the print settings, and how those settings reach PrusaSlicer for A/B testing.
 
-**Built:** the profile files and the filtered settings window, in [How profiles are stored](#how-profiles-are-stored), and slicing with unchanged Prusa presets, in [The Prusa adapter](#the-prusa-adapter). **From Dave** marks what Dave has asked for. Everything else is **proposed**.
+**Built:** the profile files and the filtered settings window, in [How profiles are stored](#how-profiles-are-stored), and slicing with Prusa presets, unchanged or with our settings as overrides, in [The Prusa adapter](#the-prusa-adapter). **From Dave** marks what Dave has asked for. Everything else is **proposed**.
 
 ## What we want
 
@@ -59,7 +59,7 @@ They are all in the folder that the app starts in. Every file starts with a head
 
 - There is one printer and one print profile. Only toolheads 0 and 1 and filaments 0 and 1 are shown, because they are fixed in the code. Others in the file are kept, but not shown.
 - Profiles can't be added, copied, renamed or deleted in the settings window.
-- Only toolhead 0 is used for slicing. Hot end, fan, flow, speeds, temperatures, top and bottom layers and max speed are not used by any phase yet.
+- Only toolhead 0 is used for slicing. Hot end, fan, flow, speeds, temperatures and max speed are not used by any phase yet. Top and bottom layers are.
 
 Two defaults must be corrected before any G-code is made from them:
 
@@ -186,7 +186,7 @@ These choices give about 250 settings. The ones that matter first:
 
 PrusaSlicer 3.0.0-beta1 itself gave these values when it saved the combined settings. Two exact preset names are needed to get them: `Prusa Signature Oak 0.4 HF` for the printer with its tool, and `Generic PLA@COREONE HF0.4@COREONE 0.4` for the filament.
 
-Pistachio's own printer must match before a test: the bed in `pistachio.printer.json` is 350 x 350 today, and the nozzle of toolhead 0 is 0.2 mm.
+Pistachio's own printer must match before a test. The bed starts at 350 x 350 in `pistachio.printer.json`, and has to be set to 250 x 220 x 270 for the test. The nozzle of toolhead 0 starts at 0.2 mm, and `--nozzle 0.4` changes it for one run.
 
 ## How PrusaSlicer stores profiles
 
@@ -231,7 +231,7 @@ Version 3.0 is closer to our model than 2.x, because a print can have settings f
 
 It belongs in the PrusaSlicer plugin, `pistachio_prusa`. Nothing outside that plugin should know a PrusaSlicer key.
 
-**Built:** slicing a plate with the Prusa presets, unchanged. An A/B test adds the overrides that make [the same walls](Pistachio-ABTesting.md#the-same-settings-on-both-sides). From the Pistachio folder:
+**Built:** slicing a plate with the Prusa presets, unchanged, and [the overrides](#the-override-list) that an A/B test adds to get the same print as Pistachio's. From the Pistachio folder, this slices with the unchanged presets:
 
 ```text
 pistachio_cli workspace.json --plate "Plate 1" --prusaslicer <PrusaSlicer.exe> --prusa out.gcode
@@ -286,7 +286,7 @@ PrusaSlicer.exe --datadir <our folder>
 So overrides go on the command line and not into a settings file, because there a wrong name is refused. For each slice the adapter also:
 
 - uses `--datadir` with its own folder, so the user's PrusaSlicer profiles are not touched. PrusaSlicer fills an empty folder with its own presets. It still writes to its log in the user's folder.
-- runs the presets with `--save` first, and keeps that file with the result. Once there are overrides, it also checks that each one is in there with the value we sent.
+- runs the presets with `--save` first, and keeps that file with the result. Checking in that file that every override arrived is **not built**. A misspelt setting is refused, as the table shows.
 - checks that the output file exists.
 
 The exact preset names are listed by `--query-print-tool-filament-profiles`. They can't be put together from parts: it is `Generic PLA@COREONE HF0.4@COREONE 0.4`, but `Prusament PLA @COREONE HF0.4@COREONE 0.4` with a space.
@@ -297,24 +297,26 @@ The printer, filament and print profiles each store the name of the Prusa preset
 
 ### The override list
 
-The list is in the adapter's code: one entry for each setting, with our setting, the Prusa key and the conversion. A setting that is not on the list is always Prusa's. An override that does not arrive is an error, not a warning.
+**Built:** the list is in the adapter's code, `matchedSettings()` in `PrusaSettings.cpp`. A setting that is not on it is always Prusa's. It is used by the matched A/B test, and not by `--prusa`.
 
-It starts empty, so the first test is the Prusa profile, unchanged. Entries are then added one at a time. These come first, because Kinetica already uses them:
+These carry over a Pistachio setting, because Kinetica uses it:
 
 | Pistachio | Prusa key | Conversion |
 | --- | --- | --- |
 | Layer height, first layer height | `layer_height`, `first_layer_height` | None |
 | Wall count | `perimeters` | None |
+| Top and bottom layers | `top_solid_layers`, `bottom_solid_layers` | None |
 | Toolhead line width, % of nozzle | `extrusion_width` and six more width keys | To mm |
 | Infill density, angle | `fill_density`, `fill_angle` | Add the `%` sign |
-| Infill type | `fill_pattern` | By name. Kinetica only has `rectilinear` |
+| Infill type | `fill_pattern`, and the ones for top and bottom | Always `rectilinear`, the only one Kinetica has |
 
 These wait until Pistachio does something with them: speeds, temperatures, retraction, cooling and max flow. Until then Prusa's values are used.
 
-A few overrides are needed for the test itself, not for a Pistachio setting. They go in a separate, named list:
+The others are needed for the test itself, not for a Pistachio setting:
 
-- **Text G-code:** this profile makes binary G-code, which our comparison can't read. An output name that ends in `.gcode` is enough to get text.
-- **Matched test:** Kinetica has no top and bottom layers, supports or walls of variable width yet, so turn those off and use `perimeter_generator = classic`. Prusa's ABS preset also makes the part 0.22 % bigger, because ABS shrinks (`filament_shrinkage_compensation_xy` and `_z`). Set both to 0.
+- **Text G-code:** this profile makes binary G-code, which our comparison can't read. An output name that ends in `.gcode` is enough to get text, so this needs no override.
+- **What Kinetica can't make** is turned off: supports, raft, skirt, brim, gap fill, thin walls and extra walls. `perimeter_generator` is `classic`, because Kinetica has no walls of variable width.
+- **What changes the size of the part** is turned off too. Prusa's ABS preset makes it 0.22 % bigger, because ABS shrinks (`filament_shrinkage_compensation_xy` and `_z`).
 
 ### Traps
 
@@ -331,10 +333,14 @@ A few overrides are needed for the test itself, not for a Pistachio setting. The
 
 **The layer count is now the same.** Kinetica used to cut at the top of each layer and lost the last one: 149 layers for a 30 mm cube, and 150 from PrusaSlicer. Now both cut in the middle, see [Slicing](Pistachio-Slicer.md#planar).
 
+The scores of 25 models, and what still differs, are in [Pistachio-ABTesting](Pistachio-ABTesting.md#the-walls-of-25-models).
+
 ## Two kinds of A/B test
 
-- **Matched (first):** the Prusa profile with all overrides on the list, and the extras that Kinetica lacks turned off. This checks Kinetica.
-- **As tuned:** the Prusa profile with no overrides except text G-code. This shows how far Kinetica is from a good print.
+Both are built:
+
+- **Matched (the default):** the Prusa profile with all overrides on the list, and the extras that Kinetica lacks turned off. This checks Kinetica.
+- **As tuned (`--ab-own-settings`):** the Prusa profile with no overrides. This shows how far Kinetica is from a good print.
 
 Every setting that we implement moves the two closer together.
 
@@ -346,17 +352,17 @@ No PrusaSlicer setting was found for several gantries or rotary axes, so those p
 2. **Profiles you can manage:** names for toolheads, showing every profile that is in a file, and adding, copying and deleting them. A printer picks its toolhead.
 3. **Prusa adapter, pass-through** (**done**): slice with the CORE One profile and no overrides, from `pistachio_cli`.
 4. **Resolve:** a service in `pistachio_application`. Kinetica and the build plates use its result in place of `slicer.toolheads.0` and the bed size settings. Slices must come out the same as before.
-5. **Prusa adapter, overrides:** add the settings in the table one at a time, each with a test that it arrives.
+5. **Prusa adapter, overrides** (**done** for the settings that Kinetica uses, all at once and before step 4): new ones are added when Kinetica implements the setting. Checking that each one arrives is left.
 6. **Choosing a printer for a workspace:** the choice is saved in the workspace.
 
-Comparing the two slicers is in [Pistachio-ABTesting](Pistachio-ABTesting.md). Running PrusaSlicer and reading its G-code are steps 2 and 3 of the order of work in [Pistachio-Design](Pistachio-Design.md#order-of-work-proposed).
+Comparing the two slicers is in [Pistachio-ABTesting](Pistachio-ABTesting.md). Running PrusaSlicer and reading its G-code were steps 2 and 3 of the order of work in [Pistachio-Design](Pistachio-Design.md#order-of-work-proposed), and are done.
 
 After that: several toolheads (needs a toolhead for each part, and layers matched by height), then several gantries and multi-axis.
 
 ## Open questions
 
-- Which filament is used for the A/B test? Generic PLA is proposed.
-- Should Pistachio's own defaults change to the CORE One (bed 250 x 220 x 270, 0.4 mm nozzle)?
+- Which filament is used for the A/B test? Today it is the one in toolhead 0, which is ABS by default, so Prusa's `Generic ABS`. Generic PLA is proposed. It does not matter for walls and solid layers, because the shrinkage is turned off.
+- Should Pistachio's own defaults change to the CORE One (bed 250 x 220 x 270, 0.4 mm nozzle)? The A/B tests now need this by hand or on the command line.
 - Should the profile files be in git? They are not ignored and not added yet.
 - Should a project keep its own copy of the profiles, so that an old project slices the same after a profile is edited?
 - When do we move from 3.0.0-beta1 to a newer version? Keys and presets can still change.

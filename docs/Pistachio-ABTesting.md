@@ -4,7 +4,7 @@ How Pistachio slices the same build plate with two slicers, compares the results
 
 **From Dave:** a plugin manages the A/B tests and returns the results, for visualization and comparison. PrusaSlicer is run from its command line.
 
-**Built:** the plugin, the G-code reader, the comparison and the command line. **Proposed:** showing the results in the app, and everything under [Next](#next).
+**Built:** the plugin, the G-code reader, the comparison, matched settings, testing a folder of models, and the command line. **Proposed:** showing the results in the app, and everything under [Next](#next).
 
 ## How it fits together
 
@@ -88,7 +88,7 @@ From code, call `IAbTestService::start()` and wait for the event `abtest.finishe
 
 ## What the first test showed
 
-The body of the emblem cube, against PrusaSlicer 2.7.2 with the same nozzle, line width, layer height, wall count and infill density:
+This was on 27 December 2026, before the rule to use only PrusaSlicer 3.0. The body of the emblem cube, against PrusaSlicer 2.7.2 with the same nozzle, line width, layer height, wall count and infill density:
 
 | | Pistachio | PrusaSlicer |
 | --- | --- | --- |
@@ -97,11 +97,11 @@ The body of the emblem cube, against PrusaSlicer 2.7.2 with the same nozzle, lin
 | Inner walls | 80.25 m | 81.96 m |
 | Infill | 89.25 m | 94.25 m |
 
-The outer walls are 0.015 mm apart on average. The big differences have one cause: **Kinetica cuts at the top of each layer, and PrusaSlicer in the middle.**
+The outer walls are 0.015 mm apart on average. The big differences had one cause: **Kinetica cut at the top of each layer, and PrusaSlicer in the middle.**
 
-- On the 45 degree edges at the bottom and top, the walls are half a layer, 0.1 mm, apart.
-- At 3.4 mm two slots begin one layer earlier in Kinetica, so their walls are missing in PrusaSlicer.
-- The last layer is lost.
+- On the 45 degree edges at the bottom and top, the walls were half a layer, 0.1 mm, apart.
+- At 3.4 mm two slots began one layer earlier in Kinetica, so their walls were missing in PrusaSlicer.
+- The last layer was lost.
 
 This is fixed: both now [cut in the middle](Pistachio-Slicer.md#planar). The same test then gives 150 layers in both, and outer walls that are 0.002 mm apart on average.
 
@@ -143,10 +143,13 @@ What is left:
 
 Our infill is 12 % longer in total. It follows the walls for longer than PrusaSlicer's.
 
+The work on the slicer is paused here (**from Dave**). These differences are also on the list in [Left to do](Pistachio-Slicer.md#left-to-do). Only a 0.4 mm nozzle with 0.2 mm layers has been tested with this many models.
+
 ## Traps
 
 - **Parts that touch.** PrusaSlicer gets the whole plate as one object, but Kinetica slices each part on its own and gives each its own walls. The three color parts of the emblem cube have 42.6 m of outer walls in Kinetica and 25.3 m in PrusaSlicer. Test one part, or parts that don't touch, until the adapter sends separate parts.
 - **Editing during a test.** The slicers run one after the other, so don't change the plate until the test is finished.
+- **Where it runs.** PrusaSlicer 3.0 is only on Dave's laptop, so the tests run there and not in the cloud.
 - **G-code from other slicers.** Only text G-code with PrusaSlicer's comments can be read.
 - **PrusaSlicer's overhanging walls** can be outer or inner walls, it does not say which. They are counted separately. A Pistachio wall next to one is not reported as missing.
 
@@ -154,7 +157,7 @@ Our infill is 12 % longer in total. It follows the walls for longer than PrusaSl
 
 All proposed, in this order:
 
-1. **Show the results in the app.** An A/B Test window with a button, the numbers side by side, and a list of layers with the biggest difference first. Clicking a layer shows both toolpaths on top of each other in the 3D view, one color for each slicer, and marks where the walls are furthest apart. Each slicer can be hidden. This is a UI plugin of its own, which only uses `IAbTestService`.
+1. **Show the results in the app.** An A/B Test window with a button, the numbers side by side, and a list of layers with the biggest difference first. Clicking a layer shows both toolpaths on top of each other in the 3D view, one color for each slicer, and marks where the walls are furthest apart. Each slicer can be hidden. This is a UI plugin of its own, which only uses `IAbTestService`. The 3D view needs to learn to show two toolpaths, because it has room for one today. Until then, **File > Open G-code** can show the `b.gcode` of a test, but not `a.toolpath`.
 2. **Earlier tests.** Open a saved test again, and see if a change in Kinetica brought it closer.
 3. **Several settings in one run.** For example to try three wall counts, or to compare Kinetica with itself before and after a change.
 4. **Limits that fail a test.** For example "walls at most 0.05 mm apart", for the automatic tests in [Pistachio-Automation](Pistachio-Automation.md#automatic-tests).

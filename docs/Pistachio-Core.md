@@ -16,9 +16,11 @@ The second half of this document is the [service architecture refactor](#pistach
 | 4. `IContributionRegistry` split | The interface exists, but `ContributionRegistry` does not implement it yet |
 | Event bus | Done |
 | 5 and 6. Split `SlicerCorePlugin` into a service and a UI plugin | Done. See [Splitting SlicerCorePlugin](#splitting-slicercoreplugin) |
-| 7. Headless test target | Not started, but [`pistachio_cli`](#command-line) runs the core without a window |
+| 7. Headless test target | Partly. [`pistachio_cli`](#command-line) runs the core without a window, and [compares our slicer with PrusaSlicer](Pistachio-ABTesting.md). There are no tests that pass or fail by themselves yet |
 
 ## Why plugins are built this way
+
+All plugins load before the splash screen appears, because `pistachio_application_ui` draws it. Loading them took 0.2 to 0.3 seconds on Dave's laptop. The STL library is scanned in the background, so the splash screen does not wait for it.
 
 ### Menus and toolbars belong to the host
 
@@ -79,7 +81,7 @@ Menus are cleaned up on unload, but other registrations are not always:
 
 ## Rootstock: the plugin framework
 
-The bigger goal is to move the plugin framework into its own repository, with Pistachio as an application built on top of it. The framework is called **Rootstock**, after the root that a pistachio tree is grafted onto. For now it is a separate part of this repository, in `libs/rootstock`.
+The bigger goal is to move the plugin framework into its own repository, with Pistachio as an application built on top of it. That move is parked for now (**from Dave**). The framework is called **Rootstock**, after the root that a pistachio tree is grafted onto. It is a separate part of this repository, in `libs/rootstock`.
 
 Rootstock knows how to load plugins, share services and pass events. It knows nothing about STL files, build plates or slicing.
 
@@ -95,6 +97,10 @@ The names of the two `pistachio_application` projects are still **provisional**.
 | Pistachio | `pistachio_application` | Service plugin: workspaces, plates, parts and the STL library. No ImGui or OpenGL |
 | Pistachio | `pistachio_application_ui` | UI plugin: 3D views and panels for those |
 | Pistachio | `pistachio_kinetica` | Service plugin: slicing |
+| Pistachio | `pistachio_prusa` | Service plugin: slices a plate with PrusaSlicer, see [Pistachio-Profiles](Pistachio-Profiles.md#the-prusa-adapter) |
+| Pistachio | `pistachio_abtest` | Service plugin: compares the two, see [Pistachio-ABTesting](Pistachio-ABTesting.md) |
+| Pistachio | `pistachio_toolpath_visualization` | UI plugin: draws toolpaths |
+| Pistachio | `pistachio_config` | UI plugin: the settings window |
 | Pistachio | `pistachio_gcode_ui` | UI plugin: opens G-code files, see [G-code in the 3D view](#g-code-in-the-3d-view) |
 | Pistachio | `pistachio_cli` | Command line program that loads only service plugins |
 
@@ -108,7 +114,7 @@ The names of the two `pistachio_application` projects are still **provisional**.
 
 ### Separating Rootstock from Pistachio
 
-This is step 5 in the [order of work](#order-of-work-proposed). Everything stays in this repository, and the app looks and works the same as before. It was done in three parts:
+This is step 5 in the [order of work](#order-of-work). Everything stays in this repository, and the app looks and works the same as before. It was done in three parts:
 
 | Part | What moves | Status |
 | --- | --- | --- |
@@ -120,7 +126,7 @@ Include Rootstock headers by their full path, such as `#include "rootstock/core/
 
 The program passes what is its own to the window: the window title, the logo and the plugin files to skip (`WindowOptions` and `UiPluginRegistry::setExcluded`).
 
-The C++ namespaces have not changed yet. Rootstock classes are still in `core`, `ports` and `adapters`, next to Pistachio's own. They should become `rootstock` before other people write plugins, so before step 6.
+The C++ namespaces have not changed yet. Rootstock classes are still in `core`, `ports` and `adapters`, next to Pistachio's own. They should become `rootstock` before other people write plugins, so before step 6. This is parked together with step 6.
 
 **`core::Application` is split in two.** It used to be both the framework's startup code and the owner of Pistachio's data. Now `core::Application` derives from `core::Runtime` (`libs/rootstock/core/Runtime.h`):
 
@@ -153,7 +159,7 @@ Slicing works this way (**done**). The Slice button used to raise an event, and 
 - `ports::ISliceService`, in `pistachio_application`, is what the UI and `pistachio_cli` call. It checks if the plate can be sliced, and returns the reason if it can't: the plate or all its parts are hidden, or no slicing plugin is loaded.
 - `ports::ISlicingEngine` is what a slicing plugin implements. `pistachio_kinetica` is the only one so far. The engine puts the toolpath in the toolpath store and raises `toolpathStore.updated`. A caller that wants the result for itself, such as an [A/B test](Pistachio-ABTesting.md), passes a callback, and then the toolpath store is not touched.
 
-**Limit:** only one engine is used, the last one that registers itself. Choosing between several engines does not exist yet.
+**Limit:** only one engine is used, the last one that registers itself. Choosing between several engines does not exist yet. PrusaSlicer is not one of them: it is a `ports::IExternalSlicer`, which writes a G-code file and is only used from the command line.
 
 ### Where settings are registered
 
@@ -187,7 +193,7 @@ The printer, toolhead, filament and print settings are saved in their own files.
 | Opening and creating workspaces | `pistachio_application` (**done**), with the dialogs left in the UI |
 | The rest of the `SlicerCorePlugin` class, about 2,300 lines | `pistachio_application_ui` (**done**), in the files listed below |
 | The scene renderers and layouts, `StlPreviewRenderer`, `StartupSplash` | `pistachio_application_ui` (**done**) |
-| `BuildPlateRenderer`, `SlicerService`, `domain/Project`, `domain/BoundaryBox` | Not moved. Nothing uses them, so they are no longer built, but the files are still in `SlicerCorePlugin` |
+| `BuildPlateRenderer`, `SlicerService`, `domain/Project`, `domain/BoundaryBox` | Not moved. Nothing uses them, so they are no longer built. The files stay in `SlicerCorePlugin` until Dave says to delete them |
 | `SceneController` | Deleted. It was declared but never used |
 
 ### Keeping the core headless
@@ -198,9 +204,9 @@ The printer, toolhead, filament and print settings are saved in their own files.
 - **ImGui helpers** such as `ColourUtils.h` are in `src/adapters/ui`.
 - `IViewportRendererRegistry` is still in the core. It only stores pointers and needs neither library.
 
-### Order of work (Proposed)
+### Order of work
 
-The app should build and work after every step.
+Steps 1 to 5 are done, and step 6 is parked. The app should build and work after every step.
 
 `pistachio_application` is in `src/adapters/plugins/ApplicationPlugin`. It provides these services, which `pistachio_application_ui` calls:
 
@@ -236,7 +242,7 @@ The first four take the workspace to work on, and build plates are passed by id.
 3. **Build `pistachio_cli`** (done), which opens a workspace, arranges a plate and slices it. See [Command line](#command-line).
 4. **Split the UI class** (done) into separate files and rename the plugin to `pistachio_application_ui`.
 5. **Separate Rootstock** from Pistachio code inside this repository (done). See [Separating Rootstock from Pistachio](#separating-rootstock-from-pistachio).
-6. **Move Rootstock** to its own repository.
+6. **Move Rootstock** to its own repository, after the namespace change. Parked (**from Dave**).
 
 This replaces steps 5 to 7 of the July plan below, and its names `pistachio_slicer_service` and `slicer_editor`.
 
@@ -357,7 +363,7 @@ The colors are the ones of PrusaSlicer's own preview, so that the two are easy t
 
 Kinetica makes outer walls, inner walls, infill, solid infill, top solid infill and bridges so far. An A/B test counts top solid infill and bridges as solid layers, and support interface as support.
 
-**Current limits:** only text G-code from PrusaSlicer can be read. Travel moves are not shown. The grid has the bed size from Pistachio's own settings, not from the file.
+**Current limits:** only text G-code from PrusaSlicer can be read. Prusa's binary `.bgcode` files, which the CORE One profile makes by default, have to be converted to text first. PrusaSlicer 2.7 and later could do that in its File menu, which has not been checked in 3.0. Travel moves are not shown. The grid has the bed size from Pistachio's own settings, not from the file.
 
 ## Lighter all-plates view
 
@@ -409,7 +415,7 @@ Every build plate and every part on it has a tickbox in the tree of the parts wi
 
 ## Command line
 
-`pistachio_cli` runs Pistachio without a window. It uses `pistachio_core` and the service plugins, and loads no UI plugins, ImGui or OpenGL. It opens a workspace, arranges and slices one plate, and saves the workspace or the toolpath. The code is in `src/cli/main.cpp`.
+`pistachio_cli` runs Pistachio without a window. It uses `pistachio_core` and the service plugins, and loads no UI plugins, ImGui or OpenGL. It opens a workspace, arranges and slices one plate, and saves the workspace or the toolpath. It can also slice the plate with PrusaSlicer, and [compare the two slicers](Pistachio-ABTesting.md#running-a-test) for one plate or a folder of models. The code is in `src/cli/main.cpp`.
 
 ```
 build\bin\Release\pistachio_cli.exe example-workspace.json --plate "Plate 1" --arrange --toolpath plate1.bin
@@ -426,7 +432,7 @@ To make this possible, `Application::initialize()` registers the core services i
 
 **Limits:**
 
-- `ports::ISliceService` says straight away why a plate can't be sliced. If slicing fails later, the reason is only in the task list of the app and in the log, so `pistachio_cli` needs `--verbose` to show it.
+- `ports::ISliceService` says straight away why a plate can't be sliced. If slicing fails later, only a caller that passes a callback gets the reason, as the A/B test does. Otherwise it is only in the task list of the app and in the log, so `pistachio_cli --slice` needs `--verbose` to show it.
 - There are no automatic tests yet that use it. A small test part in this repository would let them run without the Voron-2 repository.
 
 **Proposed:** more commands, automatic tests, and an MCP server that uses the same services. See [Pistachio-Automation](Pistachio-Automation.md).
@@ -452,7 +458,9 @@ This is a major change, because the app assumes one open workspace today. `IAppl
 | STL library and mesh cache | Selection |
 | Plugins | File path and unsaved changes |
 
-A workspace manager tracks the open workspaces and which one is active. New interfaces take a workspace from the start, for example "slice this plate in this workspace", while the app still opens only one. Opening several is then a smaller step later. This should come before the slicing engine interface, because it changes what that interface looks like.
+A workspace manager tracks the open workspaces and which one is active. New interfaces take a workspace from the start, for example "slice this plate in this workspace", while the app still opens only one. Opening several is then a smaller step later.
+
+**Done so far:** the interfaces in `pistachio_application`, the slicing engine and the A/B tests all take the workspace to work on. The workspace manager, a toolpath for each workspace, and events that name their workspace are not built.
 
 ## Mesh cache and folder scanner
 
@@ -487,17 +495,17 @@ Plugins run inside Pistachio's own process, so one bad plugin can close the whol
 
 1. **Catch exceptions** around every call into a plugin, then disable that plugin and show an error.
 2. **Autosave** each open workspace and offer to recover it after a crash.
-3. **Run risky plugins in a separate process**, starting with slicers. If one crashes, only that slice fails. PrusaSlicer would work this way anyway, through its command line. UI plugins stay in the app, because they draw into its window.
+3. **Run risky plugins in a separate process**, starting with slicers. If one crashes, only that slice fails. PrusaSlicer already works this way, through its command line. UI plugins stay in the app, because they draw into its window.
 
-The third layer affects the design now. If a slicer takes a plain copy of the plate and settings and returns a plain toolpath, the same interface works inside or outside the app. The cost is copying large meshes to the other process.
+The third layer affects the design now. If a slicer takes a plain copy of the plate and settings and returns a plain toolpath, the same interface works inside or outside the app. The cost is copying large meshes to the other process. Today `ISlicingEngine` gets the open workspace itself and reads the plate from it on another thread, so it is not ready for this.
 
 ---
 
 # Pistachio Service Architecture Refactor
 
-Status: steps 1 to 3 and the event bus are done, the rest is not started. See [Where the refactor stands](#where-the-refactor-stands).
+Status: steps 1 to 3, 5, 6 and the event bus are done, and 7 partly. Step 4 is not finished. See [Where the refactor stands](#where-the-refactor-stands).
 Owner: Dave
-Last updated: 2026-07-31, except the status line and this note
+Last updated: 2026-07-31, except the status line, this note and the open items
 
 > The plan below is kept as written in July 2026, and some details are now out of date. The ImGui-free part of `SlicerCorePlugin.cpp` has since moved to `pistachio_application`.
 

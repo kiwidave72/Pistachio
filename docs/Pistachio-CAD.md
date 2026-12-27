@@ -7,6 +7,8 @@ The system is intentionally designed for **fast iteration** using an **adapter-f
 
 This document describes **current behavior, architectural intent, and near-term direction**.
 
+**Status, December 2026:** the sketch tools exist in the code, but the app does not load their UI. CAD comes last in the [order of work](Pistachio-Design.md#order-of-work-proposed). The slicing parts of this document have moved on: Pistachio has its own slicing engine, and PrusaSlicer is used to compare it with. Sections 8 and 12 are updated for that.
+
 ---
 
 ## 1. Domain Model Overview
@@ -33,7 +35,7 @@ The system is structured around adapters implemented as plug-ins:
 - Rendering and visualization
 - Mesh generation
 - Import/export (STL, STEP)
-- CLI slicer integration (PrusaSlicer)
+- Slicing with our own engine, and PrusaSlicer through its command line for comparison
 
 **Rule:**
 > The core domain must not depend on adapters.  
@@ -218,15 +220,15 @@ Export functionality is experimental and not yet guaranteed slicer-safe.
 
 ## 8. Slicing & CLI Integration
 
-Slicing is performed via **CLI slicer adapters**.
+Slicing is done by our own engine, **Kinetica**, which is a plugin. See [Pistachio-Slicer](Pistachio-Slicer.md). External slicers are reached through **CLI adapters**, to compare with.
 
-- PrusaSlicer is the initial reference slicer
-- Integration is currently internal-only
-- A/B slicing comparisons are a first-class goal
+- PrusaSlicer 3.0 is the reference slicer. See [the Prusa adapter](Pistachio-Profiles.md#the-prusa-adapter)
+- A/B comparisons run from the command line. See [Pistachio-ABTesting](Pistachio-ABTesting.md)
+- PrusaSlicer's G-code can be shown in the 3D view. See [G-code in the 3D view](Pistachio-Core.md#g-code-in-the-3d-view)
 
 Future work includes:
+- Showing A/B comparisons in the app
 - Additional slicer adapters
-- G-code visualization tools
 
 ---
 
@@ -265,7 +267,7 @@ Rendering must never modify domain state.
 - Stable sketching and constraints
 - Feature tree with extrusion
 - Experimental mesh adapter
-- PrusaSlicer CLI adapter
+- PrusaSlicer CLI adapter (done)
 
 ### Phase 2 – Domain Tightening
 - Finite geometry
@@ -274,9 +276,9 @@ Rendering must never modify domain state.
 - Boolean operations
 
 ### Phase 3 – Slicing & Tooling Research
-- A/B slicing workflows
-- G-code visualization
-- Internal slicer experimentation
+- A/B slicing workflows (done from the command line, not in the app yet)
+- G-code visualization (done, for PrusaSlicer's text G-code)
+- Internal slicer experimentation (under way, see [Left to do](Pistachio-Slicer.md#left-to-do))
 
 ---
 

@@ -87,7 +87,7 @@ Represents imported geometry.
 Supported formats:
 
 - STL
-- STEP
+- STEP, planned. See [Phase 0](#phase-0--import)
 
 A model may contain one or more geometries.
 
@@ -146,7 +146,7 @@ So phases 0 to 6c run today. The order of 6d and 6e is **proposed**.
 | 6b Infill | The walls, nozzle size, extrusion width, infill density, infill angle |
 | 6c Solid layers and bridges | The walls and infill of the layers around it, number of top and bottom layers, layer heights, and all settings of 6b |
 
-Phases 0 to 5R never look at the nozzle. [Preparing parts early](#preparing-parts-early) builds on this.
+Phases 0 to 5R never look at the nozzle. 6c runs inside the same step as 6b in the code. [Preparing parts early](#preparing-parts-early) builds on this.
 
 ## Nozzle size
 
@@ -159,6 +159,8 @@ Phases 0 to 5R never look at the nozzle. [Preparing parts early](#preparing-part
 
 - **Infill choice:** the infill type setting is read, but only rectilinear exists. Any other name is refused with a message.
 - **Speeds:** the settings exist, but no phase reads them.
+- **Parts that start above the plate:** each part's layers are counted from its own lowest point, and parts are combined by layer number and not by height. So a part that starts at 5 mm lands in the first layers. This also stands in the way of printing one object made of several parts, such as the [Pistachio cubes](../Assets/TestParts/README.md#pistachio-cube).
+- **Meshes are not repaired:** see [Phase 1](#phase-1--validation).
 
 ## Left to do
 
@@ -186,6 +188,13 @@ Phases 0 to 5R never look at the nozzle. [Preparing parts early](#preparing-part
 | Walls of variable width | PrusaSlicer's profile uses them by default (Arachne). The A/B test turns them off |
 | More infill types | Only straight lines exist |
 
+**To print with several tools or colors**
+
+| What | Why |
+| --- | --- |
+| A toolhead for each part | A part does not say which toolhead prints it |
+| Layers matched by height | They are matched by number, see [Known gaps](#known-gaps-in-the-built-phases) |
+
 **Small differences from PrusaSlicer**, found with the [A/B tests](Pistachio-ABTesting.md#the-solid-layers-of-25-models)
 
 - Narrow solid strips: the slicers keep different ones when they are about one line wide.
@@ -201,38 +210,37 @@ Phases 0 to 5R never look at the nozzle. [Preparing parts early](#preparing-part
 
 ## Goal
 
-Load external CAD files.
+Collect the geometry of every visible part on the plate, moved, turned and scaled to its place.
 
-## Inputs
+## Input
 
-- STL
-- STEP
+```text
+Build Plate
+Loaded meshes
+```
 
 ## Output
 
 ```text
-Model
- └── Geometry
+Geometry, one for each part
 ```
 
-## Tasks
+## Built
 
-### STL
+- Skip hidden parts, and parts whose mesh is not loaded
+- Move every vertex to its place on the plate
 
-- Load triangles
-- Create Geometry
+The STL files themselves are loaded earlier, by the STL library. See [Pistachio-Core](Pistachio-Core.md#mesh-cache-and-folder-scanner).
 
-### STEP
+## Planned: STEP files
 
-- Load OCCT shape
-- Tessellate surfaces
-- Create Geometry
+**From Dave:** we also need to look at STEP files, because they have better resolution than STL files. A STEP file holds the exact curves, so we can choose how finely to turn it into triangles.
+
+There is a STEP loader (`StepFileLoader`, with OpenCASCADE), but it is not in the normal build. The STL library and dropped files only accept STL. The [test parts](../Assets/TestParts/README.md) come in both formats, for trying this out.
 
 ## Deliverables
 
-- ImportService
-- STLImporter
-- STEPImporter
+- ImportPhase
 
 ---
 
@@ -267,6 +275,8 @@ The report is only printed to the console.
 - Remove degenerate triangles
 - Ensure `triangle[i] < vertexCount`
 - Optional: weld duplicate vertices, repair winding
+
+**From Dave:** repairing STL files is for later. Today broken meshes are only handled after slicing: phase 4 closes small gaps, and phase 5R replaces a broken layer.
 
 ## Deliverables
 
@@ -436,7 +446,7 @@ Segment B start
 
 A loop is closed when it is back at its start, within 0.05 mm. Segments can be shorter than that, so a segment that continues nearer than the start comes first. Otherwise a speck is cut out of the outline, and the rest of it stays open and gets no walls.
 
-Close small gaps. Chains that still do not close are reported, and later phases skip them.
+Close gaps of up to 0.1 mm. Chains that still do not close are reported, and later phases skip them.
 
 ## Deliverables
 
@@ -840,8 +850,8 @@ Slicing starts when the user presses Slice. It runs every phase for every part o
 Part placed on a plate              Slice pressed
         |                                 |
         v                                 v
-  Prepare part (0 to 5R)   ---->   Slice plate (6a, 6b)
-  in the background                walls, infill, combine
+  Prepare part (0 to 5R)   ---->   Slice plate (6a to 6c)
+  in the background                walls, infill, solid layers, combine
         |                                 |
         v                                 v
    prepared part                      toolpath
@@ -871,16 +881,17 @@ Position is left out, because the result is saved relative to the part. Rotation
 | --- | --- |
 | Add a copy of a part | Nothing to prepare. Its walls and infill can be copied too, if it faces the same way |
 | Slide a part across the plate | Nothing. Shift its saved result and combine again |
-| Turn a part flat on the plate | Infill, because its lines keep a fixed angle to the plate. Contours and walls are turned |
+| Turn a part flat on the plate | Infill, solid layers and bridges, because infill and solid lines keep a fixed angle to the plate. Contours and walls are turned |
 | Tip a part over, or scale it | All phases, for that part |
 | Change the file | All phases, for the parts that use it |
 | Layer height or first layer height | All phases, for every part |
-| Nozzle size, extrusion width or wall count | Walls and infill |
-| Infill density or angle | Infill |
+| Nozzle size, extrusion width or wall count | Walls, infill, solid layers and bridges |
+| Infill density or angle | Infill, solid layers and bridges |
+| Number of top or bottom layers | Infill, solid layers and bridges |
 
 Reusing walls and infill needs each part's finished paths to be saved before they are combined into one toolpath. Today they are not.
 
-Layer height is the awkward one. People often change it together with the nozzle, and then every part has to be prepared again. We start with the current setting and redo the work in the background when it changes. See [The compute nozzle](#the-compute-nozzle).
+Layer height is the awkward one. People often change it together with the nozzle, and then every part has to be prepared again. We start with the current setting and redo the work in the background when it changes. See [The spatial nozzle](#the-spatial-nozzle).
 
 Once the [BVH](#planned-bvh) replaces the Z-buckets, phase 2 only has to run again when the file changes.
 
@@ -918,28 +929,55 @@ It does not change how the parts themselves are drawn.
 - **An interface for the prepared result.** Arrange and the build plate view are in other plugins, and plugins do not depend on each other.
 - **A limit on memory.** Release a result when no open workspace uses it, perhaps after a delay.
 
-## The compute nozzle
+## The spatial nozzle
 
-**The idea, from Dave:** a stand-in nozzle, used only to build the cached result. Once the user picks a toolhead, the real settings take over for walls and infill.
+**The idea, from Dave:** a stand-in nozzle, used only to build the cached result. Once the user picks a toolhead, the real settings take over for walls and infill. It was first called the compute nozzle. **From Dave:** it is really a **spatial nozzle**, and its layer heights are **spatial layer heights**. They say how finely the shape is sampled, and not how it is printed.
 
-The details are **proposed**. Phases 0 to 5R only use the layer height and first layer height, so those are the settings of the compute nozzle that matter.
+The details are **proposed**. Phases 0 to 5R only use the layer height and first layer height, so those are the settings of the spatial nozzle that matter.
 
 | What happens | What runs |
 | --- | --- |
-| A part is placed | 0 to 5R, with the compute nozzle's layer heights |
+| A part is placed | 0 to 5R, with the spatial layer heights |
 | A toolhead is picked, with the same layer heights | Walls and infill |
 | A toolhead is picked, with other layer heights | 0 to 5R again for each different part, then walls and infill |
 
-- The compute nozzle starts with the layer heights in the slicer settings, so a full recompute should be rare.
+- The spatial nozzle starts with the layer heights in the slicer settings, so a full recompute should be rare.
 - It can have a nozzle size as well. The build plate could then show rough walls and infill before a toolhead is picked.
 - Each toolhead gets its own layer heights, and uses the shared ones if they are not set. Today there is only one layer height, for the whole slicer.
 
+**One result for many layer heights (Proposed).** With fine spatial layers, for example every 0.05 mm, other layer heights can pick the cuts they need, without running 0 to 5R again. Since a layer is now [cut in its middle](#planar), the middle of every real layer has to be one of the spatial cuts:
+
+- With a cut every 0.05 mm, layers of 0.1 mm (cut at 0.05, 0.15 and so on) and 0.2 mm (0.1, 0.3) work.
+- Layers of 0.25 mm don't, because the first cut is at 0.125 mm. They need a cut every 0.025 mm.
+- The first layer height has to fit too.
+- It costs about four times as many layers to make and keep as with 0.2 mm layers.
+
+For non-planar printing, a spatial layer height would be the distance between two curved surfaces, which can change across the part.
+
 **Different layer heights on one plate** need a change to how parts are combined. Today layers are matched by number: layer 10 of every part goes into one layer, with the height of the first part. With different layer heights they must be matched by height instead.
+
+## Three stages (Proposed)
+
+Splitting the work this way gives three stages. The real nozzle comes in at the second, and the printer at the third:
+
+| Stage | What happens | Phases |
+| --- | --- | --- |
+| 1. Spatial | Cut the shape into layers, and find outlines and holes. No nozzle or printer | 0 to 5R |
+| 2. Toolpaths | Walls, infill and the rest, with the settings of a toolhead | 6 to 8 |
+| 3. Output | G-code for one printer, or something else such as a simulation | 9 |
+
+Today stages 1 and 2 run together when Slice is pressed, and stage 3 does not exist.
+
+### A word for "slice"
+
+**From Dave:** the command to "slice" the build plate then needs a different word, because it makes toolpaths, and no G-code yet. No word is chosen.
+
+**Proposed:** **Plan**, as in "Plan plate". The flow would be Prepare (by itself), Plan, Export. The tooltip would still say "slice", for people who come from another slicer. Also considered: Generate paths (clear, but longer), Compile (sounds like programming) and Build (easily confused with the build plate). Until this is decided, the app and these documents say Slice.
 
 ## Order of work
 
 1. Split the slicing run into "prepare part" and "slice plate", and save the prepared result for each part.
-2. Prepare parts in the background when they are added, with the compute nozzle, and share the result between copies.
+2. Prepare parts in the background when they are added, with the spatial nozzle, and share the result between copies.
 3. Save each part's walls and infill, so that only changed parts run again. Add the shortcuts for sliding and turning after that.
 4. Show outlines and warnings on the build plate.
 5. Write the tighter packing method.
@@ -948,6 +986,7 @@ The [BVH](#planned-bvh) can be done before or after these steps. Giving each too
 
 ## Open questions
 
+- Which word replaces Slice? See [above](#a-word-for-slice).
 - Which nozzle applies when there are several toolheads? A part does not say which toolhead prints it.
 - Should prepared results be saved to disk, so that opening a workspace is fast too? The proposal is to start in memory only.
 
@@ -964,7 +1003,7 @@ Do the phases we have carry over? Partly. The start of the pipeline does, but fr
 | 3 Slicing | No. It only cuts at a fixed height, so it needs a new version |
 | 4 Extraction | Mostly. It already joins segments in 3D |
 | 5 Topology, 5R Topology repair | Partly. They ignore height and look at each layer from above. That can work for gently curved layers, but not for steep or tilted ones |
-| 6a Walls, 6b Infill | No. They work in flat 2D and give the whole layer one height |
+| 6a Walls, 6b Infill, 6c Solid layers and bridges | No. They work in flat 2D and give the whole layer one height |
 | Toolpath format | No. Each layer has one height, and points have no tool direction, which 5-axis needs |
 
 ## Ways to get there (Proposed)
@@ -981,9 +1020,30 @@ Do the phases we have carry over? Partly. The start of the pipeline does, but fr
 
 Both still need collision checks, in phase 8.
 
+## Infill under curved layers (Proposed)
+
+Non-planar prints still need infill, to save plastic and to hold up the top. There are two ways:
+
+1. **Flat inside, curved on top.** The body gets normal flat layers and infill, and a few curved layers go over the top. This is the simplest and safest, and today's walls and infill work unchanged for the body. Try this first, on the [non-planar test part](../Assets/TestParts/README.md#non-planar-test).
+2. **Curved all the way through.** Every layer follows the curve, with its infill. This can be stronger, but the flow has to follow the changing thickness.
+
+Both need solid layers under the curved top. Kinetica makes solid layers now, for flat prints.
+
+## Showing it in the 3D view (Proposed)
+
+The toolpath view can be extended, so no second viewer is needed. It already draws each line between two points in 3D, and the layer sliders work by layer number and not by height. For non-planar it needs:
+
+- **Real thickness**, drawn as round beads. **From Dave:** solid beads are harder on the graphics card. So each line should stay a flat strip of 2 triangles that turns to the camera, with a shader that makes it look round. Compare the speed on a big plate before making it the default.
+- **Tilt:** strips lie level today, and would look like steps on a slope.
+- **Colors by value**, such as thickness, slope or speed.
+- **The nozzle on screen**, moving along the path, to see where it would hit the part.
+- **Travel moves**, which are hidden today.
+
+5-axis also needs the direction of the tool.
+
 ## What to do now (Proposed)
 
-- Finish the flat slicer first.
+- Finish the flat slicer first. What is left is in [Left to do](#left-to-do).
 - Give toolpath points a tool direction early, because it gets harder to change once more code uses the format.
 - Replace the Z-buckets with a BVH.
 
