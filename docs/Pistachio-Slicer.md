@@ -124,7 +124,7 @@ The phase numbers match the ones in the code (`src/adapters/plugins/ToolpathEngi
 | 5R Topology repair | Replaces a broken layer with a copy of its neighbor | Built |
 | 6a Walls | Generates the wall paths | Built |
 | 6b Infill | Fills the inside, then combines all parts into one toolpath for the viewer | Built |
-| 6c Solid top and bottom layers | Fills the first and last layers of a surface completely | Planned |
+| 6c Solid top and bottom layers | Fills the first and last layers of a surface completely | Built |
 | 6d Supports | Holds up overhangs | Planned |
 | 6e Skirt or brim | Primes the nozzle, or helps the part stick to the bed | Planned |
 | 7 Motion planning | Orders the paths and adds the travel moves between them | Planned |
@@ -473,11 +473,11 @@ Convert geometry into machine-independent motion.
 | --- | --- |
 | 6a Walls: draw lines inside each outline and around each hole, once for each wall | Built |
 | 6b Infill: fill the space inside the innermost wall with straight lines, turned 90Â° on every other layer | Built |
-| 6c Solid top and bottom layers: compare each layer with the ones above and below to find surfaces, and fill those completely | Planned |
+| 6c Solid top and bottom layers: compare each layer with the ones above and below to find surfaces, and fill those completely | Built |
 | 6d Supports: find overhangs and build removable material under them | Planned |
 | 6e Skirt or brim: draw loops around the first layer | Planned |
 
-The toolpath format already has move types for skin, support, skirt and travel. Nothing produces them yet.
+The toolpath format already has move types for skin, support, skirt and travel. Only skin is produced so far.
 
 ## Walls
 
@@ -488,6 +488,16 @@ The toolpath format already has move types for skin, support, skirt and travel. 
 - **Corners stay sharp,** unless the point would stick out more than 3 times the distance.
 - **Gaps up to 0.098 mm wide are closed** first, because they are too narrow to print.
 - **Outlines are cleaned up** first: points that bend them by less than 0.005 mm are left out. STL slices have many points that almost touch, and moving those gives spikes.
+
+## Solid top and bottom layers
+
+`SolidLayersPhase` splits the space inside the walls into solid parts and a rest for infill. A part is solid if one of the next layers above (`slicer.topLayerCount`) or below (`slicer.bottomLayerCount`) has no material there. Slopes get solid layers in the same way, so they stay closed.
+
+- The part with nothing in the layer right above it is the top surface. It has its own move type, `TopSkin`.
+- Solid lines are as far apart as walls, and turn 90° on every other layer. They press into the innermost wall by a quarter of that distance.
+- Parts narrower than one line get infill instead.
+- **Not built yet:** bridges. A solid layer over infill or air is printed like any other.
+- **Not built yet:** gap fill. Where the innermost walls leave less than a line of space, nothing is printed.
 
 ## Input
 

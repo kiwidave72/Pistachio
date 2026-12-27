@@ -67,8 +67,8 @@ namespace {
         "  --ab-models <dir>    A/B test every STL file in this folder and the folders in\n"
         "                       it, one at a time, instead of a workspace. Needs --ab\n"
         "  --ab-own-settings    Use PrusaSlicer's own profile for the A/B test. Without\n"
-        "                       this it prints walls only, with our layer height, line\n"
-        "                       width and number of walls\n"
+        "                       this it gets our layer height, line width, number of\n"
+        "                       walls, infill and solid layers\n"
         "  --nozzle <mm>        Nozzle size to use instead of the one in the settings.\n"
         "                       The line width follows from it\n"
         "  --layer-height <mm>  Height of every layer, instead of the ones in the settings\n"
@@ -284,8 +284,7 @@ namespace {
         length("Outer walls", &ports::AbLengths::outerWall);
         length("Inner walls", &ports::AbLengths::innerWall);
         length("Overhanging walls", &ports::AbLengths::overhangWall);
-        // Without solid layers and infill in B, only the walls were compared.
-        if (b.lengths.infill > 0.0) length("Infill", &ports::AbLengths::infill);
+        length("Infill", &ports::AbLengths::infill);
         length("Solid layers", &ports::AbLengths::skin);
         length("Support", &ports::AbLengths::support);
         length("Skirt and brim", &ports::AbLengths::skirt);
@@ -309,6 +308,7 @@ namespace {
         gap("Outlines:", result.gaps.outlines);
         gap("Holes:", result.gaps.holes);
         gap("Inner walls:", result.gaps.innerWalls);
+        gap("Solid:", result.gaps.solid);
         fprintf(out, "Saved the results in %s\n", result.folder.c_str());
     }
 
@@ -340,9 +340,9 @@ namespace {
                 if (gap.measured) snprintf(text, sizeof(text), "%.1f %%", gap.same * 100.0f);
                 return std::string(text);
             };
-        fprintf(out, "%-40.40s %6d %6d %7d %9s %9s %9s\n", model.model.c_str(), test.a.layers, test.b.layers,
+        fprintf(out, "%-40.40s %6d %6d %7d %9s %9s %9s %9s\n", model.model.c_str(), test.a.layers, test.b.layers,
             test.layersWithOtherLoops, same(test.gaps.outlines).c_str(), same(test.gaps.holes).c_str(),
-            same(test.gaps.innerWalls).c_str());
+            same(test.gaps.innerWalls).c_str(), same(test.gaps.solid).c_str());
     }
 
     void testModels(core::Application& app, const Options& options, ports::ExternalSettings settings, FILE* out)
@@ -351,10 +351,10 @@ namespace {
         auto& tests = require<ports::IAbTestService>(services, "A/B test service");
         auto& reporter = require<ports::ITaskProgressReporter>(services, "progress reporter");
 
-        fprintf(out, "%-40s %6s %6s %7s %9s %9s %9s\n", "", "Layers", "Layers", "Layers", "Outlines", "Holes",
-            "Inner");
-        fprintf(out, "%-40s %6s %6s %7s %9s %9s %9s\n", "Model", "ours", "theirs", "differ", "the same", "the same",
-            "the same");
+        fprintf(out, "%-40s %6s %6s %7s %9s %9s %9s %9s\n", "", "Layers", "Layers", "Layers", "Outlines", "Holes",
+            "Inner", "Solid");
+        fprintf(out, "%-40s %6s %6s %7s %9s %9s %9s %9s\n", "Model", "ours", "theirs", "differ", "the same", "the same",
+            "the same", "the same");
         ports::EventSubscriptions subscriptions;
         subscriptions.add(require<ports::IEventBus>(services, "event bus"), "abtest.finished", [&](const std::string&)
             {
@@ -396,7 +396,7 @@ namespace {
             app.config().set("slicer.Settings", "slicer.firstLayerHeight", options.layerHeight);
         }
         const ports::ExternalSettings abSettings =
-            options.abOwnSettings ? ports::ExternalSettings::Own : ports::ExternalSettings::OurWallsOnly;
+            options.abOwnSettings ? ports::ExternalSettings::Own : ports::ExternalSettings::Matched;
         if (!options.abModels.empty())
         {
             testModels(app, options, abSettings, out);

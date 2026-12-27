@@ -19,7 +19,6 @@
 #include "domain/InfillRegion.h"
 #include "domain/Toolpath.h"
 #include "rootstock/core/IConfigPort.h"
-#include "adapters/plugins/ToolpathEnginePlugin/WallGenerationPhase.h"
 
 #include <string>
 #include <vector>
@@ -40,7 +39,6 @@ namespace ports {
 
         virtual std::vector<domain::v1::ToolpathSegment> generate(
             const domain::v1::InfillRegion& region,
-            const domain::v1::WallGenerationResult& wallResult,
             int layerIndex,
             float z,
             const ports::IConfigPort& config) = 0;

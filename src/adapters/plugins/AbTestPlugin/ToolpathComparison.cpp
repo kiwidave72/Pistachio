@@ -57,10 +57,26 @@ namespace abtest {
             return segment.isExtruding() && segment.moveType == ToolpathMoveType::InnerWall;
         }
 
+        bool isSolid(const ToolpathSegment& segment)
+        {
+            return segment.isExtruding() && (segment.moveType == ToolpathMoveType::Skin
+                || segment.moveType == ToolpathMoveType::TopSkin || segment.moveType == ToolpathMoveType::Bridge);
+        }
+
         // An overhanging wall, which can be an outer or an inner one.
         bool isUnknownWall(const ToolpathSegment& segment)
         {
             return segment.isExtruding() && segment.moveType == ToolpathMoveType::Perimeter;
+        }
+
+        bool canBeOuterWall(const ToolpathSegment& segment)
+        {
+            return isOuterWall(segment) || isUnknownWall(segment);
+        }
+
+        bool canBeInnerWall(const ToolpathSegment& segment)
+        {
+            return isInnerWall(segment) || isUnknownWall(segment);
         }
 
         bool extrudes(const ToolpathLayer& layer)
@@ -78,16 +94,16 @@ namespace abtest {
                 fn(glm::mix(segment.start.position, segment.end.position, static_cast<float>(step) / steps));
         }
 
-        // The walls of one layer, in a grid so that the nearest one is found
+        // The walls, or other lines, of one layer, in a grid so that the nearest one is found
         // without looking at them all.
         class WallGrid
         {
         public:
-            WallGrid(const ToolpathLayer& layer, bool (*isWall)(const ToolpathSegment&))
+            WallGrid(const ToolpathLayer& layer, bool (*isWanted)(const ToolpathSegment&))
             {
                 for (const auto& segment : layer.segments)
                 {
-                    if (!isWall(segment) && !isUnknownWall(segment)) continue;
+                    if (!isWanted(segment)) continue;
                     const int index = static_cast<int>(m_walls.size());
                     m_walls.push_back(&segment);
                     alongSegment(segment, k_cell / 2.0f, [&](const glm::vec3& point)
@@ -232,17 +248,18 @@ namespace abtest {
 
         struct GapSums
         {
-            GapSum outlines, holes, innerWalls;
+            GapSum outlines, holes, innerWalls, solid;
         };
 
-        void addGap(const ToolpathSegment& wall, const WallGrid& others, ports::AbWallGap& gap, GapSum& total)
+        void addGap(const ToolpathSegment& wall, const WallGrid& others, ports::AbWallGap& gap, GapSum& total,
+            float same = ports::AbWallGap::k_same)
         {
             alongSegment(wall, k_pointSpacing, [&](const glm::vec3& point)
                 {
                     const float distance = others.distance(point);
                     total.sum += distance;
                     ++total.points;
-                    if (distance <= ports::AbWallGap::k_same) ++total.same;
+                    if (distance <= same) ++total.same;
                     if (distance <= gap.biggest) return;
                     gap.biggest = distance;
                     gap.biggestAt = point;
@@ -252,15 +269,19 @@ namespace abtest {
         void addGaps(const ToolpathLayer& from, const std::vector<Loop>& loops, const ToolpathLayer& to,
             ports::AbWallGaps& gaps, GapSums& total)
         {
-            const WallGrid outerWalls(to, isOuterWall);
+            const WallGrid outerWalls(to, canBeOuterWall);
             for (const Loop& loop : loops)
                 for (const auto* segment : loop.segments)
                     addGap(*segment, outerWalls, loop.hole ? gaps.holes : gaps.outlines,
                         loop.hole ? total.holes : total.outlines);
 
-            const WallGrid innerWalls(to, isInnerWall);
+            const WallGrid innerWalls(to, canBeInnerWall);
             for (const auto& segment : from.segments)
                 if (isInnerWall(segment)) addGap(segment, innerWalls, gaps.innerWalls, total.innerWalls);
+
+            const WallGrid solid(to, isSolid);
+            for (const auto& segment : from.segments)
+                if (isSolid(segment)) addGap(segment, solid, gaps.solid, total.solid, ports::AbWallGap::k_sameArea);
         }
 
         void finish(ports::AbWallGap& gap, const GapSum& total)
@@ -277,6 +298,7 @@ namespace abtest {
             finish(gaps.outlines, total.outlines);
             finish(gaps.holes, total.holes);
             finish(gaps.innerWalls, total.innerWalls);
+            finish(gaps.solid, total.solid);
         }
 
         // Adds one layer to the whole print.
@@ -402,6 +424,7 @@ namespace abtest {
             add(result.gaps.outlines, total.outlines, layer.gaps.outlines, sums[at].outlines);
             add(result.gaps.holes, total.holes, layer.gaps.holes, sums[at].holes);
             add(result.gaps.innerWalls, total.innerWalls, layer.gaps.innerWalls, sums[at].innerWalls);
+            add(result.gaps.solid, total.solid, layer.gaps.solid, sums[at].solid);
         }
         finish(result.gaps, total);
     }

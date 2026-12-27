@@ -26,6 +26,11 @@ namespace domain::v1 {
         // into two separate infill areas either side of it).
         std::vector<std::vector<glm::vec3>> polygons;
 
+        // Closed polygons to fill completely, in the same form. They are parts
+        // of the space inside the walls that `polygons` leaves out.
+        std::vector<std::vector<glm::vec3>> solid;      // near a top or bottom surface
+        std::vector<std::vector<glm::vec3>> topSkin;    // the top surface itself
+
         int holesFilteredAsSpurious = 0;   // reported, not hidden — see run.json extension
     };
 

@@ -90,12 +90,17 @@ namespace prusa {
         return { "--printer-profile", printer, "--print-profile", print, "--material-profile", filament };
     }
 
-    std::vector<std::string> ourWallsOnly(const ports::IConfigPort& config)
+    std::vector<std::string> matchedSettings(const ports::IConfigPort& config)
     {
+        constexpr const char* k_infillSettings = "slicer.infill.rectilinear.settings";
         constexpr const char* toolhead = "slicer.toolheads.0.generalSettings";
         const float layerHeight = ports::getConfig<float>(config, k_printSettings, "slicer.layerHeight");
         const float firstLayerHeight = ports::getConfig<float>(config, k_printSettings, "slicer.firstLayerHeight");
         const int wallCount = ports::getConfig<int>(config, k_printSettings, "slicer.wallCount");
+        const int topLayers = ports::getConfig<int>(config, k_printSettings, "slicer.topLayerCount");
+        const int bottomLayers = ports::getConfig<int>(config, k_printSettings, "slicer.bottomLayerCount");
+        const float density = ports::getConfig<float>(config, k_infillSettings, "density");
+        const float angle = ports::getConfig<float>(config, k_infillSettings, "angle");
         const float lineWidth = ports::getConfig<float>(config, toolhead, "nozzle.size")
             * ports::getConfig<float>(config, toolhead, "extrusionWidth.percent") / 100.0f;
 
@@ -117,11 +122,20 @@ namespace prusa {
             "--filament-shrinkage-compensation-xy=0%",
             "--filament-shrinkage-compensation-z=0%",
 
-            // Only walls.
-            "--fill-density=0%",
+            // Straight lines, and solid layers only near a top or bottom.
+            "--fill-density=" + number(density) + "%",
+            "--fill-angle=" + number(angle),
+            "--fill-pattern=rectilinear",
+            "--solid-fill-pattern=rectilinear",
+            "--top-fill-pattern=rectilinear",
+            "--bottom-fill-pattern=rectilinear",
+            "--top-solid-layers=" + std::to_string(topLayers),
+            "--bottom-solid-layers=" + std::to_string(bottomLayers),
+            "--solid-infill-below-area=0",
+            "--solid-infill-every-layers=0",
+
+            // Nothing that we don't make.
             "--gap-fill-enabled=0",
-            "--top-solid-layers=0",
-            "--bottom-solid-layers=0",
             "--top-solid-min-thickness=0",
             "--bottom-solid-min-thickness=0",
             "--support-material=none",

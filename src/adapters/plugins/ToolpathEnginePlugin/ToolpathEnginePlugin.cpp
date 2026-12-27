@@ -30,6 +30,7 @@
 #include "adapters/plugins/ToolpathEnginePlugin/WallGenerationPhase.h"
 #include "adapters/plugins/ToolpathEnginePlugin/RectilinearInfillStrategy.h"
 #include "adapters/plugins/ToolpathEnginePlugin/InfillRegionPhase.h"
+#include "adapters/plugins/ToolpathEnginePlugin/SolidLayersPhase.h"
 
 #include "domain/ToolpathSerialization.h"
 #include "domain/ToolpathBinaryIO.h"
@@ -398,6 +399,7 @@ private:
                         {
                             // Fresh instance per chunk, like the walls above.
                             const auto infillStrategy = makeInfillStrategy(infillId);
+                            const kinetica::SolidLayersPhase solidLayers(*m_config);
 
                             for (size_t w = start; w < end; ++w)
                             {
@@ -410,7 +412,11 @@ private:
                                 tpLayer.segments = wallResult.segments;
 
                                 auto infillRegion = kinetica::InfillRegionPhase::run(wallResult);
-                                auto infillSegments = infillStrategy->generate(infillRegion, wallResult, topoLayer.layerIndex, topoLayer.z, *m_config);
+                                solidLayers.run(ctx->wallData[item.instIdx].wallResults, item.layerIdx, infillRegion);
+                                auto solidSegments = solidLayers.fill(infillRegion, topoLayer.layerIndex, topoLayer.z);
+                                tpLayer.segments.insert(tpLayer.segments.end(), solidSegments.begin(), solidSegments.end());
+
+                                auto infillSegments = infillStrategy->generate(infillRegion, topoLayer.layerIndex, topoLayer.z, *m_config);
                                 tpLayer.segments.insert(tpLayer.segments.end(), infillSegments.begin(), infillSegments.end());
 
                                 instanceLayers[item.instIdx][item.layerIdx] = std::move(tpLayer);   // indexed write, unique per work item � safe, no shared mutable state
