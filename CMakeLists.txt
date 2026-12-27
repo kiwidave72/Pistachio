@@ -813,6 +813,32 @@ foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
 endforeach()
 
 # -------------------------
+# pistachio_gcode_ui (GcodeUiPlugin, IUiModule)
+# -------------------------
+add_library(pistachio_gcode_ui SHARED
+    src/adapters/ui/plugins/GcodeUiPlugin/GcodeUiPlugin.cpp
+)
+
+target_include_directories(pistachio_gcode_ui PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ports
+)
+
+target_link_libraries(pistachio_gcode_ui PRIVATE
+    pistachio_core
+    imgui
+)
+
+foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
+    string(TOUPPER "${cfg}" CFGU)
+    set_target_properties(pistachio_gcode_ui PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/plugins"
+        LIBRARY_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/plugins"
+        ARCHIVE_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/lib/${cfg}"
+    )
+endforeach()
+
+# -------------------------
 # pistachio_cli (runs without a window)
 # Must not link imgui or OpenGL. Finds the service plugins next to itself.
 # -------------------------

@@ -249,6 +249,8 @@ public:
     CameraGizmoGLRender* gizmo() const { return m_gizmo.get(); }
 
     int activeLayerCount() const { return m_activeRenderer ? m_activeRenderer->layerCount() : 0; }
+    int activeVisibleLayerStart() const { return m_activeRenderer ? m_activeRenderer->visibleLayerStart() : 0; }
+    int activeVisibleLayerEnd() const { return m_activeRenderer ? m_activeRenderer->visibleLayerEnd() : -1; }
     int activeVisibleLayer() const { return m_activeRenderer ? m_activeRenderer->visibleLayer() : -1; }
     void setActiveVisibleLayer(int layer) { if (m_activeRenderer) m_activeRenderer->setVisibleLayer(layer); }
 

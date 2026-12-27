@@ -158,7 +158,7 @@ private:
         auto& bus = *m_ui->ctx.eventBus;
 
         m_subscriptions.add(bus, "viewcontroler.setactive.toolpath_ribbon",
-            [this](const std::string&) { m_ui->views.controller().setActiveRenderer("toolpath_ribbon"); });
+            [this](const std::string&) { m_ui->views.showToolpath(); });
 
         // The views are needed whether or not the scan found anything: without
         // them Load, Arrange and the viewport have nothing to draw into.

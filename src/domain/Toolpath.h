@@ -34,7 +34,15 @@ namespace domain::v1 {
         Skin,
         Support,
         Skirt,
-        Travel
+        Travel,
+        // Finer kinds, from slicers that tell them apart. New ones go at the
+        // end, because toolpath files hold the number.
+        TopSkin,
+        Bridge,
+        Ironing,
+        GapFill,
+        SupportInterface,
+        WipeTower
     };
 
     struct ToolpathVertex

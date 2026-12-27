@@ -5,6 +5,7 @@
 #endif
 
 #include "adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathRibbonGLMesh.h"
+#include "adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathLineKinds.h"
 
 #include <glm/glm.hpp>
 #include <cstdio>
@@ -17,19 +18,8 @@ namespace {
         glm::vec3 pos;
         glm::vec3 normal;
         glm::vec3 color;
+        float kind;   // index in k_toolpathLineKinds
     };
-
-    glm::vec3 colorForMoveType(domain::v1::ToolpathMoveType type)
-    {
-        switch (type)
-        {
-        case domain::v1::ToolpathMoveType::OuterWall: return { 0.0f, 0.8f, 0.0f };
-        case domain::v1::ToolpathMoveType::InnerWall: return { 0.0f, 0.55f, 0.9f };
-        case domain::v1::ToolpathMoveType::Infill:    return { 0.9f, 0.55f, 0.0f };
-        case domain::v1::ToolpathMoveType::Skin:      return { 0.9f, 0.0f, 0.8f };
-        default:                                        return { 0.6f, 0.6f, 0.6f };
-        }
-    }
 
     // Appends one flat quad for a single extruding segment - width
     // perpendicular to the segment direction in the XY plane, lying at
@@ -49,14 +39,16 @@ namespace {
         if (halfWidth < 1e-6f) halfWidth = 0.05f;   // fallback so zero-width segments are still visible
 
         glm::vec3 offset = perp * halfWidth;
-        glm::vec3 color = colorForMoveType(seg.moveType);
+        const int kindIndex = toolpathLineKindIndex(seg.moveType);
+        const glm::vec3 color = k_toolpathLineKinds[kindIndex].color;
+        const float kind = static_cast<float>(kindIndex);
         glm::vec3 normal(0.0f, 0.0f, 1.0f);
 
         uint32_t base = (uint32_t)verts.size();
-        verts.push_back({ a - offset, normal, color });
-        verts.push_back({ a + offset, normal, color });
-        verts.push_back({ b + offset, normal, color });
-        verts.push_back({ b - offset, normal, color });
+        verts.push_back({ a - offset, normal, color, kind });
+        verts.push_back({ a + offset, normal, color, kind });
+        verts.push_back({ b + offset, normal, color, kind });
+        verts.push_back({ b - offset, normal, color, kind });
 
         idx.insert(idx.end(), { base, base + 1, base + 2, base, base + 2, base + 3 });
     }
@@ -184,6 +176,7 @@ void ToolpathRibbonGLMesh::build(const domain::v1::Toolpath& toolpath)
 
     std::vector<RibbonVertex> verts;
     std::vector<uint32_t> idx;
+    m_lineKinds = 0;
     m_layerCumulativeCounts.clear();
     m_layerCumulativeCounts.reserve(toolpath.layers.size());
 
@@ -205,6 +198,7 @@ void ToolpathRibbonGLMesh::build(const domain::v1::Toolpath& toolpath)
             if (!seg.isExtruding()) continue;   // travel moves skipped - see header comment
             appendSegmentQuad(verts, idx, seg);
             growAABB(chunkBox, seg);
+            m_lineKinds |= 1u << toolpathLineKindIndex(seg.moveType);
             chunkHasGeometry = true;
         }
         m_layerCumulativeCounts.push_back((uint32_t)idx.size());
@@ -250,6 +244,8 @@ void ToolpathRibbonGLMesh::build(const domain::v1::Toolpath& toolpath)
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(RibbonVertex), (void*)offsetof(RibbonVertex, normal));
     glEnableVertexAttribArray(2);
     glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, sizeof(RibbonVertex), (void*)offsetof(RibbonVertex, color));
+    glEnableVertexAttribArray(3);
+    glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, sizeof(RibbonVertex), (void*)offsetof(RibbonVertex, kind));
 
     glBindVertexArray(0);
 

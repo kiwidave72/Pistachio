@@ -95,6 +95,7 @@ The names of the two `pistachio_application` projects are still **provisional**.
 | Pistachio | `pistachio_application` | Service plugin: workspaces, plates, parts and the STL library. No ImGui or OpenGL |
 | Pistachio | `pistachio_application_ui` | UI plugin: 3D views and panels for those |
 | Pistachio | `pistachio_kinetica` | Service plugin: slicing |
+| Pistachio | `pistachio_gcode_ui` | UI plugin: opens G-code files, see [G-code in the 3D view](#g-code-in-the-3d-view) |
 | Pistachio | `pistachio_cli` | Command line program that loads only service plugins |
 
 **Proposed** rules:
@@ -323,6 +324,40 @@ The button at the top centre of the 3D view switches between the one-plate view 
 - **In a narrow window**, the button moves below the checkboxes of the toolpath view.
 
 `BuildPlateViewport::renderViewToggle()` draws the button, and `BuildPlateViews::toggle()` switches.
+
+## G-code in the 3D view
+
+**File > Open G-code** shows the toolpaths of a G-code file in the 3D view, each kind of line in its own color, and a small window with the slicer, layers, print time and filament. The sliders on the left choose which layers are shown, and a panel beside them which kinds of line.
+
+- **The plugin:** `pistachio_gcode_ui` (`src/adapters/ui/plugins/GcodeUiPlugin`) has the menu item, the file dialog and the small window. It reads the file on a background thread with `GcodeToolpathLoader`, the same reader as the [A/B tests](Pistachio-ABTesting.md).
+- **Drawing it:** the plugin puts the toolpath in the toolpath store and raises `toolpathStore.updated`, like a slicing engine does. The existing toolpath view draws it, so our own slices and G-code always look the same.
+- **One toolpath at a time:** opening G-code replaces the slice that is shown, and slicing replaces the G-code. The build plates and the workspace do not change.
+- **The camera:** from the all-plates view it moves to one plate. `BuildPlateViews::showToolpath()` does this for our own slices too. A new toolpath always starts with all of its layers shown.
+- **Kinds of line:** the panel has a row for each kind in the toolpath, with its color, its description and a tickbox. **Hide all** and then one tick shows a single kind. The choice stays when another toolpath is opened or sliced, until the app closes. Only drawing changes. `ToolpathLineKinds.h` in the toolpath view plugin has the colors and descriptions, and works for our own slices too.
+- **If a file can't be read**, the small window says why.
+
+The colors are the ones of PrusaSlicer's own preview, so that the two are easy to compare:
+
+| Color | Lines |
+| --- | --- |
+| Orange | Outer walls |
+| Yellow | Inner walls |
+| Blue | Overhanging walls |
+| Dark red | Infill |
+| Purple | Solid infill |
+| Red | Top solid infill |
+| Light blue | Bridges |
+| Salmon | Ironing |
+| White | Gap fill |
+| Green | Support |
+| Dark green | Support interface |
+| Teal | Skirt and brim |
+| Light green | Wipe tower |
+| Grey | Anything else |
+
+Kinetica only makes outer walls, inner walls and infill so far. An A/B test still counts top solid infill and bridges as solid layers, and support interface as support.
+
+**Current limits:** only text G-code from PrusaSlicer can be read. Travel moves are not shown. The grid has the bed size from Pistachio's own settings, not from the file.
 
 ## Lighter all-plates view
 

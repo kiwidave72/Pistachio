@@ -42,6 +42,9 @@ public:
     void showAllPlates();
     void switchToEditable(domain::v1::BuildPlate* targetPlate);
 
+    // The toolpath on its plate, without animation.
+    void showToolpath();
+
     // No animation. For the plate cycler.
     void showPlateNow(domain::v1::BuildPlate* plate);
 
