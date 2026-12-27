@@ -23,6 +23,10 @@ namespace kinetica {
         // is cut off. The same as in PrusaSlicer.
         constexpr double k_miterLimit = 3.0;
 
+        // Gaps up to twice as wide as this are closed. They are too narrow to
+        // print. The same as PrusaSlicer's slice_closing_radius. mm
+        constexpr double k_closingRadius = 0.049;
+
         // One piece of material: its outline, and the outlines of its holes.
         // Outlines run counterclockwise and holes clockwise.
         using Island = Clipper2Lib::Paths64;
@@ -74,6 +78,17 @@ namespace kinetica {
                 Clipper2Lib::Union(contours, Clipper2Lib::FillRule::Positive), k_detail * kClipperScale);
         }
 
+        // Widens the material and shrinks it back, which closes narrow gaps.
+        Clipper2Lib::Paths64 closeGaps(const Clipper2Lib::Paths64& paths)
+        {
+            auto offset = [](const Clipper2Lib::Paths64& paths, double distance)
+                {
+                    return Clipper2Lib::InflatePaths(paths, distance * kClipperScale,
+                        Clipper2Lib::JoinType::Miter, Clipper2Lib::EndType::Polygon, k_miterLimit);
+                };
+            return offset(offset(paths, k_closingRadius), -k_closingRadius);
+        }
+
         // The material of a layer. Contours that overlap are joined.
         std::vector<Island> findIslands(const domain::v1::TopologyLayer& layer)
         {
@@ -84,7 +99,7 @@ namespace kinetica {
 
             Clipper2Lib::PolyTree64 tree;
             Clipper2Lib::BooleanOp(Clipper2Lib::ClipType::Union, Clipper2Lib::FillRule::Positive,
-                cleanUp(contours), {}, tree);
+                closeGaps(cleanUp(contours)), {}, tree);
 
             std::vector<Island> islands;
             collectIslands(tree, islands);
