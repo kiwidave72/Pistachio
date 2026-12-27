@@ -184,7 +184,7 @@ These choices give about 250 settings. The ones that matter first:
 | Max flow | 21 mm³/s |
 | Retraction | 0.7 mm at 45 mm/s |
 
-They were worked out from the files by a test script that follows the rules below. They have not been compared with what PrusaSlicer 3.0 itself comes up with.
+PrusaSlicer 3.0.0-beta1 itself gave these values when it saved the combined settings. Two exact preset names are needed to get them: `Prusa Signature Oak 0.4 HF` for the printer with its tool, and `Generic PLA@COREONE HF0.4@COREONE 0.4` for the filament.
 
 Pistachio's own printer must match before a test: the bed in `pistachio.printer.json` is 350 x 350 today, and the nozzle of toolhead 0 is 0.2 mm.
 
@@ -240,7 +240,7 @@ PrusaSlicer combines them  -->  complete Prusa settings
 Pistachio settings  -->  override list  |
                               |         |
                               v         v
-                        Prusa settings with our overrides  -->  PrusaSlicer slices
+                        Prusa settings with our overrides  -->  slice
                                         |
                                         v
                           check that every override arrived
@@ -248,19 +248,39 @@ Pistachio settings  -->  override list  |
 
 ### Let PrusaSlicer read its own files
 
-The adapter should not read the YAML. The rules above are Prusa's, they are new, and they can change before 3.0 is finished. PrusaSlicer can do that work:
+The adapter should not read the YAML. The rules above are Prusa's, they are new, and they can change before 3.0 is finished. PrusaSlicer combines the presets itself, and takes our overrides on its command line:
 
-1. Start PrusaSlicer with the names of the printer, tool, print and filament presets, and `--save` the complete settings.
-2. Change only the settings on the override list.
-3. Slice with `--load` and the changed file.
+```text
+PrusaSlicer.exe --datadir <our folder>
+  --printer-profile "Prusa Signature Oak 0.4 HF"
+  --print-profile "0.20mm BALANCED @COREONE 0.4HF"
+  --material-profile "Generic PLA@COREONE HF0.4@COREONE 0.4"
+  --perimeters=3
+  -g -o out.gcode part.stl
+```
 
-This way of working comes from [PrusaSlicerMCP](https://github.com/Printerials/PrusaSlicerMCP), a tool that does it with 3.0 alpha 14. Its authors report three things that shape the adapter. **None of this has been tried with beta 1 yet:**
+**Tested** with 3.0.0-beta1 on Windows and a 20 mm box:
 
-- Settings given on the command line, such as `--perimeters=3`, are ignored without an error. Only a complete settings file works.
-- The saved settings are JSON, in sections. A filament's own value wins over the print setting, so an override must go into every section that has the key.
-- PrusaSlicer can stop without an output file and still report success. So check that the G-code file exists.
+| Test | Result |
+| --- | --- |
+| The presets alone | Sliced, with 2 walls |
+| The presets and `--perimeters=3` | 3 walls |
+| Saving the complete settings with `--save`, then slicing with `--load` | The same G-code commands as the presets alone |
+| Changing `perimeters` in the saved file, then `--load` | 3 walls, and no other setting changed |
+| Presets and `--load` together | **The file is ignored**, with no warning |
+| A misspelt setting on the command line | Refused, exit code 109 |
+| A misspelt setting in the file | **No warning**, and a built-in default is used |
+| A misspelt or short preset name, such as `Generic PLA` | Refused, exit code 1 |
 
-Each of our profiles stores the name of the Prusa preset it goes with. The toolhead picks the `tool`, so the nozzle is a choice of preset and not an override.
+So overrides go on the command line and not into a settings file, because there a wrong name is refused. For each slice the adapter also:
+
+- uses `--datadir` with its own folder, so the user's PrusaSlicer profiles are not touched. PrusaSlicer fills an empty folder with its own presets. It still writes to its log in the user's folder.
+- runs the same command with `--save`, and checks that every override is in the saved settings with the value we sent. That file is kept with the test result.
+- gets the exact preset names from `--query-print-tool-filament-profiles`, and checks that the output file exists.
+
+The saved settings are one JSON file, with the sections `print_settings`, `toolprint_settings`, `filament_settings` and `printer_settings`. A number that can also be a percentage is saved as `{"value": 0.45, "is_percent": false}`. The nozzle size is not among the settings, but under `preset`, with the tool.
+
+Each of our profiles stores the name of the Prusa preset it goes with. The nozzle is part of the Prusa printer name, so it is a choice of preset and not an override.
 
 ### The override list
 
@@ -280,13 +300,13 @@ These wait until Pistachio does something with them: speeds, temperatures, retra
 
 A few overrides are needed for the test itself, not for a Pistachio setting. They go in a separate, named list:
 
-- **Text G-code:** this profile makes binary G-code (`binary_gcode: 1`), which our comparison can't read. In 3.0 the output name must also end in `.gcode`.
+- **Text G-code:** this profile makes binary G-code, which our comparison can't read. An output name that ends in `.gcode` is enough to get text.
 - **Matched test:** Kinetica has no top and bottom layers, supports or walls of variable width yet, so turn those off and use `perimeter_generator = classic`.
 
 ### Traps
 
 1. **A width in % may mean something else.** We use a percentage of the nozzle. PrusaSlicer 2.7.2 uses a percentage of the layer height: it turned `112%` into 0.22 mm where we mean 0.448 mm. Always send mm, whatever 3.0 does.
-2. **PrusaSlicer 2.7.2 ignores what it does not know, without saying so.** An unknown key is dropped and a missing key gets a default. So read the settings back after writing them, and compare.
+2. **A settings file can be wrong without a warning.** PrusaSlicer 2.7.2 and 3.0.0-beta1 both drop an unknown key and use a default for a missing one. This is why overrides go on the command line.
 3. **The start G-code is for one printer.** It checks for the model `COREONEOAK` and the nozzle type. Don't print the test G-code on another printer.
 4. **Our defaults are not ready to be overrides.** Hot end fan 250 and max flow 250 mm³/s would replace good Prusa values. Another reason to add one setting at a time.
 5. **The presets can be updated.** Prusa's file says version 1.0.22. Save the version and the complete settings with each test result, so that a test can be repeated.
@@ -316,7 +336,7 @@ No PrusaSlicer setting was found for several gantries or rotary axes, so those p
 
 1. **Profile files** (**done**): one file for each type, created when missing, and a settings window that filters by type.
 2. **Profiles you can manage:** names for toolheads, showing every profile that is in a file, and adding, copying and deleting them. A printer picks its toolhead.
-3. **Prusa adapter, pass-through:** slice with the CORE One profile and no overrides, from `pistachio_cli`. First check with beta 1 how presets are chosen, saved and loaded.
+3. **Prusa adapter, pass-through:** slice with the CORE One profile and no overrides, from `pistachio_cli`. The commands are tested, the code is not written.
 4. **Resolve:** a service in `pistachio_application`. Kinetica and the build plates use its result in place of `slicer.toolheads.0` and the bed size settings. Slices must come out the same as before.
 5. **Prusa adapter, overrides:** add the settings in the table one at a time, each with a test that it arrives.
 6. **Choosing a printer for a workspace:** the choice is saved in the workspace.
