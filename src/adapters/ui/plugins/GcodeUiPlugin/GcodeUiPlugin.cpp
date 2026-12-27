@@ -172,7 +172,7 @@ private:
         details.filament = gcode.filament;
         details.layerCount = gcode.toolpath.layerCount();
 
-        m_store->set(std::move(gcode.toolpath));
+        m_store->set(std::move(gcode.toolpath), fileName);
         m_eventBus->publish(k_toolpathShown, "");
         m_details = std::move(details);   // after the event, which clears it
     }

@@ -23,6 +23,9 @@
 
 inline constexpr float k_plateGridSpacing = 40.0f;   // mm
 
+// Silver.
+inline const glm::vec3 k_plateColor{ 0.92f, 0.93f, 0.95f };
+
 inline constexpr const char* k_sceneVS = R"GLSL(
 #version 330 core
 layout(location=0) in vec3 aPos;

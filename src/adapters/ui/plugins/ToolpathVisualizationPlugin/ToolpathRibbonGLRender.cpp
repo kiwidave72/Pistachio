@@ -8,6 +8,7 @@
 #include "domain/ToolpathSerialization.h"
 #include "domain/ToolpathBinaryIO.h"
 #include "adapters/rendering/RenderCameraContext.h"
+#include "adapters/rendering/SceneShader.h"
 #include "domain/AxisConvention.h"
 #include "ports/BedSize.h"
 
@@ -33,7 +34,7 @@ namespace {
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNrm;
 layout(location=2) in vec3 aColor;
-layout(location=3) in float aKind;   // 0 for the grid and the boxes, which don't have it
+layout(location=3) in float aKind;   // 0 for the boxes, which don't have it
 uniform mat4 uMVP;
 uniform int uShownKinds;             // one bit for each kind of line
 out vec3 vColor;
@@ -97,6 +98,7 @@ ToolpathRibbonGLRender::ToolpathRibbonGLRender() = default;
 ToolpathRibbonGLRender::~ToolpathRibbonGLRender()
 {
     if (m_shader) glDeleteProgram(m_shader);
+    if (m_plateShader) glDeleteProgram(m_plateShader);
     if (m_fbo) {
         glDeleteFramebuffers(1, &m_fbo);
         glDeleteTextures(1, &m_colorTexture);
@@ -153,10 +155,12 @@ void ToolpathRibbonGLRender::ensureGl()
 
 
 
-        // The reference grid is built in render(), see rebuildGrid().
-
-
-
+        vs = compileShader(GL_VERTEX_SHADER, k_sceneVS);
+        fs = compileShader(GL_FRAGMENT_SHADER, k_sceneFS.c_str());
+        m_plateShader = linkProgram(vs, fs);
+        glDeleteShader(vs);
+        glDeleteShader(fs);
+        m_plate.create();
 
         m_glInitialized = true;
         printf("[ToolpathRibbonGLRender] GL initialised OK\n");
@@ -170,36 +174,6 @@ void ToolpathRibbonGLRender::ensureGl()
 glm::vec2 ToolpathRibbonGLRender::bedSize() const
 {
     return m_config ? ports::bedSize(*m_config) : glm::vec2(k_fallbackBedSize);
-}
-
-void ToolpathRibbonGLRender::rebuildGrid(const glm::vec2& bed)
-{
-    // Reference grid, Z=0 plane - same shader, drawn with the SAME mvp as
-    // the ribbon itself, so any Z misalignment (model floating above/below
-    // this plane) is immediately visible, not inferred from printed numbers.
-    std::vector<glm::vec3> gridLines;
-    const float step = 20.0f;
-    for (float x = 0; x <= bed.x; x += step)
-    {
-        gridLines.push_back(glm::vec3(x, 0, 0));
-        gridLines.push_back(glm::vec3(x, bed.y, 0));
-    }
-    for (float y = 0; y <= bed.y; y += step)
-    {
-        gridLines.push_back(glm::vec3(0, y, 0));
-        gridLines.push_back(glm::vec3(bed.x, y, 0));
-    }
-    m_gridVertexCount = (int)gridLines.size();
-    m_gridBedSize = bed;
-
-    if (!m_gridVao) glGenVertexArrays(1, &m_gridVao);
-    if (!m_gridVbo) glGenBuffers(1, &m_gridVbo);
-    glBindVertexArray(m_gridVao);
-    glBindBuffer(GL_ARRAY_BUFFER, m_gridVbo);
-    glBufferData(GL_ARRAY_BUFFER, gridLines.size() * sizeof(glm::vec3), gridLines.data(), GL_STATIC_DRAW);
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void*)0);
-    glBindVertexArray(0);
 }
 
 void ToolpathRibbonGLRender::ensureFramebuffer(uint32_t w, uint32_t h)
@@ -320,8 +294,9 @@ void ToolpathRibbonGLRender::updateChunkVisibility(const glm::mat4& viewProj)
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 }
 
-void ToolpathRibbonGLRender::setToolpath(const domain::v1::Toolpath& toolpath)
+void ToolpathRibbonGLRender::setToolpath(const domain::v1::Toolpath& toolpath, const std::string& name)
 {
+    m_name = name;
     ensureGl();
     m_mesh.build(toolpath);
     m_visibleLayer = m_mesh.layerCount() - 1;   // default: show everything
@@ -471,12 +446,18 @@ void ToolpathRibbonGLRender::renderUI(ImVec2 topLeft, ImVec2 size)
     ImVec2 textSize2 = ImGui::CalcTextSize(buf);
     ImVec2 textPos2(topLeft.x + size.x - textSize2.x - 10.0f, topLeft.y + size.y - textSize2.y - 148.0f);
 
-    dl->AddText(textPos2, IM_COL32(255, 255, 0, 255), buf);
+    // On a dark strip, because the plate behind it is light.
+    auto drawDebugLine = [&] {
+        const ImVec2 lineSize = ImGui::CalcTextSize(buf);
+        dl->AddRectFilled(ImVec2(textPos2.x - 4, textPos2.y - 2), ImVec2(textPos2.x + lineSize.x + 4, textPos2.y + lineSize.y + 2), IM_COL32(0, 0, 0, 130), 3.0f);
+        dl->AddText(textPos2, IM_COL32(255, 255, 0, 255), buf);
+    };
+    drawDebugLine();
     textPos2.y += ImGui::GetTextLineHeight() + 2;
 
     snprintf(buf, sizeof(buf), "LayerN raw=(%.2f,%.2f,%.2f) world=(%.2f,%.2f,%.2f)",
         lastRaw.x, lastRaw.y, lastRaw.z, lastWorld.x, lastWorld.y, lastWorld.z);
-    dl->AddText(textPos2, IM_COL32(255, 255, 0, 255), buf);
+    drawDebugLine();
 
 
 
@@ -494,7 +475,7 @@ void ToolpathRibbonGLRender::render(uint32_t width, uint32_t height, const Camer
 
     // Read every frame, so that a change in the settings shows straight away.
     const glm::vec2 bed = bedSize();
-    if (bed != m_gridBedSize) rebuildGrid(bed);
+    if (m_modelCache) m_plate.setSize(*m_modelCache, bed);
 
     ImVec2 avail = ImGui::GetContentRegionAvail();
     uint32_t w = (uint32_t)std::max(4.0f, avail.x);
@@ -527,24 +508,12 @@ void ToolpathRibbonGLRender::render(uint32_t width, uint32_t height, const Camer
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
 
-    // Ribbon quads are single-sided (one winding, no back face geometry
-    // - see ToolpathRibbonGLMesh), so culling the back face is a free
-    // ~2x reduction in triangle setup with no visual difference from
-    // any angle the pitch clamp above still allows.
-    glEnable(GL_CULL_FACE);
-    glCullFace(GL_BACK);
-
-
     m_cameraState = camera;
 
-    // Defensive pitch clamp: the ribbon mesh is flat, single-sided quads
-    // (see ToolpathRibbonGLMesh header) with backface culling now on
-    // below, so viewing from underneath the bed would make the entire
-    // toolpath vanish. There's no clamp upstream in the camera
-    // controller, so it's enforced here rather than leaving the model
-    // able to disappear. Bounds assume pitch is degrees from horizontal;
-    // adjust if this view's convention differs.
-    m_cameraState.pitch = glm::clamp(m_cameraState.pitch, -89.0f, 89.0f);
+    // The first layer is a fraction of a mm above the plate. With the near
+    // plane that the views share, the depth buffer is too coarse for that from
+    // far away, and the plate would show through the lines.
+    m_cameraState.nearPlane = (std::max)(camera.nearPlane, camera.distance * 0.01f);
 
     float aspect = (float)width / (float)height;
 
@@ -582,6 +551,17 @@ void ToolpathRibbonGLRender::render(uint32_t width, uint32_t height, const Camer
     glm::mat4 modelMatrix = bedToSceneTransform;
     glm::mat4 mvp = engineContext.proj * view * modelMatrix;
     m_lastModelMatrix = modelMatrix;
+
+    m_plate.renderBeforeToolpath(m_plateShader, width, height, engineContext);
+
+    // The lines are flat and have only a top side, so culling saves the ones
+    // that face away. From below they would all be gone, while the plate is
+    // see-through there to show them.
+    if (!isPlateSeenFromBelow(engineContext))
+    {
+        glEnable(GL_CULL_FACE);
+        glCullFace(GL_BACK);
+    }
 
     glUseProgram(m_shader);
     glUniformMatrix4fv(glGetUniformLocation(m_shader, "uMVP"), 1, GL_FALSE, glm::value_ptr(mvp));
@@ -628,7 +608,7 @@ void ToolpathRibbonGLRender::render(uint32_t width, uint32_t height, const Camer
     }
     glBindVertexArray(0);
 
-    // The boxes and the grid below are always drawn.
+    // The boxes below are always drawn.
     glUniform1i(shownKindsLocation, static_cast<GLint>(k_allToolpathLineKinds));
 
     // Occlusion query pass: harvests last frame's results into
@@ -636,15 +616,10 @@ void ToolpathRibbonGLRender::render(uint32_t width, uint32_t height, const Camer
     // frame's in-range chunks against the depth buffer we just wrote.
     updateChunkVisibility(mvp);
 
-    // NEW POSITION � grid, still inside the FBO binding
-    glUseProgram(m_shader);
-    glUniformMatrix4fv(glGetUniformLocation(m_shader, "uMVP"), 1, GL_FALSE, glm::value_ptr(mvp));
-    glBindVertexArray(m_gridVao);
-    glDrawArrays(GL_LINES, 0, m_gridVertexCount);
-    glBindVertexArray(0);
+    glDisable(GL_CULL_FACE);   // don't leak state into whichever renderer runs next
+    m_plate.renderAfterToolpath(m_plateShader, width, height, engineContext, m_name);
 
     glDisable(GL_DEPTH_TEST);
-    glDisable(GL_CULL_FACE);   // don't leak state into whichever renderer runs next
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
 

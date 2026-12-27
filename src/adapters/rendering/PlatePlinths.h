@@ -57,6 +57,9 @@ public:
     // Without the font the plinths have no names, but that is not an error.
     void create();
 
+    // Longer names end with dots. Call it before the first frame.
+    void setMaxLines(int lines) { m_maxLines = lines; }
+
     // The corners of the plane with the name in the world, for cameras that
     // have to show it. Does not need OpenGL.
     std::array<glm::vec3, 4> frontCorners(const Plate& plate);
@@ -88,6 +91,7 @@ private:
     bool ensureFont();
 
     FontFace m_font;
+    int m_maxLines = kMaxLines;
     bool m_triedFont = false, m_hasFont = false;
     std::unordered_map<std::string, Label> m_labels;   // by text and maximum width
 

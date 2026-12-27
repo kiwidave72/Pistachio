@@ -176,7 +176,7 @@ endif()
  
  
 # ---- FreeType (reads fonts) from submodule ----
-# Static, only pistachio_application_ui uses it. The optional libraries are off,
+# Static, for the plugins that write names on the plinths. The optional libraries are off,
 # so that it never picks up one that happens to be on this computer.
 if(NOT EXISTS "${EXTERNAL_DIR}/freetype/CMakeLists.txt")
     message(FATAL_ERROR
@@ -325,6 +325,7 @@ add_library(pistachio_core SHARED
     src/core/FileDialog.cpp
 
     # Adapters
+    src/adapters/loaders/BuildPlateMesh.cpp
     src/adapters/loaders/GcodeToolpathLoader.cpp
     src/adapters/loaders/StlMeshLoader.cpp
     src/adapters/loaders/StlLoaderAdapter.cpp
@@ -530,7 +531,15 @@ add_library(pistachio_toolpath_visualization SHARED
     src/adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathRibbonGLRender.cpp 
     src/adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathRibbonGLMesh.cpp
     src/adapters/ui/plugins/ToolpathVisualizationPlugin/DebugComparisonGLRender.cpp
+    src/adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathPlate.cpp
 
+    src/adapters/rendering/AxisArrows.cpp
+    src/adapters/rendering/FontFace.cpp
+    src/adapters/rendering/MeshBuffers.cpp
+    src/adapters/rendering/PlatePlinths.cpp
+    src/adapters/rendering/PlateReflection.cpp
+    src/adapters/rendering/RenderModel.cpp
+    src/adapters/rendering/SimplifiedParts.cpp
 )
 
 target_include_directories(pistachio_toolpath_visualization PRIVATE
@@ -546,6 +555,7 @@ target_include_directories(pistachio_toolpath_visualization PRIVATE
 target_link_libraries(pistachio_toolpath_visualization PRIVATE
     pistachio_core
     imgui
+    freetype
 )
 
 # Output directory is "plugins", not "services" � this is an IUiModule,

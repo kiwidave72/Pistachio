@@ -57,6 +57,7 @@ public:
 
         m_ribbon = std::make_unique<ToolpathRibbonGLRender>();
         m_ribbon->setConfig(svc.application->services().resolve<ports::IConfigPort>());
+        m_ribbon->setModelCache(svc.application->services().resolve<domain::v1::ModelCache>());
         registry->registerRenderer("toolpath_ribbon", m_ribbon.get());
         printf("[ToolpathVisualization] registered 'toolpath_ribbon' renderer\n");
 
@@ -74,7 +75,7 @@ public:
         m_subscriptions.add(*m_eventBus, "toolpathStore.updated", [this, &svc](const std::string&) {
             auto* store = svc.application->services().resolve<domain::v1::ToolpathStore>();
             if (store && store->hasToolpath())
-                m_ribbon->setToolpath(*store->get());
+                m_ribbon->setToolpath(*store->get(), store->name());
                 m_eventBus->publish("viewcontroler.setactive.toolpath_ribbon", "");
 
                 

@@ -913,7 +913,7 @@ private:
     static inline const glm::vec3 kSelectedPartColor{ 1.0f, 0.6f, 0.15f };
     std::unordered_set<std::string> m_selectedIds;
 
-    static inline const glm::vec3 kDefaultPlateColor{ 0.92f, 0.93f, 0.95f };
+    static inline const glm::vec3 kDefaultPlateColor = k_plateColor;
     static inline const glm::vec3 kActivePlateColor{ 0.35f, 0.60f, 0.95f };
 
     // One-shot flag for debugLogNextRaycast() -- mutable since raycast()

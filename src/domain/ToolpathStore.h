@@ -22,6 +22,8 @@
 
 #include <mutex>
 #include <optional>
+#include <string>
+#include <utility>
 
 namespace domain::v1 {
 
@@ -32,11 +34,14 @@ namespace domain::v1 {
             : m_eventBus(eventBus) {
         }
 
-        void set(Toolpath toolpath)
+        // `name` is what the toolpath is of, for people: the build plate that
+        // was sliced, or the G-code file. The toolpath view shows it.
+        void set(Toolpath toolpath, std::string name = {})
         {
             {
                 std::lock_guard<std::mutex> lock(m_mutex);
                 m_toolpath = std::move(toolpath);
+                m_name = std::move(name);
             }
             // Published outside the lock — same reasoning as WorkspaceStore::commit():
             // a subscriber reacting to this event might itself call get(),
@@ -55,6 +60,12 @@ namespace domain::v1 {
             return m_toolpath;
         }
 
+        std::string name() const
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            return m_name;
+        }
+
         bool hasToolpath() const
         {
             std::lock_guard<std::mutex> lock(m_mutex);
@@ -64,6 +75,7 @@ namespace domain::v1 {
     private:
         mutable std::mutex m_mutex;
         std::optional<Toolpath> m_toolpath;
+        std::string m_name;
         ports::IEventBus* m_eventBus = nullptr;
     };
 

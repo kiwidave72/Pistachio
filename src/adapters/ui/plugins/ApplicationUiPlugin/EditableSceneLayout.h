@@ -129,7 +129,7 @@ public:
                 // landing closer to the shader's ambient floor and reading
                 // as dark otherwise -- compensating with a brighter base
                 // color rather than changing the shared lighting math.
-                m_plateModel->setImmediateColor(glm::vec3(0.92f, 0.93f, 0.95f));
+                m_plateModel->setImmediateColor(k_plateColor);
             }
         }
 
