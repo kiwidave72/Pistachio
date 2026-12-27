@@ -2,7 +2,7 @@
 
 How Pistachio describes a printer, its toolheads, the filament and the print settings, and how those settings reach PrusaSlicer for A/B testing.
 
-**Built:** the profile files and the filtered settings window, in [How profiles are stored](#how-profiles-are-stored). **From Dave** marks what Dave has asked for. Everything else is **proposed**.
+**Built:** the profile files and the filtered settings window, in [How profiles are stored](#how-profiles-are-stored), and slicing with unchanged Prusa presets, in [The Prusa adapter](#the-prusa-adapter). **From Dave** marks what Dave has asked for. Everything else is **proposed**.
 
 ## What we want
 
@@ -229,7 +229,15 @@ Version 3.0 is closer to our model than 2.x, because a print can have settings f
 
 **From Dave:** Prusa's profiles are passed through and used by default. A setting that Pistachio implements becomes an explicit override in the adapter.
 
-It belongs in the PrusaSlicer plugin. Nothing outside that plugin should know a PrusaSlicer key.
+It belongs in the PrusaSlicer plugin, `pistachio_prusa`. Nothing outside that plugin should know a PrusaSlicer key.
+
+**Built:** slicing a plate with the Prusa presets, unchanged. There are no overrides yet. From the Pistachio folder:
+
+```text
+pistachio_cli workspace.json --plate "Plate 1" --prusaslicer <PrusaSlicer.exe> --prusa out.gcode
+```
+
+This writes `out.gcode`, and `out.settings.json` with every setting that PrusaSlicer used. The program can also be set once, in the settings window under PrusaSlicer. The visible parts of the plate are sent as one STL, so for PrusaSlicer they are one object in one color.
 
 ```text
 names of the Prusa presets
@@ -268,6 +276,9 @@ PrusaSlicer.exe --datadir <our folder>
 | Saving the complete settings with `--save`, then slicing with `--load` | The same G-code commands as the presets alone |
 | Changing `perimeters` in the saved file, then `--load` | 3 walls, and no other setting changed |
 | Presets and `--load` together | **The file is ignored**, with no warning |
+| A part with `--dont-arrange` | Stays exactly where it is. Without it, PrusaSlicer moves it to the middle |
+| A part that is off the bed | Refused, exit code 1 |
+| `--save` in the same run as slicing | **No settings file**, with no warning. So the adapter runs twice |
 | A misspelt setting on the command line | Refused, exit code 109 |
 | A misspelt setting in the file | **No warning**, and a built-in default is used |
 | A misspelt or short preset name, such as `Generic PLA` | Refused, exit code 1 |
@@ -275,12 +286,14 @@ PrusaSlicer.exe --datadir <our folder>
 So overrides go on the command line and not into a settings file, because there a wrong name is refused. For each slice the adapter also:
 
 - uses `--datadir` with its own folder, so the user's PrusaSlicer profiles are not touched. PrusaSlicer fills an empty folder with its own presets. It still writes to its log in the user's folder.
-- runs the same command with `--save`, and checks that every override is in the saved settings with the value we sent. That file is kept with the test result.
-- gets the exact preset names from `--query-print-tool-filament-profiles`, and checks that the output file exists.
+- runs the presets with `--save` first, and keeps that file with the result. Once there are overrides, it also checks that each one is in there with the value we sent.
+- checks that the output file exists.
+
+The exact preset names are listed by `--query-print-tool-filament-profiles`. They can't be put together from parts: it is `Generic PLA@COREONE HF0.4@COREONE 0.4`, but `Prusament PLA @COREONE HF0.4@COREONE 0.4` with a space.
 
 The saved settings are one JSON file, with the sections `print_settings`, `toolprint_settings`, `filament_settings` and `printer_settings`. A number that can also be a percentage is saved as `{"value": 0.45, "is_percent": false}`. The nozzle size is not among the settings, but under `preset`, with the tool.
 
-Each of our profiles stores the name of the Prusa preset it goes with. The nozzle is part of the Prusa printer name, so it is a choice of preset and not an override.
+The printer, filament and print profiles each store the name of the Prusa preset they go with, in the setting PrusaSlicer Preset. The filament is the one in toolhead 0. The nozzle is part of the Prusa printer name, so it is a choice of preset and not an override.
 
 ### The override list
 
@@ -301,7 +314,7 @@ These wait until Pistachio does something with them: speeds, temperatures, retra
 A few overrides are needed for the test itself, not for a Pistachio setting. They go in a separate, named list:
 
 - **Text G-code:** this profile makes binary G-code, which our comparison can't read. An output name that ends in `.gcode` is enough to get text.
-- **Matched test:** Kinetica has no top and bottom layers, supports or walls of variable width yet, so turn those off and use `perimeter_generator = classic`.
+- **Matched test:** Kinetica has no top and bottom layers, supports or walls of variable width yet, so turn those off and use `perimeter_generator = classic`. Prusa's ABS preset also makes the part 0.22 % bigger, because ABS shrinks (`filament_shrinkage_compensation_xy` and `_z`). Set both to 0.
 
 ### Traps
 
@@ -323,6 +336,8 @@ With the same settings, the walls will not line up:
 
 PrusaSlicer treats a line as having rounded sides, and moves the lines closer so that they press together. The distance is `width - layer height x (1 - pi/4)`. Kinetica places them a full width apart, which would leave small gaps between walls. This is worth changing in Kinetica, and should not be hidden in the adapter.
 
+**The layer count differs too.** Plate 2 of the cube workspace, 30 mm high with 0.2 mm layers, gets 150 layers from PrusaSlicer and 149 from Kinetica. Kinetica cuts at the top of each layer (`SlicingPhase.cpp`), so the last cut is right at the top of the part and is lost. PrusaSlicer cuts in the middle of a layer.
+
 ## Two kinds of A/B test
 
 - **Matched (first):** the Prusa profile with all overrides on the list, and the extras that Kinetica lacks turned off. This checks Kinetica.
@@ -336,7 +351,7 @@ No PrusaSlicer setting was found for several gantries or rotary axes, so those p
 
 1. **Profile files** (**done**): one file for each type, created when missing, and a settings window that filters by type.
 2. **Profiles you can manage:** names for toolheads, showing every profile that is in a file, and adding, copying and deleting them. A printer picks its toolhead.
-3. **Prusa adapter, pass-through:** slice with the CORE One profile and no overrides, from `pistachio_cli`. The commands are tested, the code is not written.
+3. **Prusa adapter, pass-through** (**done**): slice with the CORE One profile and no overrides, from `pistachio_cli`.
 4. **Resolve:** a service in `pistachio_application`. Kinetica and the build plates use its result in place of `slicer.toolheads.0` and the bed size settings. Slices must come out the same as before.
 5. **Prusa adapter, overrides:** add the settings in the table one at a time, each with a test that it arrives.
 6. **Choosing a printer for a workspace:** the choice is saved in the workspace.
