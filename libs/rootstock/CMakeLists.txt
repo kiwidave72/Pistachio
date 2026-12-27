@@ -19,6 +19,7 @@ find_package(Threads REQUIRED)
 add_library(rootstock_core SHARED
     core/ConfigStore.cpp
     core/EventBus.cpp
+    core/PluginCopies.cpp
     core/Runtime.cpp
     core/ServiceModuleLoader.cpp
     core/ServiceModuleRegistry.cpp

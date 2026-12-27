@@ -71,6 +71,7 @@ Menus are cleaned up on unload, but other registrations are not always:
 
 - **Events:** the event bus outlives the plugins, so a handler left behind points into an unloaded DLL. This caused the crash on exit. Plugins now keep their handlers in `ports::EventSubscriptions` and call `clear()` in `onUnload()`.
 - **Tasks:** a background task is also code inside a plugin. `TaskRunner::shutdown()` waits for running tasks and drops the finished ones before the plugins unload at exit. The window stays on screen during that wait, so `Runtime::shutdown()` first shows the Windows wait cursor. A hot reload does not do this yet.
+- **Copies on disk:** a plugin runs from a copy in the `_loaded` folder next to it, so that a build can replace the original while the app is open. When the app or `pistachio_cli` closes, `removeOldPluginCopies()` keeps the newest copy of each plugin and deletes the rest, except copies of a Pistachio that is still running. If the app is stopped in the debugger or crashes, the next normal close cleans up.
 - **Shared data:** objects that stay in the core after a plugin unloads must be created by the core. For models, use `domain::v1::createModel()` instead of `std::make_shared`.
 - **3D views:** the toolpath viewer removes one of its three renderers. `pistachio_application_ui` removes both of its own.
 

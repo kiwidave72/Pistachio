@@ -1,4 +1,5 @@
 #include "rootstock/ui/UiPluginRegistry.h"
+#include "rootstock/core/PluginCopies.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -117,6 +118,12 @@ void UiPluginRegistry::unloadAll(UiHostServices& svc)
         }
     }
     m_entries.clear();
+}
+
+// ---------------------------------------------------------------------------
+void UiPluginRegistry::removeOldCopies() const
+{
+    removeOldPluginCopies(getPluginsDir());
 }
 
 // ---------------------------------------------------------------------------

@@ -55,6 +55,7 @@ namespace adapters {
     {
         m_plugins.unloadAll(m_svc);
         m_host.shutdown();
+        m_plugins.removeOldCopies();   // the window is gone, so nobody waits for it
     }
 
     bool DesktopUi::shouldClose() const { return m_host.shouldClose(); }
