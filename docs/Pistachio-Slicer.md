@@ -150,8 +150,8 @@ Phases 0 to 5R never look at the nozzle. [Preparing parts early](#preparing-part
 ## Nozzle size
 
 - Line width is nozzle size × extrusion width %. The defaults are 0.2 mm and 112%, which gives 0.224 mm.
-- Walls and infill both use that width for their spacing.
-- Printer profiles are planned in [Pistachio-Profiles](Pistachio-Profiles.md), which also shows why the walls are spaced differently from PrusaSlicer's.
+- Infill uses that width for its spacing. Walls are [a little closer together](#walls).
+- Printer profiles are planned in [Pistachio-Profiles](Pistachio-Profiles.md).
 - Only the first toolhead's nozzle and extrusion width are used, although each toolhead has its own settings. Nothing records which toolhead prints a part.
 
 ## Known gaps in the built phases
@@ -478,6 +478,16 @@ Convert geometry into machine-independent motion.
 | 6e Skirt or brim: draw loops around the first layer | Planned |
 
 The toolpath format already has move types for skin, support, skirt and travel. Nothing produces them yet.
+
+## Walls
+
+`WallGenerationPhase` first finds the islands of a layer: each piece of material, with its holes. It then shrinks an island once for each wall, and draws a loop along every edge. The rules are the same as PrusaSlicer's with its classic wall generator:
+
+- **An outline and its holes shrink together.** Where the material between them is too thin for all walls, the loops join instead of crossing. Where not all walls fit, there is no infill either.
+- **Distance:** the first wall is half a line width inside the edge. The next ones are `width - layer height x (1 - pi/4)` further in. A line has round sides, so this presses the lines together instead of leaving gaps.
+- **Corners stay sharp,** unless the point would stick out more than 3 times the distance.
+- **Gaps up to 0.098 mm wide are closed** first, because they are too narrow to print.
+- **Outlines are cleaned up** first: points that bend them by less than 0.005 mm are left out. STL slices have many points that almost touch, and moving those gives spikes.
 
 ## Input
 

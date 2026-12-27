@@ -104,6 +104,24 @@ The outer walls are 0.015 mm apart on average. The big differences have one caus
 
 This is fixed: both now [cut in the middle](Pistachio-Slicer.md#planar). The same test then gives 150 layers in both, and outer walls that are 0.002 mm apart on average.
 
+## The walls of 25 models
+
+4 test parts and 21 Voron parts, against PrusaSlicer 3.0.0-beta1 with a 0.4 mm nozzle, 0.2 mm layers and 4 walls. Each [wall fix](Pistachio-Slicer.md#walls) was tested on top of the ones before it. The scores are the lowest and highest of the models:
+
+| | Layers with other loops | Outlines the same | Holes the same | Inner walls the same |
+| --- | --- | --- | --- | --- |
+| Before | 64 | 96.6 to 100 % | 95.7 to 100 %, one part 0 % | 32 to 46 % |
+| Walls join where the material is thin | 7 | 96.0 to 100 % | 94.6 to 100 %, one part 0 % | 30 to 69 % |
+| Distance between walls | 7 | 96.0 to 100 % | 94.6 to 100 %, one part 0 % | 90 to 100 % |
+| Sharp corners | 6 | 99.8 to 100 % | 100 %, one part 0 % | 99.6 to 100 % |
+| Narrow gaps closed | 1 | at least 99.96 % | 100 % | at least 99.94 % |
+
+Known differences that are left:
+
+- `pulley_jig` at 3.2 mm: a hole and an outline that almost touch are one loop in PrusaSlicer and two in Kinetica. The lines are in the same place.
+- `z_motor_mount_a_x2` at 10.4 mm: the part has flat faces exactly in the middle of the layer. Kinetica gets the shape below them, and PrusaSlicer another one.
+- `pinda_adapter` at 9.6 mm: a slit of about 0.1 mm, right at the limit, is open in Kinetica and closed in PrusaSlicer.
+
 ## Traps
 
 - **Parts that touch.** PrusaSlicer gets the whole plate as one object, but Kinetica slices each part on its own and gives each its own walls. The three color parts of the emblem cube have 42.6 m of outer walls in Kinetica and 25.3 m in PrusaSlicer. Test one part, or parts that don't touch, until the adapter sends separate parts.
