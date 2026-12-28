@@ -169,13 +169,11 @@ inline float plateOpacity(const domain::v1::RenderCameraContext& cameraContext)
     return glm::mix(1.0f, k_opacity, glm::smoothstep(0.0f, k_fadeHeight, -cameraContext.camPos.y));
 }
 
-// Calls `draw`, which has to draw one plate, so that everything behind the
-// plate stays visible. Draw all the rest of the scene first.
+// Calls `draw` so that everything behind what it draws stays visible. Draw all
+// the rest of the scene first.
 template <typename Draw>
-void drawSeeThroughPlate(GLuint shader, const domain::v1::RenderCameraContext& cameraContext, Draw draw)
+void drawSeeThrough(GLuint shader, float opacity, Draw draw)
 {
-    const float opacity = plateOpacity(cameraContext);
-
     const bool blendWasEnabled = glIsEnabled(GL_BLEND) == GL_TRUE;
     glEnable(GL_BLEND);
     // Leaves the alpha of the picture alone, because ImGui blends with it.
@@ -183,7 +181,7 @@ void drawSeeThroughPlate(GLuint shader, const domain::v1::RenderCameraContext& c
     glUseProgram(shader);
     glUniform1f(glGetUniformLocation(shader, "uOpacity"), opacity);
 
-    // Depth first, then color only where the plate is nearest. Otherwise its
+    // Depth first, then color only for the nearest surface. Otherwise the
     // bottom, top and sides would all be blended over each other.
     glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
     draw();
@@ -196,4 +194,11 @@ void drawSeeThroughPlate(GLuint shader, const domain::v1::RenderCameraContext& c
     glUniform1f(glGetUniformLocation(shader, "uOpacity"), 1.0f);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     if (!blendWasEnabled) glDisable(GL_BLEND);
+}
+
+// For `draw` that draws one plate.
+template <typename Draw>
+void drawSeeThroughPlate(GLuint shader, const domain::v1::RenderCameraContext& cameraContext, Draw draw)
+{
+    drawSeeThrough(shader, plateOpacity(cameraContext), draw);
 }

@@ -532,6 +532,7 @@ add_library(pistachio_toolpath_visualization SHARED
     src/adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathRibbonGLMesh.cpp
     src/adapters/ui/plugins/ToolpathVisualizationPlugin/DebugComparisonGLRender.cpp
     src/adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathPlate.cpp
+    src/adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathParts.cpp
 
     src/adapters/rendering/AxisArrows.cpp
     src/adapters/rendering/FontFace.cpp

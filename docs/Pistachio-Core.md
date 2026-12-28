@@ -357,6 +357,7 @@ The button at the top centre of the 3D view switches between the one-plate view 
 - **One toolpath at a time:** opening G-code replaces the slice that is shown, and slicing replaces the G-code. The build plates and the workspace do not change. The name of the file is on the plinth.
 - **The camera:** from the all-plates view it moves to one plate. `BuildPlateViews::showToolpath()` does this for our own slices too. A new toolpath always starts with all of its layers shown.
 - **Kinds of line:** the panel has a row for each kind in the toolpath, with its color, its description and a tickbox. **Hide all** and then one tick shows a single kind. The choice stays when another toolpath is opened or sliced, until the app closes. Only drawing changes. `ToolpathLineKinds.h` in the toolpath view plugin has the colors and descriptions, and works for our own slices too.
+- **Tickboxes at the top:** **Show Ribbon** shows the lines, and **Show Mesh** the parts they were sliced from, see-through so that both can be compared. With **Solid Shading** the parts are solid. Show Mesh is off at the start. It is greyed out for a G-code file, which has no parts. The parts come with the toolpath, from `ToolpathStore::parts()`, so they stay as they were when they were sliced. `ToolpathParts` draws them, always at full height, whatever the layer sliders say.
 - **If a file can't be read**, the small window says why.
 
 The colors are the ones of PrusaSlicer's own preview, so that the two are easy to compare:

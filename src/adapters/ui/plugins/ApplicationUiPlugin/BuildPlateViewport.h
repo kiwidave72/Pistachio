@@ -25,7 +25,7 @@ public:
 
 private:
     void renderView(bool inputEnabled);
-    // Returns the bottom right corner of its checkboxes, or topLeft
+    // Returns the bottom right corner of the renderer's checkboxes, or topLeft
     // if there are none.
     ImVec2 renderLayerControls(ImVec2 topLeft, ImVec2 avail, float bottomSpace);
     void renderHiddenPlateMessage(ImVec2 viewportTopLeft, ImVec2 avail);

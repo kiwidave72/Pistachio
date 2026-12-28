@@ -70,7 +70,7 @@ void BuildPlateViewport::renderView(bool inputEnabled)
 
     // ImGui::Image() registers with id=0, so IsItemHovered() on it
     // does NOT defer to items drawn on top of it later this frame
-    // (gizmo buttons, the layer-range sliders, the debug checkboxes
+    // (gizmo buttons, the layer-range sliders, the checkboxes
     // below all sit visually on top of this same image). A plain
     // geometric rect test avoids that trap; the actual "is a *real*
     // widget on top of the cursor" check happens further down, once
@@ -140,7 +140,7 @@ void BuildPlateViewport::renderView(bool inputEnabled)
     const bool onMoveHandle = m_moveGizmo.render(m_views, m_actions, viewportTopLeft, avail, inputEnabled);
 
     // Everything that can visually sit on top of the viewport this
-    // frame (gizmo, layer sliders, debug checkboxes) has now been
+    // frame (gizmo, layer sliders, checkboxes) has now been
     // submitted, so IsAnyItemHovered() correctly reflects whether the
     // cursor is actually over one of THEM rather than bare viewport --
     // that's what was letting scroll/click on those widgets also
@@ -324,7 +324,7 @@ ImVec2 BuildPlateViewport::renderLayerControls(ImVec2 topLeft, ImVec2 avail, flo
     ViewportController& controller = m_views.controller();
     if (controller.activeLayerCount() <= 0) return topLeft;
 
-    controller.renderActiveUI(topLeft, avail);   // submitted after the image, so it is on top
+    const ImVec2 rendererControlsEnd = controller.renderActiveUI(topLeft, avail);   // submitted after the image, so it is on top
 
     int maxLayer = controller.activeLayerCount() - 1;
     // The view keeps the range. A new toolpath starts with all of its layers.
@@ -343,25 +343,5 @@ ImVec2 BuildPlateViewport::renderLayerControls(ImVec2 topLeft, ImVec2 avail, flo
 
     if (startLayer > endLayer) endLayer = startLayer;   // keep valid — start layer alone gives a single-layer view
     controller.setActiveVisibleLayerRange(startLayer, endLayer);
-
-    static bool showModel = true, showRibbon = true;
-
-    ImVec2 debugPos(topLeft.x + 150.0f, topLeft.y + 8.0f);
-    ImGui::SetCursorScreenPos(debugPos);
-
-    if (ImGui::Checkbox("Show Mesh", &showModel))
-        m_ctx.eventBus->publish("debug.toggle.model", showModel ? "1" : "0");
-
-    ImGui::SameLine();
-
-    if (ImGui::Checkbox("Show Ribbon", &showRibbon))
-        m_ctx.eventBus->publish("debug.toggle.ribbon", showRibbon ? "1" : "0");
-    const float right = ImGui::GetItemRectMax().x;
-
-    ImVec2 debugPos2(topLeft.x + 150.0f, topLeft.y + 30.0f);
-    ImGui::SetCursorScreenPos(debugPos2);
-    static bool solidShader = false;
-    if (ImGui::Checkbox("Solid Shading", &solidShader))
-        m_ctx.eventBus->publish("debug.toggle.solidshader", solidShader ? "1" : "0");
-    return ImVec2(right, ImGui::GetItemRectMax().y);
+    return rendererControlsEnd;
 }

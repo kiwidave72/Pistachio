@@ -117,6 +117,7 @@ namespace
         std::vector<InstanceWallData> wallData;
         domain::v1::Toolpath toolpath;
         std::string plateName;
+        std::vector<domain::v1::SlicedPart> parts;
 
         // Of this run, so that they can't change halfway.
         std::shared_ptr<ports::IConfigPort> config;
@@ -240,6 +241,7 @@ private:
 
                     kinetica::ImportPhase importPhase(*m_modelCache, *ctx->config);
                     ctx->geometry = importPhase.run(plate);
+                    ctx->parts = importPhase.slicedParts(plate);
                     printf("[ToolpathEngine] P0 produced %zu UnifiedGeometry objects\n", ctx->geometry.size());
                 })
             .step("Validation Phase", [this, ctx](std::shared_ptr<TaskProgress> progress) {
@@ -486,7 +488,7 @@ private:
                     }
 
                     if (toStore && m_toolPathStore)
-                        m_toolPathStore->set(toolpath, ctx->plateName);   // publishes "toolpath.updated" internally, no payload needed
+                        m_toolPathStore->set(toolpath, ctx->plateName, ctx->parts);   // publishes "toolpath.updated" internally, no payload needed
                 })
             .completed([this, ctx, onResult](bool success) {
             if (onResult)

@@ -75,7 +75,7 @@ public:
         m_subscriptions.add(*m_eventBus, "toolpathStore.updated", [this, &svc](const std::string&) {
             auto* store = svc.application->services().resolve<domain::v1::ToolpathStore>();
             if (store && store->hasToolpath())
-                m_ribbon->setToolpath(*store->get(), store->name());
+                m_ribbon->setToolpath(*store->get(), store->name(), store->parts());
                 m_eventBus->publish("viewcontroler.setactive.toolpath_ribbon", "");
 
                 
@@ -99,19 +99,6 @@ public:
         //domain::v1::Toolpath toolpath;
         //if (domain::v1::loadToolpathBinary(toolpath, "C:\\temp\\layer_debug\\toolpath.bin"))
         //    m_debugComparison->loadToolpath(toolpath);
-     
-
-       m_subscriptions.add(*m_eventBus, "debug.toggle.model", [this](const std::string& payload) {
-            if (m_debugComparison) m_debugComparison->setShowModel(payload == "1");
-            });
-
-       m_subscriptions.add(*m_eventBus, "debug.toggle.solidshader", [this](const std::string& payload) {
-           if (m_debugComparison) m_debugComparison->setUseSolidShader(payload == "1");
-           });
-
-       m_subscriptions.add(*m_eventBus, "debug.toggle.ribbon", [this](const std::string& payload) {
-            if (m_debugComparison) m_debugComparison->setShowRibbon(payload == "1");
-            });
     }
 
     void onUnload(UiHostServices& svc) override
