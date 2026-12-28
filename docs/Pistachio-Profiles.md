@@ -126,6 +126,8 @@ They are saved with the project, by namespace and key:
 
 The settings get them with `IConfigPort::useOverrides()`. `getFrom()` still gives the value of the profile.
 
+**Current limits:** projects can't be renamed or deleted. Any toolhead can be picked for any printer. Nothing about the extruder, such as direct drive or Bowden, and retraction is in the toolhead yet.
+
 ### Filaments that affect the toolhead (Proposed)
 
 **From Dave:** some filaments affect the toolhead settings. Today they don't: picking another filament changes nothing in the toolhead profile or in the project's other choices.
@@ -133,8 +135,6 @@ The settings get them with `IConfigPort::useOverrides()`. `getFrom()` still give
 Dave's proposed solution for now, which is not final: **ask the user**. This may need a dialog with a table of the settings, with the name, the values, and what would be used or ignored.
 
 Still to work out: which toolhead settings a filament can hold, when the dialog comes up, and where the answer is kept. The project's overrides would be a natural place, because they leave both profiles as they are.
-
-**Current limits:** projects can't be renamed or deleted. Any toolhead can be picked for any printer. Nothing about the extruder, such as direct drive or Bowden, and retraction is in the toolhead yet.
 
 ## The profile model
 
