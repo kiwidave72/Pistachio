@@ -305,18 +305,6 @@ void ToolpathRibbonGLRender::setToolpath(const domain::v1::Toolpath& toolpath, c
 
     resetOcclusionState();
 
-
-    if (!toolpath.layers.empty())
-    {
-        auto& firstLayer = toolpath.layers.front();
-        auto& lastLayer = toolpath.layers.back();
-        if (!firstLayer.segments.empty() && !lastLayer.segments.empty())
-        {
-            m_firstLayerFirstSegment = firstLayer.segments.front();
-            m_lastLayerLastSegment = lastLayer.segments.back();
-        }
-    }
-
     printf("[ToolpathRibbonGLRender] setToolpath: %d layers\n", m_mesh.layerCount());
 }
 
@@ -402,65 +390,6 @@ void ToolpathRibbonGLRender::renderUI(ImVec2 topLeft, ImVec2 size)
 {
     // Beside the layer sliders and below the checkboxes.
     renderLineKindsPanel(ImVec2(topLeft.x + 72.0f, topLeft.y + 64.0f));
-
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-
-    // char fpsText[32];
-    // snprintf(fpsText, sizeof(fpsText), "%.1f FPS", m_fpsDisplay);
-
-    // ImVec2 textSize = ImGui::CalcTextSize(fpsText);
-    // ImVec2 textPos(topLeft.x + size.x - textSize.x - 00.0f, topLeft.y + size.y - textSize.y - 8.0f);
-
-    ///* dl->AddRectFilled(ImVec2(textPos.x - 4, textPos.y - 2), ImVec2(textPos.x + textSize.x + 4, textPos.y + textSize.y + 2), IM_COL32(0, 0, 0, 130), 3.0f);
-    // dl->AddText(textPos, IM_COL32(255, 255, 255, 230), fpsText);*/
-
-    // //topLeft.x = topLeft.x;
-    // //topLeft.y = topLeft.y;
-
-    char camerStateText[80];
-    snprintf(camerStateText, sizeof(camerStateText), "Yaw %.1f  ,Pitch %.1f ,Distance %.1f ", m_cameraState.yaw, m_cameraState.pitch, m_cameraState.distance);
-
-    ImVec2 camerStateSize = ImGui::CalcTextSize(camerStateText);
-    ImVec2 camerStatePos(topLeft.x + size.x - camerStateSize.x - 10.0f, topLeft.y + size.y - camerStateSize.y - 228.0f);
-
-    dl->AddRectFilled(ImVec2(camerStatePos.x - 4, camerStatePos.y - 2), ImVec2(camerStatePos.x + camerStateSize.x + 4, camerStatePos.y + camerStateSize.y + 2), IM_COL32(0, 0, 0, 130), 3.0f);
-    dl->AddText(camerStatePos, IM_COL32(255, 255, 255, 230), camerStateText);
-
-    // ... existing FPS block stays here ...
-
-
-    auto worldPos = [&](const glm::vec3& raw) {
-        return glm::vec3(m_lastModelMatrix * glm::vec4(raw, 1.0f));
-        };
-
-    glm::vec3 firstRaw = m_firstLayerFirstSegment.start.position;
-    glm::vec3 firstWorld = worldPos(firstRaw);
-    glm::vec3 lastRaw = m_lastLayerLastSegment.start.position;
-    glm::vec3 lastWorld = worldPos(lastRaw);
-
-    char buf[256];
-
-    snprintf(buf, sizeof(buf), "Layer0 raw=(%.2f,%.2f,%.2f) world=(%.2f,%.2f,%.2f)",
-        firstRaw.x, firstRaw.y, firstRaw.z, firstWorld.x, firstWorld.y, firstWorld.z);
-
-    ImVec2 textSize2 = ImGui::CalcTextSize(buf);
-    ImVec2 textPos2(topLeft.x + size.x - textSize2.x - 10.0f, topLeft.y + size.y - textSize2.y - 148.0f);
-
-    // On a dark strip, because the plate behind it is light.
-    auto drawDebugLine = [&] {
-        const ImVec2 lineSize = ImGui::CalcTextSize(buf);
-        dl->AddRectFilled(ImVec2(textPos2.x - 4, textPos2.y - 2), ImVec2(textPos2.x + lineSize.x + 4, textPos2.y + lineSize.y + 2), IM_COL32(0, 0, 0, 130), 3.0f);
-        dl->AddText(textPos2, IM_COL32(255, 255, 0, 255), buf);
-    };
-    drawDebugLine();
-    textPos2.y += ImGui::GetTextLineHeight() + 2;
-
-    snprintf(buf, sizeof(buf), "LayerN raw=(%.2f,%.2f,%.2f) world=(%.2f,%.2f,%.2f)",
-        lastRaw.x, lastRaw.y, lastRaw.z, lastWorld.x, lastWorld.y, lastWorld.z);
-    drawDebugLine();
-
-
-
 }
 
 void ToolpathRibbonGLRender::render(uint32_t width, uint32_t height, const CameraState& camera, const ViewportRenderContext& ctx)
@@ -481,24 +410,6 @@ void ToolpathRibbonGLRender::render(uint32_t width, uint32_t height, const Camer
     uint32_t w = (uint32_t)std::max(4.0f, avail.x);
     uint32_t h = (uint32_t)std::max(4.0f, avail.y);
     ImVec2 cursorPos = ImGui::GetCursorScreenPos();
-
-    // --- Delta time ---
-    auto now = std::chrono::steady_clock::now();
-    float dt = std::chrono::duration<float>(now - m_lastFrameTime).count();
-    m_lastFrameTime = now;
-    dt = std::min(dt, 0.1f); // clamp to avoid huge jumps after stalls/breakpoints
-
-    dt = std::min(dt, 0.1f);
-
-    m_fpsAccumTime += dt;
-    m_fpsFrameCount++;
-    if (m_fpsAccumTime >= 0.5f)   // refresh twice a second � a raw per-frame number is too jittery to read
-    {
-        m_fpsDisplay = m_fpsFrameCount / m_fpsAccumTime;
-        m_fpsAccumTime = 0.0f;
-        m_fpsFrameCount = 0;
-    }
-
 
     ensureFramebuffer(width, height);
 
@@ -550,7 +461,6 @@ void ToolpathRibbonGLRender::render(uint32_t width, uint32_t height, const Camer
 
     glm::mat4 modelMatrix = bedToSceneTransform;
     glm::mat4 mvp = engineContext.proj * view * modelMatrix;
-    m_lastModelMatrix = modelMatrix;
 
     m_plate.renderBeforeToolpath(m_plateShader, width, height, engineContext);
 

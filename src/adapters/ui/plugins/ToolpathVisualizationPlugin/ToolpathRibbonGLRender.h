@@ -24,8 +24,6 @@
 #include <string>
 #include <vector>
 
-#include <chrono> 
-
 #include <glm/glm.hpp>
 
 namespace ports { class IConfigPort; }
@@ -90,11 +88,6 @@ private:
     const ports::IConfigPort* m_config = nullptr;
     domain::v1::ModelCache* m_modelCache = nullptr;
 
-    float m_fpsAccumTime = 0.0f;
-    int   m_fpsFrameCount = 0;
-    float m_fpsDisplay = 0.0f;
-    std::chrono::steady_clock::time_point m_lastFrameTime = std::chrono::steady_clock::now();
-
     bool m_glInitialized = false;
     uint32_t m_fboWidth = 0;
     uint32_t m_fboHeight = 0;
@@ -123,8 +116,4 @@ private:
     std::vector<GLuint> m_occlusionQueries;
     std::vector<bool> m_chunkQueryPending;
     std::vector<bool> m_chunkVisible;
-
-    domain::v1::ToolpathSegment m_firstLayerFirstSegment;
-    domain::v1::ToolpathSegment m_lastLayerLastSegment;
-    glm::mat4 m_lastModelMatrix{ 1.0f };
 };
