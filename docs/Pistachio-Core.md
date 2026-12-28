@@ -259,9 +259,18 @@ The parts panel floats over the 3D view, on the left with a margin, and the scen
 - Plates that are zoomed to fit stay so when the panel opens, closes or changes width, or when the window changes size (`BuildPlateViews::setViewArea()`). After the user has moved the camera, only the aim moves. Panning or zooming in can still put a plate behind the panel.
 - Its right edge can be dragged to change the width. The width is not saved.
 - The tree has scroll bars when it does not fit.
-- The tree shows all projects of the workspace, each with the lists for [its profile](Pistachio-Profiles.md#the-profile-of-a-project), then **New project**, and then the STL library, which all projects share. The 3D view shows the plates of the current project.
+- The tree shows all projects of the workspace, then **New project**, and then the STL library, which all projects share. The 3D view shows the plates of the current project.
 
 "Build Plate" has no tab bar, title or close button. It docks itself in the host's main area (`IGuiHost::mainDockspaceId()`) every frame, so it always fills the space below the ribbon, whatever `imgui.ini` says. Nothing can be docked over it, because without tabs there would be no way back to the 3D view.
+
+## Profile panel
+
+The profile panel floats over the 3D view like the parts panel, to the right of it, or on the left if the parts panel is closed. It shows [the profile of the current project](Pistachio-Profiles.md#the-profile-of-a-project), and settings can be [overridden](Pistachio-Profiles.md#overriding-settings) there for this project.
+
+- **Slice** at the bottom does the same as the button in the ribbon: it slices the current plate. A value that is still being typed counts.
+- **Profile** in the ribbon opens and closes the panel. It is open until it is closed for the first time, and the app remembers this.
+- The plates and the controls on the left go beside both panels. With both open, each can take up to 36 % of the width of the view. In a small window that leaves little room for the plates.
+- What the two panels share is in `FloatingPanel`: the see-through background, title, close button and the edge that changes the width.
 
 ## Dropping several models
 

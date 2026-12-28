@@ -6,6 +6,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/DistributePartsDialog.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/PlateCycler.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/ProfilePanel.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/StartupSplash.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
 #include "rootstock/ui/UiModuleApi.h"
@@ -49,7 +50,8 @@ namespace {
             , views(ctx)
             , actions(ctx, views, splash, window)
             , parts(ctx, actions, host)
-            , viewport(ctx, views, actions, parts, registry, host)
+            , profile(ctx, actions, host)
+            , viewport(ctx, views, actions, parts, profile, registry, host)
             , cycler(ctx, views)
         {
         }
@@ -60,6 +62,7 @@ namespace {
         BuildPlateViews views;
         WorkspaceActions actions;
         PartsPanel parts;
+        ProfilePanel profile;
         BuildPlateViewport viewport;
         PlateCycler cycler;
     };
@@ -219,6 +222,7 @@ private:
         slicer->addButton("toggle_viewport", "Toggle View", "", 60, [this]() { m_ui->views.toggle(); });
         slicer->addButton("slice_now", "Slice", ICON_FA_CUBES, 10, [this]() { m_ui->actions.slice(); });
         slicer->addButton("project_panel", "Parts", "", 95, [this]() { m_ui->parts.toggle(); });
+        slicer->addButton("profile_panel", "Profile", "", 96, [this]() { m_ui->profile.toggle(); });
         slicer->addSeparator(20);
         slicer->addButton("arrange_build_plate", "Arrange", ICON_FA_TH, 20, [this]() { m_ui->actions.arrange(); });
         slicer->addSeparator(30);

@@ -1,51 +1,16 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.h"
 
 #include "adapters/loaders/StlLoaderAdapter.h"
-#include "adapters/ui/ColourUtils.h"
-#include "ports/ProjectProfiles.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <cstdio>
-#include <optional>
 #include <utility>
 
 namespace {
-
-    constexpr float k_margin = 12.0f;            // around the panel, to the edges of the view
-    constexpr float k_minWidth = 200.0f;
-    constexpr float k_maxPartOfView = 0.6f;      // leaves room for the plates
-    constexpr float k_minHeight = 260.0f;        // what the sections need at their smallest
-    constexpr float k_backgroundAlpha = 0.65f;
-
-    // A rectangle in the colour of a filament, in front of its name. The name
-    // starts with colourSpace(), to leave room for it.
-    ImVec2 colourSize()
-    {
-        const float height = ImGui::GetFontSize() * 0.8f;
-        return ImVec2(height * 1.6f, height);
-    }
-
-    std::string colourSpace()
-    {
-        const float width = colourSize().x + ImGui::GetStyle().ItemInnerSpacing.x;
-        return std::string(static_cast<size_t>(std::ceil(width / ImGui::CalcTextSize(" ").x)), ' ');
-    }
-
-    // textStart is the top left of the text line.
-    void drawColour(ImDrawList& drawList, ImVec2 textStart, const ImVec4& colour)
-    {
-        const ImVec2 size = colourSize();
-        const ImVec2 min(textStart.x, textStart.y + (ImGui::GetFontSize() - size.y) * 0.5f);
-        const ImVec2 max(min.x + size.x, min.y + size.y);
-        drawList.AddRectFilled(min, max, ImGui::GetColorU32(colour), 2.0f);
-        // So that a dark colour shows too.
-        drawList.AddRect(min, max, ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.4f)), 2.0f);
-    }
 
     void sectionHeader(const char* title)
     {
@@ -75,76 +40,11 @@ namespace {
 
 } // namespace
 
-void PartsPanel::setOpen(bool open)
+void PartsPanel::render(ImVec2 topLeft, float maxWidth, float height)
 {
-    m_open = open;
-    m_host.rememberWindowOpen(k_name, open);
-}
-
-float PartsPanel::coveredWidth(ImVec2 viewSize) const
-{
-    const float maxWidth = viewSize.x * k_maxPartOfView;
-    if (!m_open || viewSize.y - k_margin * 2.0f < k_minHeight || maxWidth < k_minWidth) return 0.0f;
-    return k_margin + ImClamp(m_width, k_minWidth, maxWidth);
-}
-
-void PartsPanel::render(ImVec2 viewTopLeft, ImVec2 viewSize)
-{
-    const float covered = coveredWidth(viewSize);
-    if (covered == 0.0f) return;
-
-    const ImVec2 topLeft(viewTopLeft.x + k_margin, viewTopLeft.y + k_margin);
-    const float height = viewSize.y - k_margin * 2.0f;
-    const float maxWidth = viewSize.x * k_maxPartOfView;
-    const float width = covered - k_margin;
-
-    // A child window, because those are always drawn on top of their parent and
-    // keep the mouse from it.
-    ImVec4 background = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
-    background.w = k_backgroundAlpha;
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, background);
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 6.0f);
-    ImGui::SetCursorScreenPos(topLeft);
-    ImGui::BeginChild("##parts_panel", ImVec2(width, height), true,
-        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    ImGui::PopStyleVar();
-    ImGui::PopStyleColor();
-
-    // The sections inside show the panel's background, not one of their own.
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
-    renderHeader();
+    if (!m_panel.begin(topLeft, maxWidth, height, "Parts")) return;
     renderSplitView();
-    ImGui::PopStyleColor();
-    ImGui::EndChild();
-
-    renderWidthHandle(ImVec2(topLeft.x + width, topLeft.y), height, maxWidth);
-}
-
-void PartsPanel::renderHeader()
-{
-    ImGui::TextUnformatted("Parts");
-    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - ImGui::GetFontSize());
-    if (ImGui::SmallButton("X##close"))
-        setOpen(false);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Close, the Parts button opens it again");
-}
-
-// Along the right edge, just outside the panel.
-void PartsPanel::renderWidthHandle(ImVec2 topLeft, float height, float maxWidth)
-{
-    const float handleWidth = 6.0f;
-    ImGui::SetCursorScreenPos(topLeft);
-    ImGui::InvisibleButton("##parts_width", ImVec2(handleWidth, height));
-
-    if (ImGui::IsItemActive())
-        m_width = ImClamp(m_width + ImGui::GetIO().MouseDelta.x, k_minWidth, maxWidth);
-    if (ImGui::IsItemHovered() || ImGui::IsItemActive())
-    {
-        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(topLeft.x + 1.0f, topLeft.y),
-            ImVec2(topLeft.x + 3.0f, topLeft.y + height), ImGui::GetColorU32(ImGuiCol_SeparatorHovered));
-    }
+    m_panel.end();
 }
 
 // Tree on top, then properties, then the preview.
@@ -270,8 +170,6 @@ void PartsPanel::renderProject(const domain::v1::Project& project)
 
     if (isOpen)
     {
-        renderProfile(project);
-
         const bool platesOpen = ImGui::TreeNodeEx("##Build_plates", flags | ImGuiTreeNodeFlags_SpanAvailWidth);
         ImGui::SameLine();
         ImGui::TextUnformatted("Build Plates");
@@ -284,127 +182,6 @@ void PartsPanel::renderProject(const domain::v1::Project& project)
         ImGui::TreePop();
     }
     ImGui::PopID();
-}
-
-// What the project is printed with. Picking something makes it the current
-// project.
-void PartsPanel::renderProfile(const domain::v1::Project& project)
-{
-    const ports::IConfigPort& config = *m_ctx.config;
-    const domain::v1::ProjectProfile used = ports::completeProfile(config, project.profile);
-
-    // The first choice of a list, which is no profile of its own.
-    struct Default
-    {
-        std::string name;
-        std::string id;   // of the profile that it stands for
-        bool isMissing = false;
-    };
-
-    const float left = ImGui::GetCursorPosX();
-    const auto pick = [&](const char* label, const char* type, const std::string& chosen, const std::string& usedId,
-        const std::optional<Default>& byDefault, auto change)
-        {
-            const auto profiles = config.listProfiles(type);
-
-            const bool usesDefault = byDefault && chosen.empty();
-            std::string current = usesDefault ? byDefault->name : std::string();
-            for (const auto& profile : profiles)
-                if (profile.id == usedId) current = profile.name;
-            const bool chosenIsMissing = !chosen.empty() && chosen != usedId;
-            if (chosenIsMissing) current = chosen + " is missing";
-            const bool isMissing = chosenIsMissing || (usesDefault && byDefault->isMissing);
-
-            // Only filaments have a colour.
-            const auto colourOf = [&](const std::string& id) -> std::optional<ImVec4>
-                {
-                    if (std::string(type) != ports::k_filamentProfile) return std::nullopt;
-                    const nlohmann::json colour = config.getFrom(id, ports::k_filamentSettings, "colour");
-                    if (!colour.is_string()) return std::nullopt;
-                    return utils::hexToImVec4(colour.get<std::string>());
-                };
-            const auto currentColour = isMissing ? std::nullopt : colourOf(usesDefault ? byDefault->id : usedId);
-            if (currentColour) current = colourSpace() + current;
-
-            ImGui::PushID(label);
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextDisabled("%s", label);
-            ImGui::SameLine(left + ImGui::CalcTextSize("Toolhead T0  ").x);
-            ImGui::SetNextItemWidth(-1.0f);
-            if (isMissing) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.45f, 0.35f, 1.0f));
-            // An open list is a window of its own.
-            ImDrawList& panelDrawList = *ImGui::GetWindowDrawList();
-            const ImVec2 listStart = ImGui::GetCursorScreenPos();
-            const ImVec2 padding = ImGui::GetStyle().FramePadding;
-            const bool isOpen = ImGui::BeginCombo("##pick", current.c_str());
-            if (isMissing) ImGui::PopStyleColor();
-            if (currentColour)
-                drawColour(panelDrawList, ImVec2(listStart.x + padding.x, listStart.y + padding.y), *currentColour);
-            if (isOpen)
-            {
-                const auto choice = [&](const std::string& id, const std::string& name, const std::optional<ImVec4>& colour)
-                {
-                    const bool isChosen = !chosenIsMissing && id == usedId;
-                    const ImVec2 start = ImGui::GetCursorScreenPos();
-                    const std::string text = (colour ? colourSpace() : std::string()) + name + "###" + id;
-                    const bool isClicked = ImGui::Selectable(text.c_str(), isChosen);
-                    if (colour) drawColour(*ImGui::GetWindowDrawList(), start, *colour);
-                    if (isClicked && !isChosen)
-                    {
-                        // Only this choice changes, so that another missing
-                        // profile is not replaced without being noticed.
-                        domain::v1::ProjectProfile next = project.profile;
-                        change(next, id);
-                        m_pendingChange = [this, id = project.Id, next]()
-                            {
-                                m_ctx.navigation().setProject(id);
-                                m_actions.setProjectProfile(id, next);
-                            };
-                    }
-                    if (isChosen) ImGui::SetItemDefaultFocus();
-                };
-                if (byDefault) choice("", byDefault->name, colourOf(byDefault->id));
-                for (const auto& profile : profiles) choice(profile.id, profile.name, colourOf(profile.id));
-                ImGui::EndCombo();
-            }
-            else if (isMissing && ImGui::IsItemHovered())
-                ImGui::SetTooltip("This profile is not in the settings. Pick another one to slice this project");
-            ImGui::PopID();
-        };
-
-    // Which filament a toolhead has when the project does not pick another one.
-    const auto filamentOfToolhead = [&](const std::string& toolheadId) -> Default
-        {
-            const std::string id = ports::filamentOf(config, toolheadId);
-            for (const auto& filament : config.listProfiles(ports::k_filamentProfile))
-                if (filament.id == id) return { filament.name + " (from toolhead)", id };
-            return { id + " is missing (from toolhead)", id, true };
-        };
-    const auto chosenIn = [](const std::vector<std::string>& ids, size_t place)
-        {
-            return place < ids.size() ? ids[place] : std::string();
-        };
-    const auto setIn = [](std::vector<std::string>& ids, size_t place, const std::string& id)
-        {
-            if (ids.size() <= place) ids.resize(place + 1);
-            ids[place] = id;
-        };
-
-    pick("Printer", ports::k_printerProfile, project.profile.printer, used.printer, std::nullopt,
-        [](domain::v1::ProjectProfile& profile, const std::string& id) { profile.printer = id; });
-    for (size_t place = 0; place < used.toolheads.size(); ++place)
-    {
-        const std::string number = used.toolheads.size() == 1 ? "" : " T" + std::to_string(place);
-        pick(("Toolhead" + number).c_str(), ports::k_toolheadProfile,
-            chosenIn(project.profile.toolheads, place), used.toolheads[place], std::nullopt,
-            [&](domain::v1::ProjectProfile& profile, const std::string& id) { setIn(profile.toolheads, place, id); });
-        pick(("Filament" + number).c_str(), ports::k_filamentProfile,
-            chosenIn(project.profile.filaments, place), used.filaments[place],
-            filamentOfToolhead(used.toolheads[place]),
-            [&](domain::v1::ProjectProfile& profile, const std::string& id) { setIn(profile.filaments, place, id); });
-    }
-    pick("Print", ports::k_printProfile, project.profile.print, used.print, std::nullopt,
-        [](domain::v1::ProjectProfile& profile, const std::string& id) { profile.print = id; });
 }
 
 void PartsPanel::goToPlate(const domain::v1::Project& project, const domain::v1::BuildPlate& plate)

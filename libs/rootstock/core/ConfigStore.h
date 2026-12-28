@@ -4,6 +4,7 @@
 #include <mutex>
 #include <unordered_map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -55,6 +56,8 @@ public:
     nlohmann::json getFrom(const std::string& profileId, const std::string& ns, const std::string& key) const override;
     void setIn(const std::string& profileId, const std::string& ns, const std::string& key, const nlohmann::json& value) override;
     void resetIn(const std::string& profileId, const std::string& ns, const std::string& key) override;
+    void useOverrides(const nlohmann::json& values) override;
+    void setForThisRun(const std::string& ns, const std::string& key, const nlohmann::json& value) override;
     void registerProfileDefault(const std::string& profileId, const std::string& ns, const std::string& key,
         const nlohmann::json& value) override;
     nlohmann::json defaultIn(const std::string& profileId, const std::string& ns, const std::string& key) const override;
@@ -119,6 +122,12 @@ private:
     Values m_values;
 
     std::map<std::string, ProfileSet> m_profiles;   // by the type of the file
+
+    // By place and setting id.
+    using PlacedValues = std::map<std::pair<std::size_t, std::string>, nlohmann::json>;
+    nlohmann::json m_overrides = nlohmann::json::object();   // as given to useOverrides()
+    PlacedValues m_overrideValues;
+    PlacedValues m_valuesForThisRun;
 };
 
 } // namespace core

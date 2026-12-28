@@ -7,17 +7,18 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/CameraGizmoOverlay.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/PartMoveGizmo.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/ProfilePanel.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
 
 // The "Build Plate" window: draws the active 3D view with its overlays and the
-// parts panel on top, and turns mouse input into camera moves and selection.
+// parts and profile panels on top, and turns mouse input into camera moves and selection.
 class BuildPlateViewport
 {
 public:
     // registry may be null, then nothing can be dropped on the viewport.
     BuildPlateViewport(ApplicationContext& ctx, BuildPlateViews& views, WorkspaceActions& actions,
-        PartsPanel& parts, adapters::ContributionRegistry* registry, IGuiHost& host)
-        : m_ctx(ctx), m_views(views), m_actions(actions), m_parts(parts), m_registry(registry), m_host(host) {}
+        PartsPanel& parts, ProfilePanel& profile, adapters::ContributionRegistry* registry, IGuiHost& host)
+        : m_ctx(ctx), m_views(views), m_actions(actions), m_parts(parts), m_profile(profile), m_registry(registry), m_host(host) {}
 
     // inputEnabled is false while something modal is on top.
     void render(bool inputEnabled);
@@ -40,6 +41,7 @@ private:
     BuildPlateViews& m_views;
     WorkspaceActions& m_actions;
     PartsPanel& m_parts;
+    ProfilePanel& m_profile;
     adapters::ContributionRegistry* m_registry;
     IGuiHost& m_host;
     CameraGizmoOverlay m_gizmo;

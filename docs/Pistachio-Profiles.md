@@ -17,6 +17,7 @@ How Pistachio describes a printer, its toolheads, the filament and the print set
 - Build on the config system we have. Each type of profile has its own file, with a header that says its type, and the settings window can show one type at a time. All profile files are loaded or created at startup, so that the app always works.
 - Each project has one profile: a printer, a toolhead for each place that the printer has, and a print profile. When anything in a project is selected, the settings switch to that project's profile.
 - The filament comes with the toolhead, but a project can use another one.
+- A window to the right of the tree shows the profile of the current project. Settings can be overridden there, and a Slice button at the bottom does the same as the one in the toolbar.
 - Create several profiles and pick one before slicing.
 - Keep a printer profile in its own file, so that projects can share it. This comes from the comments on the first `PrinterProfile` class, which said to fill it from the settings "for now". The commented-out code is still in `src/adapters/ui/plugins/SlicerCorePlugin/domain/Project.h`.
 
@@ -65,11 +66,11 @@ There is one tab for each file, and **All**. The tab of a profile file has a lis
 
 - **New** adds a profile with the default values, **Copy** adds one with the values of the shown profile, and **Delete** asks first. These and a new name are saved straight away. Changed values are saved with **Save**, as before.
 - A profile that the current project uses can't be deleted, and neither can the last one in a file. Other projects and workspaces are not checked. If one uses a deleted profile, it is [shown as missing](#the-profile-of-a-project).
-- Search, "Only Modified" and "Reset Filtered" work on the shown profile. **All** shows the values that the current project uses.
+- Search, "Only Modified" and "Reset Filtered" work on the shown profile. **All** shows the profiles that the current project uses. What a project overrides is not shown or changed in this window.
 
 ### The values in use
 
-Code that reads a setting does not need to know its file or profile. `IConfigPort::get()` gives the value from the profile in use. A printer can have several toolheads, so a number in the namespace is the place: `slicer.toolheads.1.generalSettings` is the toolhead in T1, and `filament.Settings.1.generalSettings` is its filament. Without a number it is T0.
+Code that reads a setting does not need to know its file or profile. `IConfigPort::get()` gives the value from the profile in use, or the one that the project [overrides](#overriding-settings). A printer can have several toolheads, so a number in the namespace is the place: `slicer.toolheads.1.generalSettings` is the toolhead in T1, and `filament.Settings.1.generalSettings` is its filament. Without a number it is T0.
 
 `snapshot()` makes a copy of all settings. Each slice works with its own copy, with the profile of the plate's project, so selecting another project or changing a setting does not affect a slice that is running.
 
@@ -88,7 +89,7 @@ The bed temperature used to be 250 °C, and PrusaSlicer wrote that to its G-code
 
 This part is built. **From Dave:** one profile for each project, with a printer, its toolheads and a print profile.
 
-The [parts panel](Pistachio-Core.md#parts-panel) shows every project of the workspace. Below the name of each one are lists to pick its **Printer**, its **Toolhead** and its **Print** profile. If the printer has more than one toolhead, there is a list for each: T0, T1 and so on. The number is the setting **Toolheads** of the printer, 1 to 16.
+The [profile panel](Pistachio-Core.md#profile-panel), to the right of the tree, shows the profile of the current project. At its top are lists to pick the **Printer**, the **Toolhead** and the **Print** profile. If the printer has more than one toolhead, there is a list for each: T0, T1 and so on. The number is the setting **Toolheads** of the printer, 1 to 16.
 
 - **Switching:** selecting a project, or a plate or part in it, makes it the current project. The settings then have the values of its profile, and the 3D view shows its plates.
 - **The filament comes with the toolhead**, and a project can use another one (**from Dave**). Below each toolhead is a **Filament** list, with a rectangle in the color of each filament. "(from toolhead)" follows the toolhead profile, also when that gets another filament later. Any other choice is only for this project and that toolhead's place, T0 or T1, and stays when another toolhead is picked there. The toolhead profile does not change.
@@ -96,7 +97,7 @@ The [parts panel](Pistachio-Core.md#parts-panel) shows every project of the work
 - **Saving:** the ids are saved with the project in the workspace file, and the values stay in the profile files. A project from before this gets the first profile of each type. Picking a profile is one undo step.
 - **New project** starts with the profile of the current project and one empty plate.
 - **A missing profile**, for example in a workspace from another computer, is shown in red. Slicing is refused until another one is picked, because a print with different settings is worse than none. The same goes for a missing filament, unless the project uses another one.
-- **Command line:** `pistachio_cli` slices with the profile of the plate's project, and prints it. `--nozzle` and `--layer-height` change it for one run.
+- **Command line:** `pistachio_cli` slices with the profile of the plate's project, and prints it. It prints the overridden settings too. `--nozzle` and `--layer-height` win over both for one run.
 
 ```json
 "profile": { "printer": "big-printer", "toolheads": [ "revo-0-6", "revo-0-4" ], "filaments": [ "", "pla" ], "print": "draft" }
@@ -104,7 +105,26 @@ The [parts panel](Pistachio-Core.md#parts-panel) shows every project of the work
 
 An empty filament means the toolhead's own. `filaments` is left out if they all are.
 
-The code is in `src/ports/ProjectProfiles.h` and `src/domain/ProjectProfile.h`. `BuildPlateViews::followProject()` does the switching.
+The code is in `src/ports/ProjectProfiles.h`, `src/domain/ProjectProfile.h` and `ProfilePanel`. `BuildPlateViews::followProject()` does the switching.
+
+### Overriding settings
+
+Below the lists, the panel shows the settings of the print profile, each toolhead, each filament and the printer. Changing a value there overrides it for this project only. The profile does not change, and neither do other projects that use it.
+
+- **An overridden setting** has a yellow name and a button to go back to the value of the profile. The tooltip of the name shows that value. The title of a section counts its overrides, and **Reset all** removes them.
+- **Setting the value of the profile again** removes the override too. A setting that is not overridden follows the profile when that is edited.
+- **Overrides stay** when another profile is picked, like the filament. Those of a toolhead or filament belong to the place, T0 or T1. If the printer has no T1, they are kept but not used.
+- Each change is one undo step.
+- **Bed size** can be overridden too, and the plates follow it. The number of toolheads can't, because it is part of the printer.
+- **New project** does not copy the overrides.
+
+They are saved with the project, by namespace and key:
+
+```json
+"overrides": { "slicer.Settings": { "slicer.layerHeight": 0.4 }, "slicer.toolheads.1.generalSettings": { "nozzle.size": 0.8 } }
+```
+
+The settings get them with `IConfigPort::useOverrides()`. `getFrom()` still gives the value of the profile.
 
 **Current limits:** projects can't be renamed or deleted. Any toolhead can be picked for any printer. Nothing about the extruder, such as direct drive or Bowden, and retraction is in the toolhead yet.
 

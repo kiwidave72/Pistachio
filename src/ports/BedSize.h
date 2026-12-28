@@ -30,13 +30,6 @@ namespace ports {
             bedSizeSetting(config.get(k_printerSettings, "bed.size.Y"), 350.0f) };
     }
 
-    // The same for any printer profile. The one above is for the one in use.
-    inline glm::vec2 bedSize(const IConfigPort& config, const std::string& printerId)
-    {
-        return { bedSizeSetting(config.getFrom(printerId, k_printerSettings, "bed.size.X"), 350.0f),
-            bedSizeSetting(config.getFrom(printerId, k_printerSettings, "bed.size.Y"), 350.0f) };
-    }
-
     // How high the printer can print above the bed in mm, from Bed Size Z.
     inline constexpr float k_defaultBuildHeight = 300.0f;
 

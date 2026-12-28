@@ -199,6 +199,15 @@ public:
     virtual void setIn(const std::string& profileId, const std::string& ns, const std::string& key, const nlohmann::json& value) = 0;
     virtual void resetIn(const std::string& profileId, const std::string& ns, const std::string& key) = 0;
 
+    // Values that get() gives in place of those of the profiles in use, as
+    // { "toolheads.1": { "speed": 50 } }. The profiles do not change, and
+    // getFrom() still gives their values. Replaces all earlier overrides. Not
+    // saved.
+    virtual void useOverrides(const nlohmann::json& values) = 0;
+    // Wins over the profiles and the overrides, until the program ends. Not
+    // saved. For what a command line asks for.
+    virtual void setForThisRun(const std::string& ns, const std::string& key, const nlohmann::json& value) = 0;
+
     // The default for one profile, where the one of the setting does not fit.
     virtual void registerProfileDefault(const std::string& profileId, const std::string& ns, const std::string& key,
         const nlohmann::json& value) = 0;
