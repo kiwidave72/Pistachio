@@ -4,12 +4,14 @@
 
 #include <imgui.h>
 
-// The orientation cube in the top right corner of the viewport. Click a face
-// to look at it, or drag the cube to orbit.
+// The orientation cube over the viewport. Click a face to look at it, or drag
+// the cube to orbit.
 class CameraGizmoOverlay
 {
 public:
-    void render(ViewportController& controller, ImVec2 viewportTopLeft, ImVec2 avail, bool orbitAllowed);
+    static constexpr float k_size = 100.0f;   // width and height
+
+    void render(ViewportController& controller, ImVec2 gizmoScreenPos, bool orbitAllowed);
 
 private:
     // Accumulated |dx|+|dy| since the gizmo's own InvisibleButton was last

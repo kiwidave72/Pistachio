@@ -29,7 +29,7 @@ private:
     ImVec2 renderLayerControls(ImVec2 topLeft, ImVec2 avail, float minimapHeight);
     void renderHiddenPlateMessage(ImVec2 viewportTopLeft, ImVec2 avail);
     void renderViewToggle(ImVec2 viewportTopLeft, ImVec2 avail, ImVec2 layerControlsEnd);
-    void renderNotice(ImVec2 viewportTopLeft, ImVec2 avail);
+    void renderNotice(ImVec2 viewportTopLeft, ImVec2 avail, ImVec2 gizmoTopRight);
 
     // The ray through a pixel of the viewport.
     struct Ray { glm::vec3 origin, direction; };

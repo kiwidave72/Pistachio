@@ -61,8 +61,8 @@ float renderMultiPlateMinimap(MultiPlateSceneLayout& layout, const CameraState& 
     }
 
     // ---- Layout the overlay panel ------------------------------------
-    const ImVec2 mapSize(85.0f, 65.0f);   // half the previous 170x130
-    const float pad = 14.0f;
+    const ImVec2 mapSize(k_minimapWidth, k_minimapHeight);
+    const float pad = k_minimapMargin;
     const float innerPad = 5.0f;
     ImVec2 mapPos(viewportTopLeft.x + pad, viewportTopLeft.y + avail.y - mapSize.y - pad);
 

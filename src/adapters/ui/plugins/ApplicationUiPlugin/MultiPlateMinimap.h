@@ -4,6 +4,12 @@
 
 #include <imgui.h>
 
+// The minimap's size and its distance to the edges of the viewport, for overlays
+// that go next to it.
+inline constexpr float k_minimapWidth = 85.0f;
+inline constexpr float k_minimapHeight = 65.0f;
+inline constexpr float k_minimapMargin = 14.0f;
+
 // Multi-plate overview minimap -- bottom-left overlay showing every
 // build plate's grid position (from MultiPlateSceneLayout::
 // plateMapEntries(), the same worldCenter data the real layout uses)
