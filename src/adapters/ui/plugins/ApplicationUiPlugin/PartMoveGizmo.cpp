@@ -55,6 +55,8 @@ bool PartMoveGizmo::render(BuildPlateViews& views, WorkspaceActions& actions, Im
     const glm::mat4 view = plateToCamera(camera.view, selected->plateOrigin);
 
     const glm::vec3 start = selected->bounds.center();
+    if (start != m_start) cancel(views);   // moved by something else, such as typing its location
+    m_start = start;
     glm::mat4 handle = glm::translate(glm::mat4(1.0f), start + glm::vec3(m_offset, 0.0f));
 
     setStyle();

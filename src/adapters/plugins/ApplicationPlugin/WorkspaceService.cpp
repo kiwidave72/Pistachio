@@ -535,6 +535,17 @@ void WorkspaceService::moveParts(domain::v1::WorkspaceStore& store, const std::v
         });
 }
 
+void WorkspaceService::renamePart(domain::v1::WorkspaceStore& store, const std::string& instanceId, const std::string& name)
+{
+    store.commit([&](domain::v1::Workspace& ws)
+        {
+            auto* plate = findPlateOfPart(ws, instanceId);
+            if (!plate) return;
+            for (auto& instance : plate->modelInstances)
+                if (instance && instance->id == instanceId) instance->name = name;
+        });
+}
+
 void WorkspaceService::setPartVisible(domain::v1::WorkspaceStore& store, const std::string& instanceId, bool visible)
 {
     store.commit([&](domain::v1::Workspace& ws)

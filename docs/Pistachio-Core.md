@@ -261,6 +261,18 @@ The parts panel floats over the 3D view, on the left with a margin, and the scen
 - The tree has scroll bars when it does not fit.
 - The tree shows all projects of the workspace, then **New project**, and then the STL library, which all projects share. The 3D view shows the plates of the current project.
 
+**Properties**, below the tree, are those of what was clicked last:
+
+- **A part on a plate**, clicked in the tree or in a 3D view, has **Part Properties**: its name, the plate it is on, its location and its size (**from Dave**).
+  - **Location** is the middle of the part in X and Y, measured from the front left corner of the plate, where the axis arrows are. It is not `Transform::position`, which places the origin of the STL file, and that can be anywhere. The plate and the location follow the part while it is dragged (`BuildPlateViews::dragMoves()`).
+  - **Size** is the box around the part along the X, Y and Z of the plate, with its rotation and scale (`domain::v1::boundsOnPlate()`).
+  - **X and Y can be typed** (**from Dave**). The part moves when the box loses the focus, or on Enter, and Esc cancels. Each is one undo step. The part stays on its plate, also when the location is beside it, and Arrange does not run.
+  - The name can be changed. That is one undo step (`IWorkspaceService::renamePart()`), done when the text box is left. An empty name is not used.
+  - With several parts selected, only their number is shown.
+- **A file in the STL library** has **Asset Properties**. Clicking a file deselects the parts on the plates.
+
+The preview at the bottom is always of the library file that was clicked last.
+
 "Build Plate" has no tab bar, title or close button. It docks itself in the host's main area (`IGuiHost::mainDockspaceId()`) every frame, so it always fills the space below the ribbon, whatever `imgui.ini` says. Nothing can be docked over it, because without tabs there would be no way back to the 3D view.
 
 ## Profile panel

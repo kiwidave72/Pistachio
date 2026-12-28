@@ -1,6 +1,7 @@
 #pragma once
 
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/FloatingPanel.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/StlPreviewRenderer.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
@@ -8,6 +9,8 @@
 #include <imgui.h>
 
 #include <functional>
+#include <memory>
+#include <optional>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -17,8 +20,8 @@
 class PartsPanel
 {
 public:
-    PartsPanel(ApplicationContext& ctx, WorkspaceActions& actions, IGuiHost& host)
-        : m_ctx(ctx), m_actions(actions)
+    PartsPanel(ApplicationContext& ctx, WorkspaceActions& actions, const BuildPlateViews& views, IGuiHost& host)
+        : m_ctx(ctx), m_actions(actions), m_views(views)
         // The name is from when this was a window of its own.
         , m_panel(host, "Slicer", "Close, the Parts button opens it again", 340.0f, false) {}
 
@@ -47,11 +50,24 @@ private:
     std::vector<domain::v1::ImportedAsset*> selectedAssets() const;
     void collectSelected(const domain::v1::ProjectFolder& folder,
         std::vector<domain::v1::ImportedAsset*>& found) const;
+    // Of the selected part on a plate, or else of the selected file.
     void renderProperties();
+    void renderAssetProperties();
+    void renderPartProperties(const std::string& instanceId);
+    void renderPartName(const domain::v1::ModelInstance& instance);
+    // axis is 0 for X and 1 for Y, center is the middle of the part on it.
+    void renderPartLocation(const std::string& instanceId, int axis, float center);
+    // Change the part once its name or location is no longer being typed.
+    void finishEdits();
+    void finishRename();
+    void finishPlacing();
+    std::optional<domain::v1::BoundingBox> partBounds(const domain::v1::ModelInstance& instance,
+        const glm::vec3& position);
     void renderPreview();
 
     ApplicationContext& m_ctx;
     WorkspaceActions& m_actions;
+    const BuildPlateViews& m_views;
     FloatingPanel m_panel;
 
     // By file path, because identical files in two folders share an asset Id.
@@ -66,7 +82,37 @@ private:
     std::vector<const domain::v1::ImportedAsset*> m_shownAssets;   // top to bottom
     const domain::v1::ImportedAsset* m_clickedAsset = nullptr;
 
-    float m_treeHeight = 800.0f;
+    // What is being typed. Kept apart from the text boxes, because a click on
+    // another part takes those away before they could hand over their text.
+    struct Rename
+    {
+        std::string instanceId;
+        std::string name;
+        bool isTyping = false;
+    };
+    std::optional<Rename> m_rename;
+    struct Placing
+    {
+        std::string instanceId;
+        int axis = 0;
+        float center = 0.0f;
+        bool isTyping = false;
+    };
+    std::optional<Placing> m_placing;
+
+    // The box around the part whose properties are shown, as if it was at 0, 0, 0.
+    // Kept, because measuring goes through all vertices.
+    struct MeasuredPart
+    {
+        std::weak_ptr<domain::v1::Mesh> mesh;
+        glm::vec3 rotation{ 0.0f };
+        glm::vec3 scale{ 0.0f };
+        domain::v1::BoundingBox bounds;
+    };
+    MeasuredPart m_measured;
+
+    // As set with the two bars between the sections.
+    float m_propsHeight = 235.0f;   // fits the properties of a part
     float m_previewHeight = 180.0f;
     slicer::StlPreviewRenderer m_preview;
 };

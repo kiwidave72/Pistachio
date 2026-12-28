@@ -49,7 +49,7 @@ namespace {
             : ctx(app)
             , views(ctx)
             , actions(ctx, views, splash, window)
-            , parts(ctx, actions, host)
+            , parts(ctx, actions, views, host)
             , profile(ctx, actions, host)
             , viewport(ctx, views, actions, parts, profile, registry, host)
             , cycler(ctx, views)

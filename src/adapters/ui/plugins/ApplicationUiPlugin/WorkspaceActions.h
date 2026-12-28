@@ -44,6 +44,10 @@ public:
     // One undo step. If none of the parts is on the current plate any more, the
     // plate they went to becomes the current one. They stay selected.
     void moveParts(const std::vector<ports::PartMove>& moves);
+    // The same for one part that stays on its plate. Changes neither the current
+    // plate nor the selection.
+    void placePart(const ports::PartMove& move);
+    void renamePart(const std::string& instanceId, const std::string& name);
     void setPartVisible(const std::string& instanceId, bool visible);
     void setPlateVisible(const std::string& buildPlateId, bool visible);
     // Adds a project with one empty plate, and makes it the current one.

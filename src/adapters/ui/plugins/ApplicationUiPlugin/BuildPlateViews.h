@@ -65,6 +65,9 @@ public:
     // Where the drag has put the parts. With all plates shown, that can be on
     // another plate. They stay there on screen until the next refresh().
     std::vector<ports::PartMove> finishDrag();
+    // The same without ending the drag. When nothing is dragged, there may be
+    // none, or the parts at their place in the workspace.
+    std::vector<ports::PartMove> dragMoves() const;
     void cancelDrag();
 
     // The clear glass box around the build volume of every plate. For a menu

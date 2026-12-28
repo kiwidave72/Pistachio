@@ -23,4 +23,5 @@ private:
     // when the button is released, so that a drag is one undo step.
     bool m_dragging = false;
     glm::vec2 m_offset{ 0.0f };   // mm, since the start of the drag
+    glm::vec3 m_start{ 0.0f };    // middle of the selected parts, without the offset
 };

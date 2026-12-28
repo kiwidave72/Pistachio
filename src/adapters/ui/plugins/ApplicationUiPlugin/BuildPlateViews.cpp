@@ -236,8 +236,14 @@ void BuildPlateViews::setDragOffset(glm::vec2 offset)
 
 std::vector<ports::PartMove> BuildPlateViews::finishDrag()
 {
+    if (ready() && isMultiPlateActive()) return m_multiPlateScene->sceneLayout().finishDrag();
+    return dragMoves();
+}
+
+std::vector<ports::PartMove> BuildPlateViews::dragMoves() const
+{
     if (!ready()) return {};
-    if (isMultiPlateActive()) return m_multiPlateScene->sceneLayout().finishDrag();
+    if (isMultiPlateActive()) return m_multiPlateScene->sceneLayout().dragMoves();
 
     std::vector<ports::PartMove> moves;
     const auto& layout = m_editableScene->sceneLayout();
