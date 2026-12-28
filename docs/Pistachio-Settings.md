@@ -229,7 +229,7 @@ PrusaSlicer 3.0 keeps these in the print profile. Ours belong to the toolhead, b
 | Offset in Z | No | First print | `z_offset` |  |
 | Speed and acceleration limits | No | First print | `machine_limits_usage`, `machine_max_acceleration_e`, `machine_max_acceleration_extruding`, `machine_max_acceleration_retracting`, `machine_max_acceleration_travel`, `machine_max_acceleration_x`, `machine_max_acceleration_y`, `machine_max_acceleration_z`, `machine_max_feedrate_e`, `machine_max_feedrate_x`, `machine_max_feedrate_y`, `machine_max_feedrate_z`, `machine_max_jerk_e`, `machine_max_jerk_x`, `machine_max_jerk_y`, `machine_max_jerk_z`, `machine_max_junction_deviation`, `machine_min_extruding_rate`, `machine_min_travel_rate`, `silent_mode` | **Ours.** Limits for each [motion system](Pistachio-Profiles.md#printer-types), so that rotary axes and a second gantry fit in. For the first print, only the largest speed and acceleration |
 | Print parts one after the other | No | If asked for | `complete_objects`, `extruder_clearance_height`, `extruder_clearance_radius` | **Ours.** Check for collisions with the real shape of the toolhead |
-| Smaller or smoother G-code | No | Better print | `arc_fitting`, `gcode_resolution`, `binary_gcode` |  |
+| Smaller or smoother G-code | No | Better print | `arc_fitting`, `gcode_resolution`, `binary_gcode` | **From Dave:** better G-code for curves is [wanted soon](Pistachio-Slicer.md#better-curves-needed-soon) |
 | Extra information in the file | No | If asked for | `gcode_comments`, `gcode_label_objects`, `remaining_times`, `thumbnails`, `thumbnails_format`, `output_filename_format`, `stuck_filament_detection` |  |
 
 ### Names, notes and cost (23)

@@ -108,7 +108,7 @@ Which slicer phases already carry over is in [Pistachio-Slicer](Pistachio-Slicer
 2. **Toolpath and G-code parser** (done, for PrusaSlicer's text G-code): load a G-code file into the existing viewer. See [Pistachio-Core](Pistachio-Core.md#g-code-in-the-3d-view).
 3. **PrusaSlicer plugin** (done): slice the same plate with both and compare them. Showing the comparison in the app is left. See [Pistachio-ABTesting](Pistachio-ABTesting.md).
 4. **Profiles** (done, for one CoreXY printer with a single toolhead): profiles that can be managed, and one for each project. See [Pistachio-Profiles](Pistachio-Profiles.md#order-of-work-single-toolhead).
-5. **Slicing** (paused after bridges), for CoreXY first (**from Dave**), in three steps: each part with Kinetica, then the whole bed, then G-code, using the comparison to check the result. See [Left to do](Pistachio-Slicer.md#left-to-do).
+5. **Slicing** (paused after bridges), for CoreXY first (**from Dave**), in three steps: each part with Kinetica, then the whole bed, then G-code, using the comparison to check the result. STEP files and a BVH are [needed soon](Pistachio-Slicer.md#better-curves-needed-soon), for better curves (**from Dave**). See [Left to do](Pistachio-Slicer.md#left-to-do).
 6. **Library:** git repositories, changed files and duplicates.
 7. **Later:** non-planar, 5-axis, twin gantry, CAD. Each new type of printer gets its own plugin (**from Dave**).
 

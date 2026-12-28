@@ -188,9 +188,9 @@ The phase numbers match the ones in the code (`src/adapters/plugins/ToolpathEngi
 
 | Phase | What it does | Status |
 | --- | --- | --- |
-| 0 Import | Collects the geometry of every part on the plate | Built |
+| 0 Import | Collects the geometry of every part on the plate | Built for STL. **Needed soon (from Dave): STEP files** |
 | 1 Validation | Counts mesh errors. Does not fix them | Built |
-| 2 Acceleration | Sorts triangles by height, so each layer only checks nearby ones | Built |
+| 2 Acceleration | Sorts triangles by height, so each layer only checks nearby ones | Built with Z-buckets. **Needed soon (from Dave): a BVH as well** |
 | 3 Slicing | Cuts the mesh into line segments at each layer | Built, planar only |
 | 4 Extraction | Joins the segments into closed loops | Built |
 | 5 Topology | Works out which loops are outlines and which are holes | Built |
@@ -203,6 +203,8 @@ The phase numbers match the ones in the code (`src/adapters/plugins/ToolpathEngi
 | 7 Motion planning | Orders the paths, adds the travel moves between them, and sets speeds and flow | Planned |
 | 8 Motion validation | Checks that the machine can follow the paths | Planned |
 | 9 Backend compilation | Writes G-code or other machine output | Planned |
+
+**Needed soon:** STEP files and a BVH, for better curves. See [Better curves](#better-curves-needed-soon).
 
 So phases 0 to 6c run today, all for step 1. Phases 7 and 8 are step 2 and phase 9 is step 3, see [What each step does](#what-each-step-does-proposed). The order of 6d and 6e is **proposed**.
 
@@ -238,6 +240,19 @@ Phases 0 to 5R never look at the nozzle. 6c runs inside the same step as 6b in t
 ## Left to do
 
 **From Dave, 2026-12-27:** stop after bridges for now. This is what is left before Pistachio can make a print like PrusaSlicer's. The order, and what a first print needs, are **proposed**.
+
+### Better curves, needed soon
+
+**From Dave, 28 December 2026:** we need these soon. The goal is better looking parts, with better toolpaths for curves, and better support for modern G-code for curves.
+
+| What | Status |
+| --- | --- |
+| [Z-buckets](#built-z-buckets) and a [BVH](#planned-bvh), both | Z-buckets are built, the BVH is not |
+| [STEP files](#planned-step-files) | There is a loader, but it is not in the normal build |
+
+How STEP files and the BVH give better curves is being researched, and is not designed yet. Neither is needed for a first print.
+
+### The three steps
 
 The lists follow the [three steps](#kinetica-and-the-slicer-engine), for a CoreXY printer with a single toolhead.
 
@@ -340,6 +355,8 @@ The STL files themselves are loaded earlier, by the STL library. See [Pistachio-
 
 ## Planned: STEP files
 
+**Needed soon (from Dave)**, to get [better curves](#better-curves-needed-soon).
+
 **From Dave:** we also need to look at STEP files, because they have better resolution than STL files. A STEP file holds the exact curves, so we can choose how finely to turn it into triangles.
 
 There is a STEP loader (`StepFileLoader`, with OpenCASCADE), but it is not in the normal build. The STL library and dropped files only accept STL. The [test parts](../Assets/TestParts/README.md) come in both formats, for trying this out.
@@ -427,7 +444,7 @@ Bucket
 
 ## Planned: BVH
 
-**From Dave:** a bounding volume hierarchy (BVH) replaces the Z-buckets. The details below are **proposed**.
+**Needed soon (from Dave):** a bounding volume hierarchy (BVH), and the Z-buckets too. An earlier version of this document said that the BVH replaces them. They are built already, so this was read as adding a BVH next to them. When each one is used is open. The goal is [better curves](#better-curves-needed-soon). The details below are **proposed**.
 
 A BVH is a tree of boxes inside boxes. The outer box holds the whole model, and each box is split into two smaller ones until only a few triangles are left. A search skips every box that the layer does not touch.
 
@@ -448,12 +465,11 @@ The cut itself should still use the part's real position on the plate, as it doe
 
 Today phase 0 moves every vertex to its place on the plate before phase 2 runs, so phase 2 never sees the original model. It has to be built from the mesh in the mesh cache instead. The triangle numbers are the same in both.
 
-### Replacing the Z-buckets
+### Adding it next to the Z-buckets
 
 1. Build the BVH inside the acceleration phase, next to the Z-buckets.
 2. Slice the Voron parts with both, and check that the segments are identical. Sort the triangles found into file order first: phase 4 starts each loop from the first segment in the list, so a different order can give different loops.
-3. Compare the speed.
-4. Remove the Z-buckets.
+3. Compare the speed. This also helps to decide when to use which.
 
 ## Deliverables
 
@@ -1049,7 +1065,7 @@ Reusing walls and infill needs each part's finished paths to be saved before the
 
 Layer height is the awkward one. People often change it together with the nozzle, and then every part has to be prepared again. We start with the current setting and redo the work in the background when it changes. See [The spatial nozzle](#the-spatial-nozzle).
 
-Once the [BVH](#planned-bvh) replaces the Z-buckets, phase 2 only has to run again when the file changes.
+Where the [BVH](#planned-bvh) is used and not the Z-buckets, phase 2 only has to run again when the file changes.
 
 ## What we gain
 
@@ -1140,12 +1156,13 @@ Also considered: Plan, Compile (sounds like programming) and Build (easily confu
 4. Show outlines and warnings on the build plate.
 5. Write the tighter packing method.
 
-The [BVH](#planned-bvh) can be done before or after these steps. Giving each toolhead its own layer heights can wait until parts can be assigned to a toolhead.
+The [BVH](#planned-bvh) does not depend on these steps, and is [needed soon](#better-curves-needed-soon). Giving each toolhead its own layer heights can wait until parts can be assigned to a toolhead.
 
 ## Open questions
 
 - Does Kinetica do step 2, the whole bed, or does a separate slicer engine? How the two are separated and built is not decided either (**from Dave**). See [Kinetica and the slicer engine](#kinetica-and-the-slicer-engine).
 - Does the first print need repair of the mesh?
+- When are the Z-buckets used, and when the [BVH](#planned-bvh)?
 - Which part does the plugin for a printer type cover? See [One plugin for each type of printer](#one-plugin-for-each-type-of-printer).
 - Which nozzle applies when there are several toolheads? A part does not say which toolhead prints it.
 - Should prepared results be saved to disk, so that opening a workspace is fast too? The proposal is to start in memory only.
@@ -1205,7 +1222,7 @@ The toolpath view can be extended, so no second viewer is needed. It already dra
 
 - Finish the flat slicer first. What is left is in [Left to do](#left-to-do).
 - Give toolpath points a tool direction early, because it gets harder to change once more code uses the format.
-- Replace the Z-buckets with a BVH.
+- Add a [BVH](#planned-bvh) next to the Z-buckets.
 
 ---
 
