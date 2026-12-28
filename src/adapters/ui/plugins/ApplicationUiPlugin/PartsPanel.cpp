@@ -1,12 +1,14 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.h"
 
 #include "adapters/loaders/StlLoaderAdapter.h"
+#include "adapters/ui/ColourUtils.h"
 #include "ports/ProjectProfiles.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <optional>
@@ -19,6 +21,31 @@ namespace {
     constexpr float k_maxPartOfView = 0.6f;      // leaves room for the plates
     constexpr float k_minHeight = 260.0f;        // what the sections need at their smallest
     constexpr float k_backgroundAlpha = 0.65f;
+
+    // A rectangle in the colour of a filament, in front of its name. The name
+    // starts with colourSpace(), to leave room for it.
+    ImVec2 colourSize()
+    {
+        const float height = ImGui::GetFontSize() * 0.8f;
+        return ImVec2(height * 1.6f, height);
+    }
+
+    std::string colourSpace()
+    {
+        const float width = colourSize().x + ImGui::GetStyle().ItemInnerSpacing.x;
+        return std::string(static_cast<size_t>(std::ceil(width / ImGui::CalcTextSize(" ").x)), ' ');
+    }
+
+    // textStart is the top left of the text line.
+    void drawColour(ImDrawList& drawList, ImVec2 textStart, const ImVec4& colour)
+    {
+        const ImVec2 size = colourSize();
+        const ImVec2 min(textStart.x, textStart.y + (ImGui::GetFontSize() - size.y) * 0.5f);
+        const ImVec2 max(min.x + size.x, min.y + size.y);
+        drawList.AddRectFilled(min, max, ImGui::GetColorU32(colour), 2.0f);
+        // So that a dark colour shows too.
+        drawList.AddRect(min, max, ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.4f)), 2.0f);
+    }
 
     void sectionHeader(const char* title)
     {
@@ -270,6 +297,7 @@ void PartsPanel::renderProfile(const domain::v1::Project& project)
     struct Default
     {
         std::string name;
+        std::string id;   // of the profile that it stands for
         bool isMissing = false;
     };
 
@@ -287,20 +315,41 @@ void PartsPanel::renderProfile(const domain::v1::Project& project)
             if (chosenIsMissing) current = chosen + " is missing";
             const bool isMissing = chosenIsMissing || (usesDefault && byDefault->isMissing);
 
+            // Only filaments have a colour.
+            const auto colourOf = [&](const std::string& id) -> std::optional<ImVec4>
+                {
+                    if (std::string(type) != ports::k_filamentProfile) return std::nullopt;
+                    const nlohmann::json colour = config.getFrom(id, ports::k_filamentSettings, "colour");
+                    if (!colour.is_string()) return std::nullopt;
+                    return utils::hexToImVec4(colour.get<std::string>());
+                };
+            const auto currentColour = isMissing ? std::nullopt : colourOf(usesDefault ? byDefault->id : usedId);
+            if (currentColour) current = colourSpace() + current;
+
             ImGui::PushID(label);
             ImGui::AlignTextToFramePadding();
             ImGui::TextDisabled("%s", label);
             ImGui::SameLine(left + ImGui::CalcTextSize("Toolhead T0  ").x);
             ImGui::SetNextItemWidth(-1.0f);
             if (isMissing) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.45f, 0.35f, 1.0f));
+            // An open list is a window of its own.
+            ImDrawList& panelDrawList = *ImGui::GetWindowDrawList();
+            const ImVec2 listStart = ImGui::GetCursorScreenPos();
+            const ImVec2 padding = ImGui::GetStyle().FramePadding;
             const bool isOpen = ImGui::BeginCombo("##pick", current.c_str());
             if (isMissing) ImGui::PopStyleColor();
+            if (currentColour)
+                drawColour(panelDrawList, ImVec2(listStart.x + padding.x, listStart.y + padding.y), *currentColour);
             if (isOpen)
             {
-                const auto choice = [&](const std::string& id, const std::string& name)
+                const auto choice = [&](const std::string& id, const std::string& name, const std::optional<ImVec4>& colour)
                 {
                     const bool isChosen = !chosenIsMissing && id == usedId;
-                    if (ImGui::Selectable((name + "###" + id).c_str(), isChosen) && !isChosen)
+                    const ImVec2 start = ImGui::GetCursorScreenPos();
+                    const std::string text = (colour ? colourSpace() : std::string()) + name + "###" + id;
+                    const bool isClicked = ImGui::Selectable(text.c_str(), isChosen);
+                    if (colour) drawColour(*ImGui::GetWindowDrawList(), start, *colour);
+                    if (isClicked && !isChosen)
                     {
                         // Only this choice changes, so that another missing
                         // profile is not replaced without being noticed.
@@ -314,8 +363,8 @@ void PartsPanel::renderProfile(const domain::v1::Project& project)
                     }
                     if (isChosen) ImGui::SetItemDefaultFocus();
                 };
-                if (byDefault) choice("", byDefault->name);
-                for (const auto& profile : profiles) choice(profile.id, profile.name);
+                if (byDefault) choice("", byDefault->name, colourOf(byDefault->id));
+                for (const auto& profile : profiles) choice(profile.id, profile.name, colourOf(profile.id));
                 ImGui::EndCombo();
             }
             else if (isMissing && ImGui::IsItemHovered())
@@ -328,8 +377,8 @@ void PartsPanel::renderProfile(const domain::v1::Project& project)
         {
             const std::string id = ports::filamentOf(config, toolheadId);
             for (const auto& filament : config.listProfiles(ports::k_filamentProfile))
-                if (filament.id == id) return { filament.name + " (from toolhead)" };
-            return { id + " is missing (from toolhead)", true };
+                if (filament.id == id) return { filament.name + " (from toolhead)", id };
+            return { id + " is missing (from toolhead)", id, true };
         };
     const auto chosenIn = [](const std::vector<std::string>& ids, size_t place)
         {
