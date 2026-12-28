@@ -773,12 +773,14 @@ add_library(pistachio_application_ui SHARED
     src/adapters/ui/plugins/ApplicationUiPlugin/CameraGizmoOverlay.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/DistributePartsDialog.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/EditableSceneGLRender.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/FloatingPanel.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/ModalPanel.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/MultiPlateMinimap.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/MultiPlateSceneGLRender.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/PartMoveGizmo.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/PlateCycler.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/ProfilePanel.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/StartupSplash.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/StlPreviewRenderer.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.cpp

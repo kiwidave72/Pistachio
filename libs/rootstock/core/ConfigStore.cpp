@@ -333,7 +333,38 @@ nlohmann::json ConfigStore::get(const std::string& ns, const std::string& key) c
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     const Location at = locate(ns, key);
+    for (const PlacedValues* values : { &m_valuesForThisRun, &m_overrideValues })
+    {
+        const auto value = values->find({ at.place, at.id });
+        if (value != values->end()) return value->second;
+    }
     return valueOf(at, at.set ? &at.set->inPlace(at.place) : nullptr);
+}
+
+void ConfigStore::useOverrides(const nlohmann::json& values)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (values == m_overrides) return;
+
+    m_overrides = values;
+    m_overrideValues.clear();
+    if (!values.is_object()) return;
+    for (const auto& [ns, settings] : values.items())
+    {
+        if (!settings.is_object()) continue;
+        for (const auto& [key, value] : settings.items())
+        {
+            const Location at = locate(ns, key);
+            m_overrideValues[{ at.place, at.id }] = value;
+        }
+    }
+}
+
+void ConfigStore::setForThisRun(const std::string& ns, const std::string& key, const nlohmann::json& value)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const Location at = locate(ns, key);
+    m_valuesForThisRun[{ at.place, at.id }] = value;
 }
 
 void ConfigStore::set(const std::string& ns, const std::string& key, const nlohmann::json& value)
@@ -559,6 +590,9 @@ std::shared_ptr<ports::IConfigPort> ConfigStore::snapshot() const
     copy->m_registry = m_registry;
     copy->m_values = m_values;
     copy->m_profiles = m_profiles;
+    copy->m_overrides = m_overrides;
+    copy->m_overrideValues = m_overrideValues;
+    copy->m_valuesForThisRun = m_valuesForThisRun;
     return copy;
 }
 

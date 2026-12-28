@@ -1,7 +1,7 @@
 #pragma once
 
-#include "rootstock/ui/IGuiHost.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/FloatingPanel.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/StlPreviewRenderer.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
 
@@ -13,35 +13,26 @@
 #include <vector>
 
 // Plates, parts and the STL library (the source for dragging parts onto a
-// plate). Floats over the left side of the 3D view, which shows through it.
-// Toggled from the ribbon, and off until it is first opened. After that the
-// host remembers whether it was open.
+// plate). Toggled from the ribbon, and off until it is first opened.
 class PartsPanel
 {
 public:
     PartsPanel(ApplicationContext& ctx, WorkspaceActions& actions, IGuiHost& host)
-        : m_ctx(ctx), m_actions(actions), m_host(host), m_open(host.wasWindowOpen(k_name, false)) {}
+        : m_ctx(ctx), m_actions(actions)
+        // The name is from when this was a window of its own.
+        , m_panel(host, "Slicer", "Close, the Parts button opens it again", 340.0f, false) {}
 
-    void toggle() { setOpen(!m_open); }
+    bool isOpen() const { return m_panel.isOpen(); }
+    void toggle() { m_panel.setOpen(!m_panel.isOpen()); }
 
-    // How much of the left side of a view it takes up, 0 if it is not shown.
-    float coveredWidth(ImVec2 viewSize) const;
-
-    // Draws the panel in the current window, on top of what the window itself
-    // draws.
-    void render(ImVec2 viewTopLeft, ImVec2 viewSize);
+    // See FloatingPanel.
+    float coveredWidth(float maxWidth, float height) const { return m_panel.coveredWidth(maxWidth, height); }
+    void render(ImVec2 topLeft, float maxWidth, float height);
 
 private:
-    // Only the name in imgui.ini. From when this was a window of its own.
-    static constexpr const char* k_name = "Slicer";
-
-    void setOpen(bool open);
-    void renderHeader();
-    void renderWidthHandle(ImVec2 topLeft, float height, float maxWidth);
     void renderSplitView();
     void renderTree();
     void renderProject(const domain::v1::Project& project);
-    void renderProfile(const domain::v1::Project& project);
     void renderBuildPlates(const domain::v1::Project& project, const domain::v1::BuildPlate& plate);
     const domain::v1::ModelInstance* renderPlateParts(const domain::v1::Project& project,
         const domain::v1::BuildPlate& plate);
@@ -61,8 +52,7 @@ private:
 
     ApplicationContext& m_ctx;
     WorkspaceActions& m_actions;
-    IGuiHost& m_host;
-    bool m_open;
+    FloatingPanel m_panel;
 
     // By file path, because identical files in two folders share an asset Id.
     std::unordered_set<std::string> m_selectedAssets;
@@ -76,7 +66,6 @@ private:
     std::vector<const domain::v1::ImportedAsset*> m_shownAssets;   // top to bottom
     const domain::v1::ImportedAsset* m_clickedAsset = nullptr;
 
-    float m_width = 340.0f;
     float m_treeHeight = 800.0f;
     float m_previewHeight = 180.0f;
     slicer::StlPreviewRenderer m_preview;

@@ -232,7 +232,7 @@ PrusaSlicer 3.0 keeps these in the print profile. Ours belong to the toolhead, b
 
 | What | Today | Plan | PrusaSlicer settings | Notes |
 | --- | --- | --- | --- | --- |
-| Name and color of the filament | Yes | Done | `filament_type`, `filament_colour` | The name of the filament profile. The color is only shown in the settings window and the parts panel |
+| Name and color of the filament | Yes | Done | `filament_type`, `filament_colour` | The name of the filament profile. The color is only shown in the settings window and the profile panel |
 | Color of the extruder | No | Leave out | `extruder_colour` | The filament has the color |
 | Weight and cost | No | Better print | `filament_density`, `filament_cost`, `filament_spool_weight`, `used_filament_compensation` | Needs extrusion amounts first |
 | Kind of filament | No | Better print | `filament_abrasive`, `filament_soluble` | To warn about a wrong nozzle, or to use it for supports |
