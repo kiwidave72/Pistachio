@@ -8,7 +8,7 @@
 #include "adapters/scanning/FolderScanner.h"
 #include "core/GuidUtils.h"
 #include "core/PathEncoding.h"
-#include "ports/BedSize.h"
+#include "ports/ProjectProfiles.h"
 
 #include <nlohmann/json.hpp>
 
@@ -94,22 +94,27 @@ WorkspaceService::WorkspaceService(domain::v1::ModelCache& cache, const ports::I
 {
 }
 
-void WorkspaceService::createNew(domain::v1::WorkspaceStore& store)
+domain::v1::Project* WorkspaceService::createProject(const std::string& name, const std::string& plateName) const
 {
     auto* project = new domain::v1::Project();
     project->Id = utils::generateGuid();
-    project->name = "Test Project";
-    project->label = "Test Project";
+    project->name = name;
+    project->label = name;
+    project->profile = ports::usedProfile(m_config);
 
     auto* buildPlate = new domain::v1::BuildPlate();
     buildPlate->Id = utils::generateGuid();
-    buildPlate->name = "Test build plate";
+    buildPlate->name = plateName;
     buildPlate->label = "created from loadWorkspaces";
     project->buildPlates.push_back(buildPlate);
+    return project;
+}
 
+void WorkspaceService::createNew(domain::v1::WorkspaceStore& store)
+{
     domain::v1::Workspace created;
-    created.projects.push_back(project);
-    attachBuildPlateModels(created, m_cache, ports::bedSize(m_config));
+    created.projects.push_back(createProject("Test Project", "Test build plate"));
+    attachBuildPlateModels(created, m_cache, m_config);
 
     // The previous projects end up in `created` and are freed with it.
     store.commit([&](domain::v1::Workspace& ws)
@@ -117,6 +122,37 @@ void WorkspaceService::createNew(domain::v1::WorkspaceStore& store)
             std::swap(ws.projects, created.projects);
             std::swap(ws.repositories, created.repositories);
             ws.filePath.clear();
+        });
+}
+
+std::string WorkspaceService::addProject(domain::v1::WorkspaceStore& store)
+{
+    std::string id;
+    store.commit([&](domain::v1::Workspace& ws)
+        {
+            const auto taken = [&](const std::string& name)
+                {
+                    return std::any_of(ws.projects.begin(), ws.projects.end(),
+                        [&](const domain::v1::Project* project) { return project && project->name == name; });
+                };
+            size_t number = ws.projects.size() + 1;
+            while (taken("Project " + std::to_string(number))) ++number;
+
+            ws.projects.push_back(createProject("Project " + std::to_string(number), "Plate 1"));
+            id = ws.projects.back()->Id;
+            attachBuildPlateModels(ws, m_cache, m_config);
+        });
+    return id;
+}
+
+void WorkspaceService::setProjectProfile(domain::v1::WorkspaceStore& store, const std::string& projectId,
+    const domain::v1::ProjectProfile& profile)
+{
+    store.commit([&](domain::v1::Workspace& ws)
+        {
+            for (auto* project : ws.projects)
+                if (project && project->Id == projectId) project->profile = profile;
+            attachBuildPlateModels(ws, m_cache, m_config);
         });
 }
 
@@ -154,7 +190,13 @@ bool WorkspaceService::load(domain::v1::WorkspaceStore& store, const std::filesy
         return false;
     }
 
-    attachBuildPlateModels(loaded, m_cache, ports::bedSize(m_config));
+    // Projects from before they had a profile get one now, so that it is saved
+    // with them. One that does not exist here is kept.
+    for (auto* project : loaded.projects)
+        if (project && project->profile == domain::v1::ProjectProfile{})
+            project->profile = ports::completeProfile(m_config, {});
+
+    attachBuildPlateModels(loaded, m_cache, m_config);
 
     int missing = 0;
     for (auto* project : loaded.projects)
@@ -520,12 +562,10 @@ void WorkspaceService::setPlateVisible(domain::v1::WorkspaceStore& store, const 
 
 bool WorkspaceService::updateBedSize(domain::v1::WorkspaceStore& store)
 {
-    const glm::vec2 size = ports::bedSize(m_config);
-
     bool outdated = false;
-    store.read([&](const domain::v1::Workspace& ws) { outdated = hasOtherPlateSize(ws, size); });
+    store.read([&](const domain::v1::Workspace& ws) { outdated = hasOtherPlateSize(ws, m_config); });
     if (!outdated) return false;
 
-    store.commit([&](domain::v1::Workspace& ws) { attachBuildPlateModels(ws, m_cache, size); });
+    store.commit([&](domain::v1::Workspace& ws) { attachBuildPlateModels(ws, m_cache, m_config); });
     return true;
 }

@@ -19,7 +19,7 @@ namespace prusa {
     {
         std::string printer;  // with its nozzle
         std::string print;
-        std::string filament; // of the filament in toolhead 0
+        std::string filament; // of the filament in toolhead T0
 
         // Why there are no complete presets, in words for the user.
         std::string problem;

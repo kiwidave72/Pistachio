@@ -43,6 +43,8 @@ namespace ports {
         virtual void setProject(const std::string& projectId) = 0;
         virtual void setBuildPlate(const std::string& plateId) = 0;
 
+        // Empty if nothing was current yet.
+        virtual const std::string& currentProjectId() const = 0;
         virtual const std::string& currentBuildPlateId() const = 0;
         virtual ISelection& selection() = 0;
 

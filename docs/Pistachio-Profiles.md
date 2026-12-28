@@ -2,7 +2,7 @@
 
 How Pistachio describes a printer, its toolheads, the filament and the print settings, and how those settings reach PrusaSlicer for A/B testing.
 
-**Built:** the profile files and the filtered settings window, in [How profiles are stored](#how-profiles-are-stored), and slicing with Prusa presets, unchanged or with our settings as overrides, in [The Prusa adapter](#the-prusa-adapter). **From Dave** marks what Dave has asked for. Everything else is **proposed**.
+**Built:** the profile files and the settings window that manages them, in [How profiles are stored](#how-profiles-are-stored), the profile of each project, in [The profile of a project](#the-profile-of-a-project), and slicing with Prusa presets, unchanged or with our settings as overrides, in [The Prusa adapter](#the-prusa-adapter). **From Dave** marks what Dave has asked for. Everything else is **proposed**.
 
 ## What we want
 
@@ -15,6 +15,9 @@ How Pistachio describes a printer, its toolheads, the filament and the print set
 - Pass Prusa's profiles through and rely on them by default. When Pistachio implements a setting, the adapter gets an explicit override for it.
 - Have toolhead profiles. A toolhead has the extruder and the nozzle, and a filament is assigned to a toolhead, as in the settings today (Slicer > Toolheads).
 - Build on the config system we have. Each type of profile has its own file, with a header that says its type, and the settings window can show one type at a time. All profile files are loaded or created at startup, so that the app always works.
+- Each project has one profile: a printer, a toolhead for each place that the printer has, and a print profile. When anything in a project is selected, the settings switch to that project's profile.
+- The filament comes with the toolhead, but a project can use another one.
+- Create several profiles and pick one before slicing.
 - Keep a printer profile in its own file, so that projects can share it. This comes from the comments on the first `PrinterProfile` class, which said to fill it from the settings "for now". The commented-out code is still in `src/adapters/ui/plugins/SlicerCorePlugin/domain/Project.h`.
 
 The older documents only mention profiles. [Pistachio-Slicer](Pistachio-Slicer.md#project) lists "Shared Profiles" as part of a project, and [phase 8](Pistachio-Slicer.md#phase-8--motion-validation) takes a "Machine Profile" to check that the printer can follow a path.
@@ -23,43 +26,56 @@ The older documents only mention profiles. [Pistachio-Slicer](Pistachio-Slicer.m
 
 This part is built. The config system (`IConfigPort`, `ConfigStore`) saves to several files:
 
-| File | Type in the header | Holds | Namespaces |
+| File | Type in the header | Each profile holds | Namespaces |
 | --- | --- | --- | --- |
-| `pistachio.printer.json` | `printer` | Bed size X, Y, Z | `printer.Settings` |
-| `pistachio.toolhead.json` | `toolhead` | Toolheads 0 and 1 | `slicer.toolheads` |
-| `pistachio.filament.json` | `filament` | Filaments 0 and 1, with the bed temperature | `filament.Settings` |
+| `pistachio.printer.json` | `printer` | Bed size X, Y, Z and the number of toolheads | `printer.Settings` |
+| `pistachio.toolhead.json` | `toolhead` | Nozzle, hot end, flow, line width, speeds, and its filament | `slicer.toolheads` |
+| `pistachio.filament.json` | `filament` | Color, temperature, bed temperature | `filament.Settings` |
 | `pistachio.print.json` | `print` | Layers, walls, max speed, infill | `slicer.Settings`, `slicer.infill` |
-| `pistachio.config.json` | `application` | Everything else: window, theme, STL folder, recent files | The rest |
+| `pistachio.config.json` | `application` | No profiles, but everything else: window, theme, STL folder, recent files | The rest |
 
-They are all in the folder that the app starts in. Every file starts with a header:
+They are all in the folder that the app starts in. Every file starts with a header, and a profile file has a list of named profiles after it:
 
 ```json
 {
-  "header": {
-    "type": "toolhead",
-    "name": "Toolheads",
-    "version": 1
-  },
-  "slicer.toolheads.0.generalSettings": {
-    "nozzle.size": 0.2,
-    "filament": "ABS"
-  }
+  "header": { "type": "toolhead", "name": "Toolheads", "version": 2 },
+  "profiles": [
+    {
+      "id": "revo-0-4",
+      "name": "Revo 0.4",
+      "settings": {
+        "slicer.toolheads.generalSettings": { "nozzle.size": 0.4, "filament": "abs" }
+      }
+    }
+  ]
 }
 ```
 
-- **Loading and creating:** all files are loaded at startup. A missing profile file is created, from the values that `pistachio.config.json` still has, or else from the defaults. `pistachio_cli` creates them too.
-- **Moving from the old file:** the first save takes the profile settings out of `pistachio.config.json`. If a profile file exists, it wins over leftovers in the old file.
+- **Id and name:** the id is made from the first name and never changes. Projects and toolheads refer to it, so a profile can be renamed without breaking anything. Two profiles in a file can't have the same name.
+- **Loading and creating:** all files are loaded at startup. A missing profile file is created with the first profiles: Printer 1, Toolhead 1 and 2, ABS and PLA, and Print 1. `pistachio_cli` creates them too.
+- **Older files:** a version 1 file had one printer, one print profile, and numbered toolheads and filaments. Each becomes a profile with the same values. So do profile settings that `pistachio.config.json` still has, if there is no profile file. The file is changed at the first save. An older Pistachio does not use a version 2 file, and leaves it alone.
 - **A file that can't be used** (not valid JSON, no header, the wrong type, or a newer version) is left alone and never overwritten. The app uses the defaults, and the settings window says why.
-- **Settings window:** one tab for each file, and **All**. Search, "Only Modified" and "Reset Filtered" work on the tab that is open.
-- **Code:** a plugin adds a file with `IConfigPort::registerFile()`. The four profile files are registered in `PrinterSettings.cpp`. Code that reads a setting does not need to know its file.
+- **Code:** a plugin adds a file with `IConfigPort::registerFile()`, and the file has profiles if `firstProfiles` is not empty. The four profile files are registered in `PrinterSettings.cpp`.
 
-**One file for each type, not for each profile.** This is how Dave's "each type of profile needs to be a single file" was read. A file can hold several profiles, as the toolheads and filaments already do.
+**One file for each type, not for each profile.** This is how Dave's "each type of profile needs to be a single file" was read.
+
+### In the settings window
+
+There is one tab for each file, and **All**. The tab of a profile file has a list of its profiles on the left:
+
+- **New** adds a profile with the default values, **Copy** adds one with the values of the shown profile, and **Delete** asks first. These and a new name are saved straight away. Changed values are saved with **Save**, as before.
+- A profile that the current project uses can't be deleted, and neither can the last one in a file. Other projects and workspaces are not checked. If one uses a deleted profile, it is [shown as missing](#the-profile-of-a-project).
+- Search, "Only Modified" and "Reset Filtered" work on the shown profile. **All** shows the values that the current project uses.
+
+### The values in use
+
+Code that reads a setting does not need to know its file or profile. `IConfigPort::get()` gives the value from the profile in use. A printer can have several toolheads, so a number in the namespace is the place: `slicer.toolheads.1.generalSettings` is the toolhead in T1, and `filament.Settings.1.generalSettings` is its filament. Without a number it is T0.
+
+`snapshot()` makes a copy of all settings. Each slice works with its own copy, with the profile of the plate's project, so selecting another project or changing a setting does not affect a slice that is running.
 
 **Limits today:**
 
-- There is one printer and one print profile. Only toolheads 0 and 1 and filaments 0 and 1 are shown, because they are fixed in the code. Others in the file are kept, but not shown.
-- Profiles can't be added, copied, renamed or deleted in the settings window.
-- Only toolhead 0 is used for slicing. Hot end, fan, flow, speeds, temperatures and max speed are not used by any phase yet. Top and bottom layers are.
+- Only toolhead T0 is used for slicing. Hot end, fan, flow, speeds, temperatures and max speed are not used by any phase yet. Top and bottom layers are.
 
 Two defaults must be corrected before any G-code is made from them:
 
@@ -68,25 +84,29 @@ Two defaults must be corrected before any G-code is made from them:
 
 The bed temperature used to be 250 °C, and PrusaSlicer wrote that to its G-code without a warning in a test. It now belongs to the filament: 90 °C for ABS and 60 °C for PLA. The old value is dropped.
 
-### Toolheads in the settings
+## The profile of a project
 
-The settings already have the right shape for toolheads:
+This part is built. **From Dave:** one profile for each project, with a printer, its toolheads and a print profile.
 
-```text
-slicer.toolheads.0                    filament.Settings.0
-  nozzle size                           name  "ABS"  <---+
-  hot end: max temperature, fan         color            |
-  max flow                              temperature      |
-  extrusion width %                     bed temperature  |
-  speeds, % of max speed                                 |
-  filament  "ABS" ---------------------------------------+
+The [parts panel](Pistachio-Core.md#parts-panel) shows every project of the workspace. Below the name of each one are lists to pick its **Printer**, its **Toolhead** and its **Print** profile. If the printer has more than one toolhead, there is a list for each: T0, T1 and so on. The number is the setting **Toolheads** of the printer, 1 to 16.
+
+- **Switching:** selecting a project, or a plate or part in it, makes it the current project. The settings then have the values of its profile, and the 3D view shows its plates.
+- **The filament comes with the toolhead**, and a project can use another one (**from Dave**). Below each toolhead is a **Filament** list. "(from toolhead)" follows the toolhead profile, also when that gets another filament later. Any other choice is only for this project and that toolhead's place, T0 or T1, and stays when another toolhead is picked there. The toolhead profile does not change.
+- **The bed belongs to the project's printer.** The plates of a project always have the bed size of its own printer, also when another project is current. When another printer is picked, parts keep their distance to the front left corner. On a smaller bed some can hang over the edge until Arrange is pressed.
+- **Saving:** the ids are saved with the project in the workspace file, and the values stay in the profile files. A project from before this gets the first profile of each type. Picking a profile is one undo step.
+- **New project** starts with the profile of the current project and one empty plate.
+- **A missing profile**, for example in a workspace from another computer, is shown in red. Slicing is refused until another one is picked, because a print with different settings is worse than none. The same goes for a missing filament, unless the project uses another one.
+- **Command line:** `pistachio_cli` slices with the profile of the plate's project, and prints it. `--nozzle` and `--layer-height` change it for one run.
+
+```json
+"profile": { "printer": "big-printer", "toolheads": [ "revo-0-6", "revo-0-4" ], "filaments": [ "", "pla" ], "print": "draft" }
 ```
 
-Toolhead profiles keep this shape. Three things are missing or need to change:
+An empty filament means the toolhead's own. `filaments` is left out if they all are.
 
-- There is nothing about the extruder, such as direct drive or Bowden, and retraction.
-- The filament is found by its name, so renaming a filament breaks the link.
-- A toolhead is a numbered slot, not something with a name that can be reused on another printer.
+The code is in `src/ports/ProjectProfiles.h` and `src/domain/ProjectProfile.h`. `BuildPlateViews::followProject()` does the switching.
+
+**Current limits:** projects can't be renamed or deleted. Any toolhead can be picked for any printer. Nothing about the extruder, such as direct drive or Bowden, and retraction is in the toolhead yet.
 
 ## The profile model
 
@@ -106,10 +126,10 @@ Printer
 Print
 ```
 
-- **The printer says where a toolhead is mounted:** its number (T0, T1), its offset, and which motion system carries it. The toolhead profile says what it is. So the same toolhead can be used on two printers, or twice on one.
-- **The filament is assigned to the toolhead**, as today. A workspace can replace it for one mounted toolhead. Two identical toolheads can then share a profile and still print different colors.
+- **The printer says where a toolhead is mounted:** its number (T0, T1), its offset, and which motion system carries it. The toolhead profile says what it is. So the same toolhead can be used on two printers, or twice on one. The number of toolheads is built, the offset and motion system are not.
+- **The filament is assigned to the toolhead**, and a project can replace it for one place. Two identical toolheads can then share a profile and still print different colors.
 - **Changing a nozzle** means picking another toolhead profile, for example "Stealthburner 0.4" or "Stealthburner 0.6".
-- The workspace stores which printer and print profile it uses, and any filaments it replaces.
+- The project stores which printer, toolheads and print profile it uses, and any filaments it replaces.
 
 ### One shape for all four printer styles
 
@@ -128,7 +148,7 @@ Left for later: rotary axes that turn the bed and not the tool, axes shared by t
 
 ### In the settings files
 
-These become more settings in the same files, not new formats. A printer gets a namespace for each motion system and each mounted toolhead, and picks its toolhead profiles from a list, the way a toolhead picks its filament today.
+These become more settings in the same files, not new formats. A printer gets a namespace for each motion system and each mounted toolhead.
 
 - Units are always mm, mm/s, mm³/s and °C. Percentages are kept where the settings use them today: line width (of the nozzle), toolhead speeds (of the max speed) and infill density.
 - No inheritance in our files. PrusaSlicer needs it because it ships thousands of profiles, and it can combine them for us (see [the adapter](#the-prusa-adapter)).
@@ -186,7 +206,7 @@ These choices give about 250 settings. The ones that matter first:
 
 PrusaSlicer 3.0.0-beta1 itself gave these values when it saved the combined settings. Two exact preset names are needed to get them: `Prusa Signature Oak 0.4 HF` for the printer with its tool, and `Generic PLA@COREONE HF0.4@COREONE 0.4` for the filament.
 
-Pistachio's own printer must match before a test. The bed starts at 350 x 350 in `pistachio.printer.json`, and has to be set to 250 x 220 x 270 for the test. The nozzle of toolhead 0 starts at 0.2 mm, and `--nozzle 0.4` changes it for one run.
+Pistachio's own printer must match before a test. The bed starts at 350 x 350 in `pistachio.printer.json`, and has to be set to 250 x 220 x 270 for the test. The nozzle of the first toolhead starts at 0.2 mm, and `--nozzle 0.4` changes it for one run.
 
 ## How PrusaSlicer stores profiles
 
@@ -293,7 +313,7 @@ The exact preset names are listed by `--query-print-tool-filament-profiles`. The
 
 The saved settings are one JSON file, with the sections `print_settings`, `toolprint_settings`, `filament_settings` and `printer_settings`. A number that can also be a percentage is saved as `{"value": 0.45, "is_percent": false}`. The nozzle size is not among the settings, but under `preset`, with the tool.
 
-The printer, filament and print profiles each store the name of the Prusa preset they go with, in the setting PrusaSlicer Preset. The filament is the one in toolhead 0. The nozzle is part of the Prusa printer name, so it is a choice of preset and not an override.
+The printer, filament and print profiles each store the name of the Prusa preset they go with, in the setting PrusaSlicer Preset. The filament is the one of the toolhead in T0. The nozzle is part of the Prusa printer name, so it is a choice of preset and not an override.
 
 ### The override list
 
@@ -349,11 +369,11 @@ No PrusaSlicer setting was found for several gantries or rotary axes, so those p
 ## Order of work, single toolhead
 
 1. **Profile files** (**done**): one file for each type, created when missing, and a settings window that filters by type.
-2. **Profiles you can manage:** names for toolheads, showing every profile that is in a file, and adding, copying and deleting them. A printer picks its toolhead.
+2. **Profiles you can manage** (**done**): named profiles that can be added, copied and deleted.
 3. **Prusa adapter, pass-through** (**done**): slice with the CORE One profile and no overrides, from `pistachio_cli`.
 4. **Resolve:** a service in `pistachio_application`. Kinetica and the build plates use its result in place of `slicer.toolheads.0` and the bed size settings. Slices must come out the same as before.
 5. **Prusa adapter, overrides** (**done** for the settings that Kinetica uses, all at once and before step 4): new ones are added when Kinetica implements the setting. Checking that each one arrives is left.
-6. **Choosing a printer for a workspace:** the choice is saved in the workspace.
+6. **Choosing the profile of a project** (**done**, before step 4): printer, toolheads and print profile, saved in the workspace.
 
 Comparing the two slicers is in [Pistachio-ABTesting](Pistachio-ABTesting.md). Running PrusaSlicer and reading its G-code were steps 2 and 3 of the order of work in [Pistachio-Design](Pistachio-Design.md#order-of-work-proposed), and are done.
 
@@ -361,7 +381,8 @@ After that: several toolheads (needs a toolhead for each part, and layers matche
 
 ## Open questions
 
-- Which filament is used for the A/B test? Today it is the one in toolhead 0, which is ABS by default, so Prusa's `Generic ABS`. Generic PLA is proposed. It does not matter for walls and solid layers, because the shrinkage is turned off.
+- How should a filament change the settings of its toolhead? **From Dave:** some filaments affect the toolhead settings. Today they don't: picking another filament changes nothing in the toolhead profile or in the project's other choices. To be decided later.
+- Which filament is used for the A/B test? Today it is the one of the project's first toolhead, which is ABS by default, so Prusa's `Generic ABS`. Generic PLA is proposed. It does not matter for walls and solid layers, because the shrinkage is turned off.
 - Should Pistachio's own defaults change to the CORE One (bed 250 x 220 x 270, 0.4 mm nozzle)? The A/B tests now need this by hand or on the command line.
 - Should the profile files be in git? They are not ignored and not added yet.
 - Should a project keep its own copy of the profiles, so that an old project slices the same after a profile is edited?

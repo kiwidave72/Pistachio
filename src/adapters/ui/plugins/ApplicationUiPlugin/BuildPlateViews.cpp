@@ -2,6 +2,7 @@
 
 #include "adapters/rendering/CameraFit.h"
 #include "ports/BedSize.h"
+#include "ports/ProjectProfiles.h"
 
 #include <imgui.h>
 
@@ -72,6 +73,7 @@ void BuildPlateViews::refresh()
 
     auto* project = m_ctx.navigation().currentProject();
     auto* buildPlate = m_ctx.navigation().currentBuildPlate();
+    m_shownProjectId = project ? project->Id : std::string();
 
     m_editableScene->sceneLayout().setActiveBuildPlate(buildPlate, *m_ctx.modelCache);
 
@@ -86,6 +88,20 @@ void BuildPlateViews::refresh()
         [](const auto& a, const auto& b) { return a.plateId == b.plateId; });
     if (!samePlates && isMultiPlateActive() && !m_pendingSwitchToEditable)
         animateToAllPlates();
+}
+
+void BuildPlateViews::followProject()
+{
+    const auto* project = m_ctx.navigation().currentProject();
+    if (!project) return;
+
+    // Every frame, because undo and the settings can change the profile too.
+    ports::useProfile(*m_ctx.config, project->profile);
+    if (project->Id == m_shownProjectId) return;
+
+    refresh();
+    if (isMultiPlateActive() && !m_pendingSwitchToEditable) animateToAllPlates();
+    else if (isEditableActive()) showPlateNow(m_ctx.navigation().currentBuildPlate());
 }
 
 void BuildPlateViews::followBedSize()
@@ -126,6 +142,7 @@ void BuildPlateViews::update()
 
     if (!ready()) return;
 
+    followProject();
     followBedSize();
 
     const float buildHeight = ports::buildHeight(*m_ctx.config);

@@ -7,6 +7,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 // The two 3D scenes of the open workspace, the camera they share, and
@@ -98,6 +99,10 @@ private:
     void makeRoomFor(const CameraState& camera);
     void animateToAllPlates();
 
+    // Makes the settings those of the current project's profile, and shows its
+    // plates if it was not the current project before.
+    void followProject();
+
     // Shows the plates in their new size after the settings have changed.
     void followBedSize();
 
@@ -113,6 +118,8 @@ private:
     // (it's the one drawing itself translucent), so the renderer swap is
     // deferred until the fade completes rather than happening immediately.
     bool m_pendingSwitchToEditable = false;
+
+    std::string m_shownProjectId;
 
     bool m_buildVolumeShown = false;
     bool m_savedBuildVolumeShown = false;

@@ -2,7 +2,6 @@
 
 #include "adapters/plugins/ApplicationPlugin/BuildPlateModels.h"
 #include "core/commands/ICommand.h"
-#include "ports/BedSize.h"
 
 #include <nlohmann/json.hpp>
 
@@ -75,7 +74,7 @@ namespace {
                     // the workspace can have been saved since, and undoing an
                     // edit does not change which file it belongs to.
                     if (m_before.filePath != m_after.filePath) ws.filePath = s.filePath;
-                    attachBuildPlateModels(ws, m_cache, ports::bedSize(m_config));
+                    attachBuildPlateModels(ws, m_cache, m_config);
                 });
         }
 

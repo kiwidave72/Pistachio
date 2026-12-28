@@ -165,7 +165,7 @@ Slicing works this way (**done**). The Slice button used to raise an event, and 
 
 Each plugin registers the settings it owns when it loads, with their names and defaults. The settings file is read before that, and keeps its values.
 
-The printer, toolhead, filament and print settings are saved in their own files. See [How profiles are stored](Pistachio-Profiles.md#how-profiles-are-stored).
+The printer, toolhead, filament and print settings are saved as profiles in their own files, and each project picks the ones it uses. See [How profiles are stored](Pistachio-Profiles.md#how-profiles-are-stored).
 
 | Settings | Registered by |
 | --- | --- |
@@ -259,6 +259,7 @@ The parts panel floats over the 3D view, on the left with a margin, and the scen
 - Plates that are zoomed to fit stay so when the panel opens, closes or changes width, or when the window changes size (`BuildPlateViews::setViewArea()`). After the user has moved the camera, only the aim moves. Panning or zooming in can still put a plate behind the panel.
 - Its right edge can be dragged to change the width. The width is not saved.
 - The tree has scroll bars when it does not fit.
+- The tree shows all projects of the workspace, each with the lists for [its profile](Pistachio-Profiles.md#the-profile-of-a-project), then **New project**, and then the STL library, which all projects share. The 3D view shows the plates of the current project.
 
 "Build Plate" has no tab bar, title or close button. It docks itself in the host's main area (`IGuiHost::mainDockspaceId()`) every frame, so it always fills the space below the ribbon, whatever `imgui.ini` says. Nothing can be docked over it, because without tabs there would be no way back to the 3D view.
 
@@ -292,7 +293,7 @@ Windows blocks drops from Explorer onto a program that runs as administrator, fo
 
 ## Build plate size and grid
 
-All build plates have the size set by **Bed Size X** and **Bed Size Y** in Settings, under Printer (`printer.Settings`, `bed.size.X` and `bed.size.Y`). The size belongs to the printer profile and is not saved in the workspace file. The repository's `pistachio.config.json` still has 350 x 350 mm, which the printer profile file starts with, and the default without a setting is 250 x 250 mm. Sizes are limited to 20 to 2000 mm. **Bed Size Z** (`bed.size.Z`, 300 mm by default) is the height above the plate that the printer can use, read by `ports::buildHeight()`.
+The build plates of a project have the size set by **Bed Size X** and **Bed Size Y** of [its printer](Pistachio-Profiles.md#the-profile-of-a-project), in Settings under Printers (`printer.Settings`, `bed.size.X` and `bed.size.Y`). The size belongs to the printer profile and is not saved in the workspace file. The repository's `pistachio.config.json` still has 350 x 350 mm, which the first printer starts with if there is no printer profile file, and the default without a setting is 250 x 250 mm. Sizes are limited to 20 to 2000 mm. **Bed Size Z** (`bed.size.Z`, 300 mm by default) is the height above the plate that the printer can use, read by `ports::buildHeight()`.
 
 - **One place reads the setting:** `ports::bedSize()` in `src/ports/BedSize.h`.
 - **The plate model is made to that size.** `attachBuildPlateModels()` in `pistachio_application` loads `Assets/STL/BuildPlate.stl` and moves its right and back sides, so the bevelled edges keep their shape. Arrange, zoom to fit, the all-plates view and the mini-map all measure this model, so they always agree with the plate on screen. The toolpath view makes the same model from the same setting. Both use `loadBuildPlateModel()` (`src/adapters/loaders/BuildPlateMesh.h`).

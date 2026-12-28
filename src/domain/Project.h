@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp> // Include the nlohmann/json library
 
 #include "ProjectFolder.h"
+#include "ProjectProfile.h"
 #include "adapters/scanning/FolderScanner.h"
 
 namespace domain::v1
@@ -100,7 +101,10 @@ namespace domain::v1
         std::string Id;
         std::string name;
         std::string label;
-       
+
+        // Empty parts mean the first profile, see ports/ProjectProfiles.h.
+        ProjectProfile profile;
+
 		std::vector<domain::v1::BuildPlate*> buildPlates;
         std::vector<domain::v1::ProjectFolder> projectFolders;
     
@@ -154,6 +158,7 @@ namespace domain::v1
         j["Id"] = p.Id;
         j["name"] = p.name;
         j["label"] = p.label;
+        j["profile"] = p.profile;
 
         // Serialize buildPlates pointer array safely
         j["buildPlates"] = nlohmann::json::array();
@@ -183,6 +188,8 @@ namespace domain::v1
         if (j.contains("label") && j["label"].is_string()) {
             j["label"].get_to(p.label);
         }
+        // Files from before projects had one don't have it.
+        p.profile = j.value("profile", ProjectProfile{});
 
         // Deserialize buildPlates pointer array safely
         if (j.contains("buildPlates") && j["buildPlates"].is_array()) {

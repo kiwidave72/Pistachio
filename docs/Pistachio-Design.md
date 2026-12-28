@@ -27,7 +27,7 @@ The first goal is small on purpose: a simple planar 3D slicer inside a solid cor
 | [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica, phases 0 to 9, from importing a mesh to machine output: what is built, what is left to do, and the settings each phase uses. Not built: preparing parts as soon as they are placed, and sharing the result between copies. Also which phases carry over to non-planar and multi-axis printing |
 | [Pistachio-CAD](Pistachio-CAD.md) | Sketching, constraints, features and the original CAD roadmap |
 | [Pistachio-Automation](Pistachio-Automation.md) | Proposed: automatic tests with the command line program, an MCP server in the app, and querying several running apps |
-| [Pistachio-Profiles](Pistachio-Profiles.md) | The printer, toolhead, filament and print profile files, and the adapter that slices with a Prusa profile and our settings as overrides. Proposed: the full profile model, starting with a single toolhead |
+| [Pistachio-Profiles](Pistachio-Profiles.md) | The printer, toolhead, filament and print profiles, the profile of each project, and the adapter that slices with a Prusa profile and our settings as overrides. Proposed: the full profile model, starting with a single toolhead |
 | [Pistachio-ABTesting](Pistachio-ABTesting.md) | The plugin that slices a plate with Pistachio and with PrusaSlicer and compares the two. Proposed: showing the results in the app |
 | [Pistachio-Settings](Pistachio-Settings.md) | Which slicing settings we support, next to all of PrusaSlicer's. Proposed: which ones come next, and where we do it our own way |
 | [AI rules](../ai_rules.md) | Rules for AI tools working on this code |

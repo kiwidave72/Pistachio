@@ -1,6 +1,7 @@
 #include "adapters/plugins/PrusaSlicerPlugin/PrusaSettings.h"
 
 #include "ports/BedSize.h"
+#include "ports/ProjectProfiles.h"
 
 #include <iomanip>
 #include <locale>
@@ -13,11 +14,6 @@ namespace prusa {
         constexpr const char* k_programSettings = "slicer.prusa";
         constexpr const char* k_printSettings = "slicer.Settings";
         constexpr const char* k_presetKey = "prusa.preset";
-
-        std::string filamentSettings(int index)
-        {
-            return "filament.Settings." + std::to_string(index) + ".generalSettings";
-        }
 
         std::string text(const ports::IConfigPort& config, const std::string& ns, const char* key)
         {
@@ -53,8 +49,8 @@ namespace prusa {
             "Prusa Signature Oak 0.4 HF");
         registerPreset(config, k_printSettings, "Name of the Prusa print profile",
             "0.20mm BALANCED @COREONE 0.4HF");
-        registerPreset(config, filamentSettings(0), "Name of the Prusa filament", "Generic ABS@COREONE HF0.4@COREONE 0.4");
-        registerPreset(config, filamentSettings(1), "Name of the Prusa filament",
+        registerPreset(config, ports::k_filamentSettings, "Name of the Prusa filament", "Generic ABS@COREONE HF0.4@COREONE 0.4");
+        config.registerProfileDefault("pla", ports::k_filamentSettings, k_presetKey,
             "Generic PLA@COREONE HF0.4@COREONE 0.4");
     }
 
@@ -68,20 +64,12 @@ namespace prusa {
         Presets presets;
         presets.printer = text(config, ports::k_printerSettings, k_presetKey);
         presets.print = text(config, k_printSettings, k_presetKey);
-
-        const std::string filament = text(config, "slicer.toolheads.0.generalSettings", "filament");
-        for (int index : { 0, 1 })
-        {
-            const std::string ns = filamentSettings(index);
-            if (text(config, ns, "name") != filament) continue;
-            presets.filament = text(config, ns, k_presetKey);
-            break;
-        }
+        presets.filament = text(config, ports::k_filamentSettings, k_presetKey);
 
         if (presets.printer.empty()) presets.problem = "the printer has no PrusaSlicer preset";
         else if (presets.print.empty()) presets.problem = "the print settings have no PrusaSlicer preset";
         else if (presets.filament.empty())
-            presets.problem = "the filament of toolhead 0, " + filament + ", has no PrusaSlicer preset";
+            presets.problem = "the filament of toolhead T0 has no PrusaSlicer preset";
         return presets;
     }
 

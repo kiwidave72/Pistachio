@@ -16,6 +16,9 @@ public:
     WorkspaceService(domain::v1::ModelCache& cache, const ports::IConfigPort& config);
 
     void createNew(domain::v1::WorkspaceStore& store) override;
+    std::string addProject(domain::v1::WorkspaceStore& store) override;
+    void setProjectProfile(domain::v1::WorkspaceStore& store, const std::string& projectId,
+        const domain::v1::ProjectProfile& profile) override;
     bool load(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) override;
     std::optional<ports::ArrangeResult> loadAndArrange(domain::v1::WorkspaceStore& store,
         const std::filesystem::path& filePath, const std::string& buildPlateId) override;
@@ -31,6 +34,9 @@ public:
     bool updateBedSize(domain::v1::WorkspaceStore& store) override;
 
 private:
+    // With one empty plate, which has no mesh yet, and the profile in use.
+    domain::v1::Project* createProject(const std::string& name, const std::string& plateName) const;
+
     // As many of each as its file name asks for. The names of files that can't
     // be used are added to unreadable.
     std::vector<std::unique_ptr<domain::v1::ModelInstance>> createParts(const std::vector<std::string>& stlPaths,

@@ -3,6 +3,7 @@
 #include "adapters/plugins/PrusaSlicerPlugin/PlateStl.h"
 #include "adapters/plugins/PrusaSlicerPlugin/ProcessRunner.h"
 #include "adapters/plugins/PrusaSlicerPlugin/PrusaSettings.h"
+#include "ports/ProjectProfiles.h"
 
 #include <chrono>
 #include <cstdio>
@@ -80,12 +81,13 @@ ports::ExternalSliceResult PrusaSlicer::slice(const domain::v1::WorkspaceStore& 
         const fs::path gcode = fs::u8path(gcodeFile);
         if (gcode.extension() != ".gcode") throw std::runtime_error("the G-code file name has to end in .gcode");
 
-        const std::string executable = prusa::executable(m_config);
+        const auto config = ports::settingsForPlate(m_config, store, buildPlateId);
+        const std::string executable = prusa::executable(*config);
         if (executable.empty()) throw std::runtime_error("PrusaSlicer.exe is not set in the settings");
         const fs::path program = fs::u8path(executable);
         if (!fs::is_regular_file(program)) throw std::runtime_error("there is no file " + executable);
 
-        const prusa::Presets presets = prusa::chosenPresets(m_config);
+        const prusa::Presets presets = prusa::chosenPresets(*config);
         if (!presets.problem.empty()) throw std::runtime_error(presets.problem);
 
         // PrusaSlicer fills an empty data folder with its own presets. With a
@@ -103,7 +105,7 @@ ports::ExternalSliceResult PrusaSlicer::slice(const domain::v1::WorkspaceStore& 
         std::vector<std::string> arguments = presets.arguments();
         arguments.insert(arguments.begin(), { "--datadir", data.u8string() });
         if (settings == ports::ExternalSettings::Matched)
-            for (std::string& setting : prusa::matchedSettings(m_config)) arguments.push_back(std::move(setting));
+            for (std::string& setting : prusa::matchedSettings(*config)) arguments.push_back(std::move(setting));
 
         std::vector<std::string> saveSettings = arguments;
         const fs::path newSettings = run.file("settings.json");

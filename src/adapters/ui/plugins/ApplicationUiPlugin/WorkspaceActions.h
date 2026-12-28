@@ -46,6 +46,10 @@ public:
     void moveParts(const std::vector<ports::PartMove>& moves);
     void setPartVisible(const std::string& instanceId, bool visible);
     void setPlateVisible(const std::string& buildPlateId, bool visible);
+    // Adds a project with one empty plate, and makes it the current one.
+    void addProject();
+    // The printer, toolheads and print profile of the project.
+    void setProjectProfile(const std::string& projectId, const domain::v1::ProjectProfile& profile);
     // Slices the current plate without its hidden parts, or shows a notice that
     // says why it can't be sliced.
     void slice();

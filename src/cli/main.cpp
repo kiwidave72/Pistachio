@@ -21,6 +21,7 @@
 #include "ports/ISliceService.h"
 #include "ports/IStlLibrary.h"
 #include "ports/IWorkspaceService.h"
+#include "ports/ProjectProfiles.h"
 
 #include <algorithm>
 #include <cctype>
@@ -374,6 +375,35 @@ namespace {
         if (failed > 0) throw std::runtime_error(std::to_string(failed) + " model(s) could not be tested");
     }
 
+    // What the command line says instead of the profile in use, for this run.
+    void changeProfile(ports::IConfigPort& config, const Options& options)
+    {
+        if (options.nozzle > 0.0f) config.set(ports::k_toolheadSettings, "nozzle.size", options.nozzle);
+        if (options.layerHeight > 0.0f)
+        {
+            config.set("slicer.Settings", "slicer.layerHeight", options.layerHeight);
+            config.set("slicer.Settings", "slicer.firstLayerHeight", options.layerHeight);
+        }
+    }
+
+    // The profile in use, which is the one of the plate's project.
+    void printProfile(const ports::IConfigPort& config, FILE* out)
+    {
+        const auto name = [&](const char* type, const std::string& id)
+            {
+                for (const auto& profile : config.listProfiles(type))
+                    if (profile.id == id) return profile.name;
+                return id;
+            };
+        const domain::v1::ProjectProfile used = ports::usedProfile(config);
+        const std::vector<std::string> filaments = config.profilesInUse(ports::k_filamentProfile);
+        fprintf(out, "Profile: printer %s", name(ports::k_printerProfile, used.printer).c_str());
+        for (size_t place = 0; place < used.toolheads.size(); ++place)
+            fprintf(out, ", T%zu %s with %s", place, name(ports::k_toolheadProfile, used.toolheads[place]).c_str(),
+                name(ports::k_filamentProfile, filaments[place]).c_str());
+        fprintf(out, ", print %s\n", name(ports::k_printProfile, used.print).c_str());
+    }
+
     void run(core::Application& app, const Options& options, FILE* out)
     {
         auto& services = app.services();
@@ -389,16 +419,11 @@ namespace {
             app.config().set("slicer.library", "folder", std::filesystem::path(options.library).u8string());
         if (!options.prusaSlicer.empty())
             app.config().set("slicer.prusa", "executable", std::filesystem::path(options.prusaSlicer).u8string());
-        if (options.nozzle > 0.0f) app.config().set("slicer.toolheads.0.generalSettings", "nozzle.size", options.nozzle);
-        if (options.layerHeight > 0.0f)
-        {
-            app.config().set("slicer.Settings", "slicer.layerHeight", options.layerHeight);
-            app.config().set("slicer.Settings", "slicer.firstLayerHeight", options.layerHeight);
-        }
         const ports::ExternalSettings abSettings =
             options.abOwnSettings ? ports::ExternalSettings::Own : ports::ExternalSettings::Matched;
         if (!options.abModels.empty())
         {
+            changeProfile(app.config(), options);
             testModels(app, options, abSettings, out);
             return;
         }
@@ -413,9 +438,19 @@ namespace {
             throw std::runtime_error("could not open the workspace " + options.workspace);
 
         const domain::v1::BuildPlate& plate = selectPlate(store, options.plate, out);
+        const domain::v1::ProjectProfile profile = ports::profileOfPlate(store, plate.Id);
+        ports::useProfile(app.config(), profile);
+        printProfile(app.config(), out);
+        changeProfile(app.config(), options);
 
-        if (options.arrange || options.slice || !options.prusaGcode.empty() || !options.abFolder.empty())
-            checkParts(plate, cache);
+        const bool slicing = options.slice || !options.prusaGcode.empty() || !options.abFolder.empty();
+        if (slicing)
+        {
+            const auto missing = ports::missingProfiles(app.config(), profile);
+            if (!missing.empty())
+                throw std::runtime_error("the project uses the profile \"" + missing.front() + "\", which is not in the settings");
+        }
+        if (options.arrange || slicing) checkParts(plate, cache);
 
         // Before arranging and saving, which would be for nothing.
         if (options.slice)

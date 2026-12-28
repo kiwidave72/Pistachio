@@ -152,7 +152,7 @@ Phases 0 to 5R never look at the nozzle. 6c runs inside the same step as 6b in t
 
 - Line width is nozzle size × extrusion width %. The defaults are 0.2 mm and 112%, which gives 0.224 mm.
 - Infill uses that width for its spacing. Walls are [a little closer together](#walls).
-- Printer profiles are planned in [Pistachio-Profiles](Pistachio-Profiles.md).
+- They come from the toolhead of the plate's project, see [The profile of a project](Pistachio-Profiles.md#the-profile-of-a-project).
 - Only the first toolhead's nozzle and extrusion width are used, although each toolhead has its own settings. Nothing records which toolhead prints a part.
 
 ## Known gaps in the built phases
