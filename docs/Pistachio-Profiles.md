@@ -187,7 +187,7 @@ These become more settings in the same files, not new formats. A printer gets a 
 
 ### Resolved settings
 
-Slicing engines should not read keys such as `slicer.toolheads.0`. One step, **resolve**, combines the chosen printer, toolhead, filament and print profiles into plain numbers for each toolhead, with percentages turned into mm and mm/s, checks them, and hands the same result to Kinetica, the [slicer engine](Pistachio-Slicer.md#kinetica-and-the-slicer-engine) and the Prusa adapter. The Prusa adapter only sends the settings on its override list, and the Prusa profile decides the rest.
+Slicing engines should not read keys such as `slicer.toolheads.0`. One step, **resolve**, combines the chosen printer, toolhead, filament and print profiles into plain numbers for each toolhead, with percentages turned into mm and mm/s, checks them, and hands the same result to the [steps of slicing](Pistachio-Slicer.md#kinetica-and-the-slicer-engine) and to the Prusa adapter. The Prusa adapter only sends the settings on its override list, and the Prusa profile decides the rest.
 
 ```text
 printer + toolhead + filament + print profiles
@@ -199,8 +199,7 @@ printer + toolhead + filament + print profiles
         resolved settings
            /          \
           v            v
-    Kinetica,     Prusa adapter --> overrides on the Prusa profile --> PrusaSlicer
-  slicer engine
+    Kinetica      Prusa adapter --> overrides on the Prusa profile --> PrusaSlicer
 ```
 
 Checks for a single toolhead:

@@ -83,7 +83,7 @@ From code, call `IAbTestService::start()` and wait for the event `abtest.finishe
 | Outlines, holes and inner walls | Each on its own: the distance between the walls of both slicers, every 0.5 mm along the wall and in both directions. The average, the biggest and where that is, and the part that is **the same**, which means less than 0.05 mm apart |
 | Solid layers | If the same area is filled: the part of the solid lines with a solid line of the other slicer within 0.5 mm. Bridges and top layers count as solid. The lines themselves don't start at the same place, so they are not expected to line up |
 | Slicing time | Of each slicer |
-| Print time and filament | Only from PrusaSlicer. Ours come from the [slicer engine](Pistachio-Slicer.md#kinetica-and-the-slicer-engine), which is not built |
+| Print time and filament | Only from PrusaSlicer. Ours come from [planning the whole bed](Pistachio-Slicer.md#kinetica-and-the-slicer-engine), which is not built |
 
 **Reading the wall distance:** it is measured between the middles of the lines. If the slicers use different line widths, half of the difference is expected. With 0.224 and 0.45 mm lines that is 0.11 mm. Distances over 2 mm count as 2 mm, for example where a wall is missing.
 
@@ -165,5 +165,5 @@ All proposed, in this order:
 
 ## Open questions
 
-- Which differences matter most to you: the shape of the walls, print time, or filament? Print time and filament need the slicer engine first, for speeds and flow.
+- Which differences matter most to you: the shape of the walls, print time, or filament? Print time and filament need speeds and flow first.
 - Should A and B be free to choose, so that Kinetica can also be compared with itself? The plugin always uses Kinetica as A today.

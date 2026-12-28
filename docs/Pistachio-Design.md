@@ -10,7 +10,7 @@ Pistachio is a framework for building a new kind of slicer, one that can grow to
 
 | Area | What it is for | Status |
 | --- | --- | --- |
-| Slicer | Kinetica, our Spatial Motion Engine, which makes toolpaths. A slicer engine that turns them into G-code. A way to compare with other slicers | Kinetica makes walls, infill, solid layers and bridges, close to PrusaSlicer's in [tests with 25 models](Pistachio-ABTesting.md#the-solid-layers-of-25-models). The slicer engine is not built, so nothing can be printed yet. PrusaSlicer's G-code can be opened |
+| Slicer | Kinetica, our Spatial Motion Engine, which makes toolpaths, and the G-code made from them. A way to compare with other slicers | Kinetica makes walls, infill, solid layers and bridges, close to PrusaSlicer's in [tests with 25 models](Pistachio-ABTesting.md#the-solid-layers-of-25-models). Planning the whole bed and writing G-code are not built, so nothing can be printed yet. PrusaSlicer's G-code can be opened |
 | Library | The source of truth for STL files that come from git repositories: file changes, and several copies of the same model | Scans one folder. No git support yet |
 | CAD | Sketches, constraints and feature-based modelling | Early sketch tools exist, but the app does not load their UI |
 
@@ -24,7 +24,7 @@ The first goal is small on purpose: a simple planar 3D slicer inside a solid cor
 | --- | --- |
 | Pistachio-Design (this one) | Purpose, structure, order of work, open questions |
 | [Pistachio-Core](Pistachio-Core.md) | Services, events and plugins, the Rootstock framework, the `SlicerCorePlugin` split, the panels and 3D views of the app, the command line program, several open workspaces, the mesh cache, crash handling, and the July 2026 refactoring plan |
-| [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica and the slicer engine, phases 0 to 9, from importing a mesh to machine output: what is built, what is left to do, and the settings each phase uses. Not built: preparing parts as soon as they are placed, and sharing the result between copies. Also which phases carry over to non-planar and multi-axis printing |
+| [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica and the three steps of slicing, phases 0 to 9, from importing a mesh to machine output: what is built, what is left to do, and the settings each phase uses. Not built: preparing parts as soon as they are placed, and sharing the result between copies. Also which phases carry over to non-planar and multi-axis printing |
 | [Pistachio-CAD](Pistachio-CAD.md) | Sketching, constraints, features and the original CAD roadmap |
 | [Pistachio-Automation](Pistachio-Automation.md) | Proposed: automatic tests with the command line program, an MCP server in the app, and querying several running apps |
 | [Pistachio-Profiles](Pistachio-Profiles.md) | The printer, toolhead, filament and print profiles, the profile of each project, and the adapter that slices with a Prusa profile and our settings as overrides. Proposed: the full profile model, starting with a single toolhead |
@@ -108,7 +108,7 @@ Which slicer phases already carry over is in [Pistachio-Slicer](Pistachio-Slicer
 2. **Toolpath and G-code parser** (done, for PrusaSlicer's text G-code): load a G-code file into the existing viewer. See [Pistachio-Core](Pistachio-Core.md#g-code-in-the-3d-view).
 3. **PrusaSlicer plugin** (done): slice the same plate with both and compare them. Showing the comparison in the app is left. See [Pistachio-ABTesting](Pistachio-ABTesting.md).
 4. **Profiles** (done, for one CoreXY printer with a single toolhead): profiles that can be managed, and one for each project. See [Pistachio-Profiles](Pistachio-Profiles.md#order-of-work-single-toolhead).
-5. **Kinetica and the slicer engine** (paused after bridges): finish the planar toolpaths, then turn them into G-code, using the comparison to check both. See [Left to do](Pistachio-Slicer.md#left-to-do).
+5. **Slicing** (paused after bridges), for CoreXY first (**from Dave**), in three steps: each part with Kinetica, then the whole bed, then G-code, using the comparison to check the result. See [Left to do](Pistachio-Slicer.md#left-to-do).
 6. **Library:** git repositories, changed files and duplicates.
 7. **Later:** non-planar, 5-axis, twin gantry, CAD. Each new type of printer gets its own plugin (**from Dave**).
 
@@ -120,7 +120,7 @@ Preparing parts early, tighter arranging and the extra build plate views also ha
 
 These are about the whole app. [Profiles](Pistachio-Profiles.md#open-questions), [Settings](Pistachio-Settings.md#open-questions), [Slicer](Pistachio-Slicer.md#open-questions), [A/B testing](Pistachio-ABTesting.md#open-questions) and [Automation](Pistachio-Automation.md#open-questions) have their own.
 
-The biggest one is how to separate the two parts of Kinetica, see [Kinetica and the slicer engine](Pistachio-Slicer.md#kinetica-and-the-slicer-engine).
+The biggest one is if Kinetica also plans the whole bed, or a separate slicer engine, see [Kinetica and the slicer engine](Pistachio-Slicer.md#kinetica-and-the-slicer-engine).
 
 **Left for now (from Dave, 28 December 2026):** the first steps to a print, when Arrange runs, [parts that start above the plate](Pistachio-Slicer.md#known-gaps-in-the-built-phases), a window for the A/B test results, and the MCP server. Nothing is built for these until he comes back to them.
 
@@ -135,9 +135,11 @@ The biggest one is how to separate the two parts of Kinetica, see [Kinetica and 
 | Question | Answer |
 | --- | --- |
 | Are external slicers the main path or a comparison tool? | A comparison tool. PrusaSlicer is used for A/B testing (**from Dave**), and Kinetica makes our own toolpaths |
-| Is Kinetica a slicer? | No. It is the Spatial Motion Engine, and only makes the toolpath. The slicer engine makes speeds, flow, tool changes and G-code from it (**from Dave**). See [Kinetica and the slicer engine](Pistachio-Slicer.md#kinetica-and-the-slicer-engine) |
+| Is Kinetica a slicer? | No. It is the Spatial Motion Engine, and makes the toolpath (**from Dave**). See [Kinetica and the slicer engine](Pistachio-Slicer.md#kinetica-and-the-slicer-engine) |
 | Which settings must match for a fair A/B test? | Layer height and nozzle size (**from Dave**). The test also matches line width, walls, infill and solid layers, see [The same settings on both sides](Pistachio-ABTesting.md#the-same-settings-on-both-sides) |
-| What else do we compare? | Outlines, holes, inner walls, solid layers, lengths and layers, see [What is compared](Pistachio-ABTesting.md#what-is-compared). Print time and filament have to wait for the slicer engine, which sets speeds and flow |
+| What are the steps of slicing? | Each part, with repair. Then the whole bed: speeds, travel, seams and tool changes. Then G-code (**from Dave**). See [Kinetica and the slicer engine](Pistachio-Slicer.md#kinetica-and-the-slicer-engine) |
+| Which printers come first? | CoreXY with a single toolhead. Tilting beds and toolheads are needed, but later (**from Dave**). See [Later](Pistachio-Slicer.md#later-tilting-the-bed-or-toolhead) |
+| What else do we compare? | Outlines, holes, inner walls, solid layers, lengths and layers, see [What is compared](Pistachio-ABTesting.md#what-is-compared). Print time and filament have to wait until speeds and flow are planned for the whole bed |
 | Does the default slicer ship as a plugin, or is it built in? | As a plugin, `pistachio_kinetica` |
 | Do we support every PrusaSlicer setting? | No. We want a better slicer, not a copy, and a table of what we support (**from Dave**). See [Pistachio-Settings](Pistachio-Settings.md) |
 | Where is the printer profile chosen? | In the project, one for each (**from Dave**): a printer, its toolheads and a print profile. See [The profile of a project](Pistachio-Profiles.md#the-profile-of-a-project) |

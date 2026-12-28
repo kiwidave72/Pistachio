@@ -24,7 +24,7 @@ PrusaSlicer 3.0.0-beta1 saves 362 settings for the Prusa CORE One profile of the
 | Plan (proposed) | Settings | Meaning |
 | --- | --- | --- |
 | **Done** | 18 | Nothing more is planned |
-| **First print** | 95 | Needed before Pistachio can make a print. Most of these are for the [slicer engine](Pistachio-Slicer.md#kinetica-and-the-slicer-engine), not for Kinetica |
+| **First print** | 95 | Needed before Pistachio can make a print. Most of these are for [planning the whole bed](Pistachio-Slicer.md#kinetica-and-the-slicer-engine) |
 | **Better print** | 115 | For good quality, after the first print |
 | **Several tools** | 42 | Comes with several toolheads |
 | **If asked for** | 50 | Only when somebody needs it |
