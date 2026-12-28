@@ -51,8 +51,17 @@ namespace ports {
     public:
         virtual ~IWorkspaceService() = default;
 
-        // Replaces the contents with one project that has one empty plate.
+        // Replaces the contents with one project that has one empty plate, and
+        // the profile that is in use now.
         virtual void createNew(domain::v1::WorkspaceStore& store) = 0;
+
+        // Adds a project like the one that createNew() makes. Returns its id.
+        virtual std::string addProject(domain::v1::WorkspaceStore& store) = 0;
+
+        // The printer, toolheads and print profile of a project. Its plates get
+        // the size of the printer.
+        virtual void setProjectProfile(domain::v1::WorkspaceStore& store, const std::string& projectId,
+            const domain::v1::ProjectProfile& profile) = 0;
 
         // Returns false, and leaves the workspace as it was, if the file
         // can't be read. Parts are found in the STL library, or else where
@@ -107,7 +116,8 @@ namespace ports {
         // setting for when the plate is shown again.
         virtual void setPlateVisible(domain::v1::WorkspaceStore& store, const std::string& buildPlateId, bool visible) = 0;
 
-        // Makes all plates the size that is in the settings now. New and loaded
+        // Makes all plates the size that their project's printer has in the
+        // settings now. New and loaded
         // plates have it already, so this is for when the settings change.
         // Parts keep their distance to the front left corner of the plate.
         // Returns false if the plates had this size. Cheap enough to call every

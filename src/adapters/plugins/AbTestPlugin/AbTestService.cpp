@@ -8,6 +8,7 @@
 #include "ports/IExternalSlicer.h"
 #include "ports/ISliceService.h"
 #include "ports/IWorkspaceService.h"
+#include "ports/ProjectProfiles.h"
 #include "rootstock/core/IConfigPort.h"
 #include "rootstock/core/IEventBus.h"
 #include "rootstock/core/ServiceRegistry.h"
@@ -106,7 +107,7 @@ std::string AbTestService::startRun(const domain::v1::WorkspaceStore& store, con
     if (request.folder.empty()) return "The A/B test needs a folder for its files";
 
     // Before slicing, which can take minutes.
-    auto run = std::make_shared<Run>(Run{ store, request, fs::u8path(request.folder), abtest::slicingSettings(*config) });
+    auto run = std::make_shared<Run>(Run{ store, request, fs::u8path(request.folder), abtest::slicingSettings(*ports::settingsForPlate(*config, store, request.buildPlateId)) });
     std::error_code error;
     fs::create_directories(run->folder, error);
     if (error) return "Could not make the folder " + request.folder + ": " + error.message();

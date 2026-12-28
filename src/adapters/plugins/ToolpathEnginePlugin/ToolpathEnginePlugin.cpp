@@ -8,6 +8,7 @@
 #include "rootstock/core/ServiceRegistry.h"
 #include "core/ParallelFor.h"
 #include "ports/ISlicingEngine.h"
+#include "ports/ProjectProfiles.h"
 
 #include "domain/ModelCache.h"
 #include "domain/WorkspaceStore.h"
@@ -117,6 +118,9 @@ namespace
         domain::v1::Toolpath toolpath;
         std::string plateName;
 
+        // Of this run, so that they can't change halfway.
+        std::shared_ptr<ports::IConfigPort> config;
+
         // Why the run failed, if a step knows.
         std::string problem;
     };
@@ -209,6 +213,7 @@ private:
         // (ctx by value: cheap shared_ptr copy) and reads/writes ctx->xxx.
         auto ctx = std::make_shared<PipelineContext>();
         ctx->plateName = plate->name;
+        ctx->config = ports::settingsForPlate(*m_config, store, buildPlateId);
 
         m_taskRunner->group("Slicing Pipeline")
             .sequential()
@@ -218,9 +223,9 @@ private:
                     // Checked before any work, so that the reason can be shown.
                     try
                     {
-                        (void)kinetica::readLayerHeights(*m_config);
+                        (void)kinetica::readLayerHeights(*ctx->config);
 
-                        const std::string infillId = infillStrategyId(*m_config);
+                        const std::string infillId = infillStrategyId(*ctx->config);
                         if (!makeInfillStrategy(infillId))
                             throw std::runtime_error(unknownInfillMessage(infillId));
                     }
@@ -233,7 +238,7 @@ private:
                         return;
                     }
 
-                    kinetica::ImportPhase importPhase(*m_modelCache, *m_config);
+                    kinetica::ImportPhase importPhase(*m_modelCache, *ctx->config);
                     ctx->geometry = importPhase.run(plate);
                     printf("[ToolpathEngine] P0 produced %zu UnifiedGeometry objects\n", ctx->geometry.size());
                 })
@@ -249,14 +254,14 @@ private:
                 })
             .step("Acceleration Phase", [this, ctx](std::shared_ptr<TaskProgress> progress)
                 {
-                    kinetica::AccelerationPhase accelerationPhase(*m_config);
+                    kinetica::AccelerationPhase accelerationPhase(*ctx->config);
                     ctx->accelerated = accelerationPhase.run(std::move(ctx->validated));
 
                     printf("[ToolpathEngine] P2 complete: %zu instances accelerated\n", ctx->accelerated.size());
                 })
             .step("Slicing Phase", [this, ctx](std::shared_ptr<TaskProgress> progress)
                 {
-                    kinetica::SlicingPhase slicingPhase(*m_config);
+                    kinetica::SlicingPhase slicingPhase(*ctx->config);
                     ctx->sliced = slicingPhase.run(std::move(ctx->accelerated));
 
                     printf("[ToolpathEngine] P3 complete: %zu instances sliced\n", ctx->sliced.size());
@@ -325,7 +330,7 @@ private:
                             // Fresh instance per chunk � rule #3, sidesteps the "is this class
                             // genuinely stateless between calls" question entirely rather than
                             // needing to prove it.
-                            kinetica::WallGenerationPhase wallGenerationPhase(*m_config);
+                            kinetica::WallGenerationPhase wallGenerationPhase(*ctx->config);
 
                             for (size_t w = start; w < end; ++w)
                             {
@@ -358,8 +363,7 @@ private:
                         totalLayers += topoInst.topology.layers.size();
                     }
 
-                    // Checked again, in case the setting changed since Import Phase.
-                    const std::string infillId = infillStrategyId(*m_config);
+                    const std::string infillId = infillStrategyId(*ctx->config);
                     if (!makeInfillStrategy(infillId))
                     {
                         printf("[ToolpathEngine] can't fill: %s\n", unknownInfillMessage(infillId).c_str());
@@ -399,7 +403,7 @@ private:
                         regions[instIdx].resize(ctx->topologized[instIdx].topology.layers.size());
                     core::parallelFor(workItems.size(), [&](size_t start, size_t end)
                         {
-                            const kinetica::SolidLayersPhase solidLayers(*m_config);
+                            const kinetica::SolidLayersPhase solidLayers(*ctx->config);
                             for (size_t w = start; w < end; ++w)
                             {
                                 const WorkItem& item = workItems[w];
@@ -411,7 +415,7 @@ private:
                         });
                     core::parallelFor(regions.size(), [&](size_t start, size_t end)
                         {
-                            const kinetica::BridgePhase bridges(*m_config);
+                            const kinetica::BridgePhase bridges(*ctx->config);
                             for (size_t instIdx = start; instIdx < end; ++instIdx)
                                 bridges.run(ctx->wallData[instIdx].wallResults, regions[instIdx]);
                         });
@@ -426,8 +430,8 @@ private:
                         {
                             // Fresh instance per chunk, like the walls above.
                             const auto infillStrategy = makeInfillStrategy(infillId);
-                            const kinetica::SolidLayersPhase solidLayers(*m_config);
-                            const kinetica::BridgePhase bridges(*m_config);
+                            const kinetica::SolidLayersPhase solidLayers(*ctx->config);
+                            const kinetica::BridgePhase bridges(*ctx->config);
 
                             for (size_t w = start; w < end; ++w)
                             {
@@ -446,7 +450,7 @@ private:
                                 auto solidSegments = solidLayers.fill(infillRegion, topoLayer.layerIndex, topoLayer.z);
                                 tpLayer.segments.insert(tpLayer.segments.end(), solidSegments.begin(), solidSegments.end());
 
-                                auto infillSegments = infillStrategy->generate(infillRegion, topoLayer.layerIndex, topoLayer.z, *m_config);
+                                auto infillSegments = infillStrategy->generate(infillRegion, topoLayer.layerIndex, topoLayer.z, *ctx->config);
                                 tpLayer.segments.insert(tpLayer.segments.end(), infillSegments.begin(), infillSegments.end());
 
                                 instanceLayers[item.instIdx][item.layerIdx] = std::move(tpLayer);   // indexed write, unique per work item � safe, no shared mutable state

@@ -1,6 +1,8 @@
 #include "adapters/plugins/ApplicationPlugin/BuildPlateModels.h"
 
 #include "adapters/loaders/BuildPlateMesh.h"
+#include "ports/BedSize.h"
+#include "ports/ProjectProfiles.h"
 
 #include <cmath>
 #include <memory>
@@ -18,16 +20,21 @@ namespace {
         return std::abs(current.x - size.x) < 0.01f && std::abs(current.y - size.y) < 0.01f;
     }
 
+    glm::vec2 plateSize(const domain::v1::Project& project, const ports::IConfigPort& config)
+    {
+        return ports::bedSize(config, ports::completeProfile(config, project.profile).printer);
+    }
+
 }
 
-void attachBuildPlateModels(domain::v1::Workspace& ws, domain::v1::ModelCache& cache, glm::vec2 size)
+void attachBuildPlateModels(domain::v1::Workspace& ws, domain::v1::ModelCache& cache, const ports::IConfigPort& config)
 {
-    std::shared_ptr<domain::v1::Model> plateModel;
-
     for (auto* project : ws.projects)
     {
         if (!project) continue;
 
+        const glm::vec2 size = plateSize(*project, config);
+        std::shared_ptr<domain::v1::Model> plateModel;
         for (auto* buildPlate : project->buildPlates)
         {
             if (!buildPlate) continue;
@@ -41,11 +48,12 @@ void attachBuildPlateModels(domain::v1::Workspace& ws, domain::v1::ModelCache& c
     }
 }
 
-bool hasOtherPlateSize(const domain::v1::Workspace& ws, glm::vec2 size)
+bool hasOtherPlateSize(const domain::v1::Workspace& ws, const ports::IConfigPort& config)
 {
     for (const auto* project : ws.projects)
     {
         if (!project) continue;
+        const glm::vec2 size = plateSize(*project, config);
         for (const auto* plate : project->buildPlates)
             if (plate && hasMesh(*plate) && !isOfSize(*plate->buildPlateModel->mesh, size)) return true;
     }

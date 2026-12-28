@@ -7,6 +7,7 @@
 
 #include <imgui.h>
 
+#include <functional>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -39,8 +40,14 @@ private:
     void renderWidthHandle(ImVec2 topLeft, float height, float maxWidth);
     void renderSplitView();
     void renderTree();
-    void renderBuildPlates(domain::v1::BuildPlate* plate);
-    const domain::v1::ModelInstance* renderPlateParts(const domain::v1::BuildPlate& plate);
+    void renderProject(const domain::v1::Project& project);
+    void renderProfile(const domain::v1::Project& project);
+    void renderBuildPlates(const domain::v1::Project& project, const domain::v1::BuildPlate& plate);
+    const domain::v1::ModelInstance* renderPlateParts(const domain::v1::Project& project,
+        const domain::v1::BuildPlate& plate);
+    // Switching projects or plates clears the selection, so do that before
+    // selecting a part.
+    void goToPlate(const domain::v1::Project& project, const domain::v1::BuildPlate& plate);
     bool renderVisibleTickbox(bool visible, const char* hideTip, const char* showTip);
     void renderFolder(const domain::v1::ProjectFolder& folder);
     void renderAsset(const domain::v1::ImportedAsset& asset);
@@ -60,6 +67,10 @@ private:
     // By file path, because identical files in two folders share an asset Id.
     std::unordered_set<std::string> m_selectedAssets;
     std::string m_rangeStart;   // where a Shift+click range starts
+
+    // What was clicked in the tree. Done once it is drawn, because it changes
+    // the workspace.
+    std::function<void()> m_pendingChange;
 
     // Only valid while the tree is being drawn.
     std::vector<const domain::v1::ImportedAsset*> m_shownAssets;   // top to bottom

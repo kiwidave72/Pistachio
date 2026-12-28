@@ -1,0 +1,144 @@
+#pragma once
+
+// -----------------------------------------------------------------------
+// ProjectProfiles.h
+//
+// A project has one profile: a printer, a toolhead for each place that the
+// printer has, and a print profile. The filament comes with the toolhead.
+// The settings follow it: after useProfile(), IConfigPort gives the values of
+// that printer, those toolheads and that print profile.
+// -----------------------------------------------------------------------
+
+#include "domain/WorkspaceStore.h"
+#include "ports/BedSize.h"
+#include "rootstock/core/IConfigPort.h"
+
+#include <algorithm>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace ports {
+
+    // The types of the profile files.
+    inline constexpr const char* k_printerProfile = "printer";
+    inline constexpr const char* k_toolheadProfile = "toolhead";
+    inline constexpr const char* k_filamentProfile = "filament";
+    inline constexpr const char* k_printProfile = "print";
+
+    // Without a place. "slicer.toolheads.1.generalSettings" is the one in T1.
+    inline constexpr const char* k_toolheadSettings = "slicer.toolheads.generalSettings";
+    inline constexpr const char* k_filamentSettings = "filament.Settings.generalSettings";
+
+    inline constexpr const char* k_toolheadCount = "toolhead.count";
+    inline constexpr int k_maxToolheads = 16;
+
+    inline bool profileExists(const IConfigPort& config, const char* type, const std::string& id)
+    {
+        const auto profiles = config.listProfiles(type);
+        return std::any_of(profiles.begin(), profiles.end(), [&](const ProfileInfo& profile) { return profile.id == id; });
+    }
+
+    // How many toolheads the printer has places for.
+    inline int toolheadCount(const IConfigPort& config, const std::string& printerId)
+    {
+        const nlohmann::json count = config.getFrom(printerId, k_printerSettings, k_toolheadCount);
+        return count.is_number_integer() ? std::clamp(count.get<int>(), 1, k_maxToolheads) : 1;
+    }
+
+    // The profile to work with: the project's own, with the first profile of
+    // its type for each one that is not chosen or no longer exists, and as many
+    // toolheads as the printer has places for.
+    inline domain::v1::ProjectProfile completeProfile(const IConfigPort& config, domain::v1::ProjectProfile profile)
+    {
+        const auto complete = [&](const char* type, std::string& id)
+            {
+                const auto profiles = config.listProfiles(type);
+                if (!profiles.empty() && std::none_of(profiles.begin(), profiles.end(),
+                    [&](const ProfileInfo& known) { return known.id == id; })) id = profiles.front().id;
+            };
+        complete(k_printerProfile, profile.printer);
+        complete(k_printProfile, profile.print);
+        profile.toolheads.resize(toolheadCount(config, profile.printer));
+        for (std::string& toolhead : profile.toolheads) complete(k_toolheadProfile, toolhead);
+        return profile;
+    }
+
+    // The ids of the profiles that the project uses and that do not exist here,
+    // with the filaments of its toolheads.
+    // A workspace from another computer can have them.
+    inline std::vector<std::string> missingProfiles(const IConfigPort& config, const domain::v1::ProjectProfile& profile)
+    {
+        std::vector<std::string> missing;
+        const auto check = [&](const char* type, const std::string& id)
+            {
+                if (!id.empty() && !profileExists(config, type, id)) missing.push_back(id);
+            };
+        check(k_printerProfile, profile.printer);
+        const std::vector<std::string> used = completeProfile(config, profile).toolheads;
+        for (size_t place = 0; place < used.size(); ++place)
+        {
+            if (place < profile.toolheads.size()) check(k_toolheadProfile, profile.toolheads[place]);
+            const nlohmann::json filament = config.getFrom(used[place], k_toolheadSettings, "filament");
+            if (filament.is_string()) check(k_filamentProfile, filament.get<std::string>());
+        }
+        check(k_printProfile, profile.print);
+        return missing;
+    }
+
+    // Makes the settings those of this profile.
+    inline void useProfile(IConfigPort& config, const domain::v1::ProjectProfile& chosen)
+    {
+        const domain::v1::ProjectProfile profile = completeProfile(config, chosen);
+        std::vector<std::string> filaments;
+        for (const std::string& toolhead : profile.toolheads)
+        {
+            const nlohmann::json filament = config.getFrom(toolhead, k_toolheadSettings, "filament");
+            filaments.push_back(filament.is_string() ? filament.get<std::string>() : std::string{});
+        }
+        config.useProfiles(k_printerProfile, { profile.printer });
+        config.useProfiles(k_toolheadProfile, profile.toolheads);
+        config.useProfiles(k_filamentProfile, filaments);
+        config.useProfiles(k_printProfile, { profile.print });
+    }
+
+    // The profile that the settings follow now.
+    inline domain::v1::ProjectProfile usedProfile(const IConfigPort& config)
+    {
+        const auto first = [&](const char* type)
+            {
+                const auto used = config.profilesInUse(type);
+                return used.empty() ? std::string{} : used.front();
+            };
+        return completeProfile(config,
+            { first(k_printerProfile), config.profilesInUse(k_toolheadProfile), first(k_printProfile) });
+    }
+
+    // The profile of the project that a build plate is in.
+    inline domain::v1::ProjectProfile profileOfPlate(const domain::v1::WorkspaceStore& store, const std::string& buildPlateId)
+    {
+        domain::v1::ProjectProfile profile;
+        store.read([&](const domain::v1::Workspace& ws)
+            {
+                for (const auto* project : ws.projects)
+                {
+                    if (!project) continue;
+                    for (const auto* plate : project->buildPlates)
+                        if (plate && plate->Id == buildPlateId) { profile = project->profile; return; }
+                }
+            });
+        return profile;
+    }
+
+    // A copy of the settings for slicing a build plate, with the profile of its
+    // project. It stays the same when another project is selected or a setting
+    // is changed while slicing.
+    inline std::shared_ptr<IConfigPort> settingsForPlate(const IConfigPort& config,
+        const domain::v1::WorkspaceStore& store, const std::string& buildPlateId)
+    {
+        std::shared_ptr<IConfigPort> settings = config.snapshot();
+        useProfile(*settings, profileOfPlate(store, buildPlateId));
+        return settings;
+    }
+
+} // namespace ports

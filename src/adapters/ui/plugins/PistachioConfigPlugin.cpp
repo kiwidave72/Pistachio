@@ -158,7 +158,41 @@ private:
         ImFont* fontGroup = nullptr;
         ImFont* fontTitle = nullptr;
 
+        // The tab of a file with profiles shows the values of one profile. The
+        // other tabs show the values in use.
+        static std::map<std::string, std::string> s_profiles;   // type -> shown profile
+        std::vector<ports::ProfileInfo> profiles;
+        std::string profileId;
+        auto findProfile = [&]() {
+            profiles = m_config->listProfiles(s_fileType);
+            if (profiles.empty()) return;
+            std::string& shown = s_profiles[s_fileType];
+            if (std::none_of(profiles.begin(), profiles.end(), [&](const auto& p) { return p.id == shown; }))
+                shown = m_config->profilesInUse(s_fileType).front();
+            profileId = shown;
+            };
+        auto profileUsedFor = [&](const std::string& ns) -> std::string {
+            const auto used = m_config->profilesInUse(m_config->fileTypeOf(ns));
+            return used.empty() ? std::string{} : used.front();
+            };
+
         // ---- helpers ----
+        auto getValue = [&](const ports::SettingInfo& s) {
+            return profileId.empty() ? m_config->get(s.ns, s.key) : m_config->getFrom(profileId, s.ns, s.key);
+            };
+        auto setValue = [&](const ports::SettingInfo& s, const nlohmann::json& value) {
+            if (profileId.empty()) m_config->set(s.ns, s.key, value);
+            else m_config->setIn(profileId, s.ns, s.key, value);
+            };
+        auto resetValue = [&](const ports::SettingInfo& s) {
+            if (profileId.empty()) m_config->resetToDefault(s.ns, s.key);
+            else m_config->resetIn(profileId, s.ns, s.key);
+            };
+        auto isModified = [&](const ports::SettingInfo& s) -> bool {
+            const std::string id = profileId.empty() ? profileUsedFor(s.ns) : profileId;
+            return getValue(s) != m_config->defaultIn(id, s.ns, s.key);
+            };
+
         auto toLower = [](std::string v) {
             std::transform(v.begin(), v.end(), v.begin(),
                 [](unsigned char c) { return (char)std::tolower(c); });
@@ -168,18 +202,11 @@ private:
         auto matchesFilter = [&](const ports::SettingInfo& s) -> bool {
             if (!s_fileType.empty() && m_config->fileTypeOf(s.ns) != s_fileType) return false;
             if (!showAdvanced && s.advanced) return false;
-            if (s_onlyModified) {
-                nlohmann::json cur = m_config->get(s.ns, s.key);
-                if (cur == s.defaultValue) return false;
-            }
+            if (s_onlyModified && !isModified(s)) return false;
             if (s_search[0] == 0) return true;
             std::string f = toLower(std::string(s_search));
             std::string hay = toLower(s.ns + " " + s.group + " " + s.key + " " + s.displayName + " " + s.description);
             return hay.find(f) != std::string::npos;
-            };
-
-        auto isModified = [&](const ports::SettingInfo& s) -> bool {
-            return m_config->get(s.ns, s.key) != s.defaultValue;
             };
 
         auto rootForNs = [&](const std::string& ns) -> std::string {
@@ -193,20 +220,11 @@ private:
 
         auto labelForNs = [&](const std::string& ns) -> std::string {
             std::string l = ns;
-            if (ns == "slicer.Settings" || ns == "printer.Settings") return m_config->getNamespace(ns).displayName;
+            if (m_config->fileTypeOf(ns) != files.front().type && m_config->hasNamespace(ns))
+                return m_config->getNamespace(ns).displayName;
             if (l.rfind("pistachio.", 0) == 0) l = l.substr(10);
             if (l.rfind("plugin.", 0) == 0) l = l.substr(7);
             if (l.rfind("slicer.", 0) == 0) l = l.substr(7);
-            if (ns.rfind("slicer.toolheads", 0) == 0) {
-                auto& ni = m_config->getNamespace(ns);
-                auto& pi = m_config->getNamespace(ni.parentNs);
-                l = pi.displayName + " / " + ni.displayName;
-            }
-            if (ns.rfind("filament.Settings", 0) == 0) {
-                auto& ni = m_config->getNamespace(ns);
-                auto& pi = m_config->getNamespace(ni.parentNs);
-                l = pi.displayName + " / " + ni.displayName;
-            }
             return l;
             };
 
@@ -257,9 +275,9 @@ private:
             };
 
         auto drawValueEditor = [&](const ports::SettingInfo& s) {
-            nlohmann::json val = m_config->get(s.ns, s.key);
-            bool           modified = (val != s.defaultValue);
-            ImGui::PushID((s.ns + "::" + s.key).c_str());
+            nlohmann::json val = getValue(s);
+            bool           modified = isModified(s);
+            ImGui::PushID((profileId + "::" + s.ns + "::" + s.key).c_str());
             ImGui::SetNextItemWidth(-70.0f);
 
             switch (s.type)
@@ -267,23 +285,23 @@ private:
             case ports::SettingType::Bool: {
                 bool b = val.is_boolean() ? val.get<bool>()
                     : (s.defaultValue.is_boolean() ? s.defaultValue.get<bool>() : false);
-                if (ImGui::Checkbox("##v", &b)) m_config->set(s.ns, s.key, b);
+                if (ImGui::Checkbox("##v", &b)) setValue(s, b);
                 break;
             }
             case ports::SettingType::Int: {
                 int i = val.is_number_integer() ? val.get<int>()
                     : (s.defaultValue.is_number_integer() ? s.defaultValue.get<int>() : 0);
-                if (ImGui::DragInt("##v", &i, 1.0f)) m_config->set(s.ns, s.key, i);
+                if (ImGui::DragInt("##v", &i, 1.0f)) setValue(s, i);
                 break;
             }
             case ports::SettingType::Float: {
                 float f = val.is_number() ? (float)val.get<double>()
                     : (s.defaultValue.is_number() ? (float)s.defaultValue.get<double>() : 0.0f);
-                if (ImGui::DragFloat("##v", &f, 0.01f)) m_config->set(s.ns, s.key, f);
+                if (ImGui::DragFloat("##v", &f, 0.01f)) setValue(s, f);
                 break;
             }
             case ports::SettingType::String: {
-                const std::string id = s.ns + "::" + s.key;
+                const std::string id = profileId + "::" + s.ns + "::" + s.key;
                 auto& buf = s_textBuf[id];
                 auto& last = s_textLast[id];
                 auto& editing = s_textEditing[id];
@@ -300,7 +318,7 @@ private:
                 if (ImGui::IsItemActive()) editing = true;
                 auto commit = [&]() {
                     std::string next(buf.data());
-                    if (next != cur) { m_config->set(s.ns, s.key, next); last = next; }
+                    if (next != cur) { setValue(s, next); last = next; }
                     };
                 if (enter) { commit(); editing = false; }
                 else if (editing && !ImGui::IsItemActive() && ImGui::IsItemDeactivated())
@@ -321,7 +339,7 @@ private:
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", hexVal.c_str());
                 if (ImGui::BeginPopup(popupId.c_str())) {
                     static std::unordered_map<std::string, ImVec4> s_pickerState;
-                    const std::string stateKey = s.ns + "::" + s.key;
+                    const std::string stateKey = profileId + "::" + s.ns + "::" + s.key;
                     if (!s_pickerState.count(stateKey) || ImGui::IsWindowAppearing())
                         s_pickerState[stateKey] = colour;
                     ImVec4& editing = s_pickerState[stateKey];
@@ -329,7 +347,7 @@ private:
                         ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_PickerHueWheel);
                     ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
                     if (ImGui::Button("Apply", ImVec2(80, 0))) {
-                        m_config->set(s.ns, s.key, utils::imVec4ToHex(editing));
+                        setValue(s, utils::imVec4ToHex(editing));
                         s_pickerState.erase(stateKey);
                         ImGui::CloseCurrentPopup();
                     }
@@ -342,12 +360,25 @@ private:
                     static bool s_liveUpdate = false;
                     ImGui::Checkbox("Live", &s_liveUpdate);
                     if (s_liveUpdate && changed)
-                        m_config->set(s.ns, s.key, utils::imVec4ToHex(editing));
+                        setValue(s, utils::imVec4ToHex(editing));
                     ImGui::EndPopup();
                 }
                 break;
             }
             case ports::SettingType::Enum: {
+                // A profile of another file, saved by its id.
+                const auto choices = m_config->listProfiles(m_config->fileTypeOf(s.enumOptionsNamespace));
+                if (!choices.empty()) {
+                    std::string shown = val.is_string() ? val.get<std::string>() + " is missing" : "(none)";
+                    for (const auto& choice : choices) if (val == choice.id) shown = choice.name;
+                    if (ImGui::BeginCombo("##profile", shown.c_str())) {
+                        for (const auto& choice : choices)
+                            if (ImGui::Selectable((choice.name + "###" + choice.id).c_str(), val == choice.id))
+                                setValue(s, choice.id);
+                        ImGui::EndCombo();
+                    }
+                    break;
+                }
                 std::string cur = val.is_string() ? val.get<std::string>()
                     : (s.defaultValue.is_string() ? s.defaultValue.get<std::string>() : "");
                 std::vector<std::string> options;
@@ -370,7 +401,7 @@ private:
                     for (int i = 0; i < (int)options.size(); ++i) {
                         bool sel = (i == idx);
                         if (ImGui::Selectable(options[i].c_str(), sel))
-                            m_config->set(s.ns, s.key, options[i]);
+                            setValue(s, options[i]);
                         if (sel) ImGui::SetItemDefaultFocus();
                     }
                     ImGui::EndCombo();
@@ -384,7 +415,7 @@ private:
 
             ImGui::SameLine();
             if (ImGui::SmallButton("Reset"))
-                m_config->resetToDefault(s.ns, s.key);
+                resetValue(s);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Reset to default");
             ImGui::SameLine();
             if (modified) {
@@ -441,6 +472,7 @@ private:
             fileTab("All", "");
             ImGui::EndTabBar();
         }
+        findProfile();
 
         for (const auto& file : files) {
             if (file.problem.empty()) continue;
@@ -479,8 +511,9 @@ private:
             ImGui::SameLine();
             if (ImGui::Button("Reset Filtered")) {
                 for (const auto& s : allSettings)
-                    if (matchesFilter(s)) m_config->resetToDefault(s.ns, s.key);
+                    if (matchesFilter(s)) resetValue(s);
             }
+            if (ImGui::IsItemHovered() && !profileId.empty()) ImGui::SetTooltip("Only in the profile that is shown");
             ImGui::SameLine();
             ImGui::TextDisabled("Results: %d  Modified: %d", filteredCount, modifiedCount);
             ImGui::Separator();
@@ -500,50 +533,88 @@ private:
             ImGui::Separator();
             };
 
-        auto renderNamespaceNode = [&](auto&& self, const std::string& ns) -> void {
-            for (const auto& child : m_config->listChildNamespaces(ns)) {
-                if (!m_config->listChildNamespaces(child.ns).empty()) {
-                    if (ImGui::TreeNodeEx(child.displayName.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
-                        self(self, child.ns);
-                        ImGui::TreePop();
-                    }
+        // The profiles of the file, with buttons to manage them. Saved at
+        // once, because projects refer to them.
+        auto drawProfileList = [&]() {
+            const auto shown = std::find_if(profiles.begin(), profiles.end(),
+                [&](const auto& p) { return p.id == profileId; });
+            if (ImGui::Button("New")) {
+                s_profiles[s_fileType] = m_config->addProfile(s_fileType, "New profile");
+                m_config->save();
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Add a profile with the default values");
+            ImGui::SameLine();
+            if (ImGui::Button("Copy")) {
+                s_profiles[s_fileType] = m_config->addProfile(s_fileType, shown->name + " copy", profileId);
+                m_config->save();
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Add a profile with the values of %s", shown->name.c_str());
+            ImGui::SameLine();
+
+            const auto used = m_config->profilesInUse(s_fileType);
+            const bool inUse = std::find(used.begin(), used.end(), profileId) != used.end();
+            ImGui::BeginDisabled(inUse || profiles.size() < 2);
+            if (ImGui::Button("Delete")) ImGui::OpenPopup("##delete_profile");
+            ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip(inUse ? "The current project uses this profile"
+                    : "Projects that use it have to pick another one");
+            if (ImGui::BeginPopup("##delete_profile")) {
+                ImGui::Text("Delete %s? This can't be undone.", shown->name.c_str());
+                if (ImGui::Button("Delete##yes")) {
+                    m_config->removeProfile(s_fileType, profileId);
+                    m_config->save();
+                    ImGui::CloseCurrentPopup();
                 }
-                else {
-                    bool selected = (s_selectedNs == child.ns);
-                    std::optional<ports::SettingInfo> colour = m_config->get(child.ns + ":colour");
-                    if (colour.has_value()) {
-                        nlohmann::json cv = m_config->get(colour.value().ns, "colour");
-                        drawSidebarIcon(ImGui::GetColorU32(utils::hexToImVec4(cv.get<std::string>())));
-                    }
-                    if (selected) ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(1, 1, 1, 0.10f));
-                    ImGui::Selectable(child.displayName.c_str(), selected);
-                    if (selected) ImGui::PopStyleColor();
-                    if (ImGui::IsItemClicked()) s_selectedNs = child.ns;
+                ImGui::SameLine();
+                if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+                ImGui::EndPopup();
+            }
+            ImGui::Separator();
+
+            for (const auto& profile : profiles) {
+                for (const auto& s : allSettings) {
+                    if (s.type != ports::SettingType::Colour || m_config->fileTypeOf(s.ns) != s_fileType) continue;
+                    const nlohmann::json colour = m_config->getFrom(profile.id, s.ns, s.key);
+                    if (colour.is_string()) drawSidebarIcon(ImGui::GetColorU32(utils::hexToImVec4(colour.get<std::string>())));
+                    break;
                 }
+                if (ImGui::Selectable((profile.name + "###" + profile.id).c_str(), profile.id == profileId))
+                    s_profiles[s_fileType] = profile.id;
             }
             };
 
-        auto renderSettingsTree = [&](auto&& self, const std::string& section, const std::string& ns) -> void {
-            if (ImGui::TreeNodeEx(section.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
-                for (const auto& root : m_config->listChildNamespaces(ns)) {
-                    if (ImGui::TreeNodeEx(root.displayName.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
-                        renderNamespaceNode(renderNamespaceNode, root.ns);
-                        ImGui::TreePop();
-                    }
-                }
-                ImGui::TreePop();
+        auto drawProfileName = [&]() {
+            static std::string s_editedProfile;
+            static char s_name[128] = {};
+            const std::string edited = s_fileType + "/" + profileId;
+            const auto shown = std::find_if(profiles.begin(), profiles.end(),
+                [&](const auto& p) { return p.id == profileId; });
+            if (s_editedProfile != edited) {
+                s_editedProfile = edited;
+                snprintf(s_name, sizeof(s_name), "%s", shown->name.c_str());
             }
+            ImGui::SetNextItemWidth(320.0f);
+            ImGui::PushID(edited.c_str());
+            ImGui::InputText("Profile name", s_name, sizeof(s_name));
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                m_config->renameProfile(s_fileType, profileId, s_name);
+                m_config->save();
+                s_editedProfile.clear();   // the name can have got a number
+            }
+            ImGui::PopID();
             };
 
         // ---- sidebar ----
         ImGui::BeginChild("cfg_left", ImVec2(s_leftWidth, 0), true);
-        {
-            auto drawGroup = [&](const char* title, ImU32 col, const std::string& key,
-                bool skipPrefix = false, const std::string& treeNs = "") {
+        if (!profileId.empty()) {
+            drawProfileList();
+        }
+        else {
+            auto drawGroup = [&](const char* title, ImU32 col, const std::string& key) {
                     if (roots.find(key) == roots.end() || roots[key].empty()) return;
                     drawRootHeader(title, col);
                     for (const auto& ns : roots[key]) {
-                        if (!treeNs.empty() && ns.rfind(treeNs, 0) == 0) continue;
                         std::string label = labelForNs(ns);
                         bool selected = (s_selectedNs == ns);
                         int nsMod = 0;
@@ -553,20 +624,14 @@ private:
                         if (selected) ImGui::PopStyleColor();
                         if (ImGui::IsItemClicked()) s_selectedNs = ns;
                     }
-                    if (!treeNs.empty())
-                        renderSettingsTree(renderSettingsTree, title, treeNs);
                 };
 
             drawGroup("Editor", ImGui::GetColorU32(ImVec4(0.20f, 0.55f, 1.00f, 1)), "Editor");
             drawGroup("Plugins", ImGui::GetColorU32(ImVec4(0.95f, 0.65f, 0.20f, 1)), "Plugins");
             drawGroup("Slicer", ImGui::GetColorU32(ImVec4(0.95f, 0.20f, 0.20f, 1)), "Slicer");
-            for (std::size_t i = 1; i < files.size(); ++i) {
-                // Numbered profiles, such as the toolheads, are shown as a tree.
-                const std::string& first = files[i].namespaces.front();
-                const bool numbered = !m_config->listChildNamespaces(first).empty();
+            for (std::size_t i = 1; i < files.size(); ++i)
                 drawGroup(files[i].displayName.c_str(), ImGui::GetColorU32(ImVec4(0.20f, 0.95f, 0.20f, 1)),
-                    files[i].displayName, false, numbered ? first : "");
-            }
+                    files[i].displayName);
         }
         ImGui::EndChild();
 
@@ -575,19 +640,27 @@ private:
         // ---- details panel ----
         ImGui::BeginChild("cfg_right", ImVec2(0, 0), true);
         {
-            if (s_selectedNs.empty()) {
+            if (s_selectedNs.empty() && profileId.empty()) {
                 ImGui::TextDisabled("No settings.");
             }
             else {
-                std::string breadcrumb = rootForNs(s_selectedNs) + " / " + labelForNs(s_selectedNs);
-                if (fontTitle) ImGui::PushFont(fontTitle);
-                ImGui::TextUnformatted(breadcrumb.c_str());
-                if (fontTitle) ImGui::PopFont();
+                if (!profileId.empty()) {
+                    drawProfileName();
+                }
+                else {
+                    std::string breadcrumb = rootForNs(s_selectedNs) + " / " + labelForNs(s_selectedNs);
+                    const std::string used = profileUsedFor(s_selectedNs);
+                    for (const auto& p : m_config->listProfiles(m_config->fileTypeOf(s_selectedNs)))
+                        if (p.id == used) breadcrumb += " / " + p.name;
+                    if (fontTitle) ImGui::PushFont(fontTitle);
+                    ImGui::TextUnformatted(breadcrumb.c_str());
+                    if (fontTitle) ImGui::PopFont();
+                }
                 ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
 
                 std::map<std::string, std::vector<ports::SettingInfo>> groups;
                 for (const auto& s : allSettings) {
-                    if (s.ns != s_selectedNs || !matchesFilter(s)) continue;
+                    if ((profileId.empty() && s.ns != s_selectedNs) || !matchesFilter(s)) continue;
                     groups[s.group].push_back(s);
                 }
 

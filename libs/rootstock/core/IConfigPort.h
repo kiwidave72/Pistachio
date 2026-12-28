@@ -1,5 +1,7 @@
 #pragma once
 
+#include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -49,6 +51,12 @@ struct NamespaceInfo {
 	}
 };
 
+// A named set of values for the settings of one file, such as one printer.
+struct ProfileInfo {
+    std::string id;     // never changes, so that others can refer to it
+    std::string name;   // for the user. No two in a file are the same
+};
+
 // A settings file. The main file holds every setting that no other file holds.
 // A program can register more files, one for each type of settings, for example
 // to share them or to show them on their own.
@@ -58,6 +66,9 @@ struct ConfigFileInfo {
     std::string path;
     // The namespaces that are saved in this file, with everything below them.
     std::vector<std::string> namespaces;
+    // Not empty if the file holds profiles, which each have their own values for
+    // the settings. These are the ones that a new file starts with.
+    std::vector<ProfileInfo> firstProfiles;
     // Why the file could not be used, in words for the user. Empty if it is
     // fine. A file with a problem is never written, so nothing in it is lost.
     std::string problem;
@@ -163,6 +174,39 @@ public:
     // Saves all files that changed. Returns false if loadFromFile() was never
     // called or a file could not be written. Skips files with a problem.
     virtual bool save() const = 0;
+
+    // Profiles, for the files that hold them. There is always at least one.
+    //
+    // get(), set() and resetToDefault() work on the profile in use. If several
+    // are in use at once, a number behind the file's namespace says which:
+    // "toolheads.1.speed" is the speed of the toolhead in place 1. Without a
+    // number it is place 0. Register settings without a number.
+    virtual std::vector<ProfileInfo> listProfiles(const std::string& type) const = 0;
+    // One for each place. A place that is not in it has the first profile.
+    virtual std::vector<std::string> profilesInUse(const std::string& type) const = 0;
+    // Replaces all places. An unknown id means the first profile. Not saved.
+    virtual void useProfiles(const std::string& type, const std::vector<std::string>& profileIds) = 0;
+
+    // Returns the id. Starts with the values of the profile to copy, or else
+    // with the defaults. If the name is taken, it gets a number.
+    virtual std::string addProfile(const std::string& type, const std::string& name, const std::string& copyOfId = {}) = 0;
+    virtual void renameProfile(const std::string& type, const std::string& profileId, const std::string& name) = 0;
+    // The last one can't be removed.
+    virtual bool removeProfile(const std::string& type, const std::string& profileId) = 0;
+
+    // The same as get(), set() and resetToDefault(), but for any profile.
+    virtual nlohmann::json getFrom(const std::string& profileId, const std::string& ns, const std::string& key) const = 0;
+    virtual void setIn(const std::string& profileId, const std::string& ns, const std::string& key, const nlohmann::json& value) = 0;
+    virtual void resetIn(const std::string& profileId, const std::string& ns, const std::string& key) = 0;
+
+    // The default for one profile, where the one of the setting does not fit.
+    virtual void registerProfileDefault(const std::string& profileId, const std::string& ns, const std::string& key,
+        const nlohmann::json& value) = 0;
+    virtual nlohmann::json defaultIn(const std::string& profileId, const std::string& ns, const std::string& key) const = 0;
+
+    // A copy that does not change with this one, for work in the background. It
+    // can use other profiles than this one does. Don't save it.
+    virtual std::shared_ptr<IConfigPort> snapshot() const = 0;
 
     // New methods on IConfigPort
     virtual void                           registerNamespace(const NamespaceInfo& info) = 0;

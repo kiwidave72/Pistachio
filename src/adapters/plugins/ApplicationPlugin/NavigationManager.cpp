@@ -36,6 +36,7 @@ void NavigationManager::setBuildPlate(const std::string& plateId)
     }
 }
 
+const std::string& NavigationManager::currentProjectId() const { return m_currentProjectId; }
 const std::string& NavigationManager::currentBuildPlateId() const { return m_currentBuildPlateId; }
 ports::ISelection& NavigationManager::selection() { return m_selection; }
 

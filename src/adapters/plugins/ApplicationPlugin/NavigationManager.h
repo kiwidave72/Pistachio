@@ -14,6 +14,7 @@ public:
     void setProject(const std::string& projectId) override;
     void setBuildPlate(const std::string& plateId) override;
 
+    const std::string& currentProjectId() const override;
     const std::string& currentBuildPlateId() const override;
     ports::ISelection& selection() override;
 

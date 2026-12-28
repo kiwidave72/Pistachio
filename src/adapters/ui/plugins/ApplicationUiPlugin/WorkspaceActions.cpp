@@ -228,6 +228,23 @@ void WorkspaceActions::setPlateVisible(const std::string& buildPlateId, bool vis
         [&]() { m_ctx.workspaces()->setPlateVisible(*m_ctx.workspace, buildPlateId, visible); });
 }
 
+void WorkspaceActions::addProject()
+{
+    dismissNotice();
+    std::string id;
+    m_ctx.history()->execute(*m_ctx.workspace, "Add Project",
+        [&]() { id = m_ctx.workspaces()->addProject(*m_ctx.workspace); });
+    m_ctx.navigation().setProject(id);
+}
+
+void WorkspaceActions::setProjectProfile(const std::string& projectId, const domain::v1::ProjectProfile& profile)
+{
+    dismissNotice();
+    // Scenes are refreshed by k_workspaceHistoryChanged.
+    m_ctx.history()->execute(*m_ctx.workspace, "Change Project Profile",
+        [&]() { m_ctx.workspaces()->setProjectProfile(*m_ctx.workspace, projectId, profile); });
+}
+
 void WorkspaceActions::slice()
 {
     auto* buildPlate = m_ctx.navigation().currentBuildPlate();

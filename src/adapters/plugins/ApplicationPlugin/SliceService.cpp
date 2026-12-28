@@ -1,6 +1,7 @@
 #include "adapters/plugins/ApplicationPlugin/SliceService.h"
 
 #include "ports/ISlicingEngine.h"
+#include "ports/ProjectProfiles.h"
 
 #include <algorithm>
 #include <utility>
@@ -30,6 +31,13 @@ std::string SliceService::whyNot(const domain::v1::WorkspaceStore& store, const 
             }
         });
 
+    if (const auto* config = m_services.resolve<ports::IConfigPort>(); reason.empty() && config)
+    {
+        const auto missing = ports::missingProfiles(*config, ports::profileOfPlate(store, buildPlateId));
+        if (!missing.empty())
+            reason = "Can't slice, because the project uses the profile \"" + missing.front()
+                + "\", which is not in the settings. Pick another one for the project or its toolhead";
+    }
     if (reason.empty() && !m_services.isRegistered<ports::ISlicingEngine>())
         reason = "Can't slice, because no slicing plugin is loaded";
     return reason;

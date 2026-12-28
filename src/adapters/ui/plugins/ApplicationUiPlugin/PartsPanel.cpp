@@ -1,6 +1,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.h"
 
 #include "adapters/loaders/StlLoaderAdapter.h"
+#include "ports/ProjectProfiles.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -197,88 +198,190 @@ void PartsPanel::renderSplitView()
 
 void PartsPanel::renderTree()
 {
-    domain::v1::Project* project = m_ctx.navigation().currentProject();
-
-    if (!project)
+    // Makes the first project current if none is.
+    if (!m_ctx.navigation().currentProject())
     {
         ImGui::TextDisabled("No project loaded.");
         return;
     }
-    ImGuiTreeNodeFlags rootFlags =
-        ImGuiTreeNodeFlags_DefaultOpen |
-        ImGuiTreeNodeFlags_SpanAvailWidth;
 
-    const std::string& projName = project->name.empty()
-        ? "Project" : project->name;
-
-    bool rootOpen = ImGui::TreeNodeEx("##proj_root", rootFlags);
-    ImGui::SameLine();
-    ImGui::TextUnformatted(projName.c_str());
-
-    if (rootOpen)
-    {
-        bool platesOpen = ImGui::TreeNodeEx("##Build_plates", rootFlags);
-        ImGui::SameLine();
-        ImGui::TextUnformatted("Build Plates");
-
-        if (platesOpen)
+    std::vector<const domain::v1::Project*> projects;
+    m_ctx.workspace->read([&](const domain::v1::Workspace& ws)
         {
-            for (auto& plate : project->buildPlates)
-            {
-                if (plate) renderBuildPlates(plate);
-            }
-            ImGui::TreePop();
-        }
+            for (const auto* project : ws.projects)
+                if (project) projects.push_back(project);
+        });
+    for (const auto* project : projects) renderProject(*project);
 
-        // The scanned STL library is separate from the workspace's own project.
-        m_shownAssets.clear();
-        m_clickedAsset = nullptr;
-        for (auto& folder : m_ctx.library()->folders())
-            renderFolder(folder);
-        if (m_clickedAsset) handleAssetClick(*m_clickedAsset);
+    if (ImGui::SmallButton("+ New project")) m_pendingChange = [this]() { m_actions.addProject(); };
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Add a project with its own printer, toolheads and print profile");
+    ImGui::Spacing();
 
-        ImGui::TreePop();
-    }
+    // The scanned STL library is shared by all projects.
+    m_shownAssets.clear();
+    m_clickedAsset = nullptr;
+    for (auto& folder : m_ctx.library()->folders())
+        renderFolder(folder);
+    if (m_clickedAsset) handleAssetClick(*m_clickedAsset);
+
+    if (m_pendingChange) std::exchange(m_pendingChange, nullptr)();
 }
 
-void PartsPanel::renderBuildPlates(domain::v1::BuildPlate* plate)
+void PartsPanel::renderProject(const domain::v1::Project& project)
 {
-    ImGui::PushID(plate->Id.c_str());
+    ImGui::PushID(project.Id.c_str());
+
+    // The node is only the arrow, see renderBuildPlates().
+    constexpr ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_DefaultOpen;
+    const bool isOpen = ImGui::TreeNodeEx("##project", flags);
+    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 2.0f);
+
+    const std::string label = (project.name.empty() ? std::string("Project") : project.name) + "###name";
+    if (ImGui::Selectable(label.c_str(), m_ctx.navigation().currentProjectId() == project.Id))
+        m_ctx.navigation().setProject(project.Id);
+
+    if (isOpen)
+    {
+        renderProfile(project);
+
+        const bool platesOpen = ImGui::TreeNodeEx("##Build_plates", flags | ImGuiTreeNodeFlags_SpanAvailWidth);
+        ImGui::SameLine();
+        ImGui::TextUnformatted("Build Plates");
+        if (platesOpen)
+        {
+            for (const auto* plate : project.buildPlates)
+                if (plate) renderBuildPlates(project, *plate);
+            ImGui::TreePop();
+        }
+        ImGui::TreePop();
+    }
+    ImGui::PopID();
+}
+
+// What the project is printed with. Picking something makes it the current
+// project.
+void PartsPanel::renderProfile(const domain::v1::Project& project)
+{
+    const ports::IConfigPort& config = *m_ctx.config;
+    const domain::v1::ProjectProfile used = ports::completeProfile(config, project.profile);
+
+    const float left = ImGui::GetCursorPosX();
+    const auto pick = [&](const char* label, const char* type, const std::string& chosen, const std::string& usedId,
+        auto change)
+        {
+            const auto profiles = config.listProfiles(type);
+            const auto nameOf = [&](const ports::ProfileInfo& profile)
+                {
+                    if (std::string(type) != ports::k_toolheadProfile) return profile.name;
+                    const nlohmann::json filament = config.getFrom(profile.id, ports::k_toolheadSettings, "filament");
+                    for (const auto& known : config.listProfiles(ports::k_filamentProfile))
+                        if (known.id == filament) return profile.name + " (" + known.name + ")";
+                    return profile.name;
+                };
+
+            std::string current;
+            for (const auto& profile : profiles)
+                if (profile.id == usedId) current = nameOf(profile);
+            const bool isMissing = !chosen.empty() && chosen != usedId;
+            if (isMissing) current = chosen + " is missing";
+
+            ImGui::PushID(label);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("%s", label);
+            ImGui::SameLine(left + ImGui::CalcTextSize("Toolhead T0  ").x);
+            ImGui::SetNextItemWidth(-1.0f);
+            if (isMissing) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.45f, 0.35f, 1.0f));
+            const bool isOpen = ImGui::BeginCombo("##pick", current.c_str());
+            if (isMissing) ImGui::PopStyleColor();
+            if (isOpen)
+            {
+                for (const auto& profile : profiles)
+                {
+                    const bool isChosen = !isMissing && profile.id == usedId;
+                    if (ImGui::Selectable((nameOf(profile) + "###" + profile.id).c_str(), isChosen) && !isChosen)
+                    {
+                        // Only this choice changes, so that another missing
+                        // profile is not replaced without being noticed.
+                        domain::v1::ProjectProfile next = project.profile;
+                        change(next, profile.id);
+                        m_pendingChange = [this, id = project.Id, next]()
+                            {
+                                m_ctx.navigation().setProject(id);
+                                m_actions.setProjectProfile(id, next);
+                            };
+                    }
+                    if (isChosen) ImGui::SetItemDefaultFocus();
+                }
+                ImGui::EndCombo();
+            }
+            else if (isMissing && ImGui::IsItemHovered())
+                ImGui::SetTooltip("This profile is not in the settings. Pick another one to slice this project");
+            ImGui::PopID();
+        };
+
+    pick("Printer", ports::k_printerProfile, project.profile.printer, used.printer,
+        [](domain::v1::ProjectProfile& profile, const std::string& id) { profile.printer = id; });
+    for (size_t place = 0; place < used.toolheads.size(); ++place)
+    {
+        const std::string label = used.toolheads.size() == 1 ? "Toolhead" : "Toolhead T" + std::to_string(place);
+        const std::string chosen = place < project.profile.toolheads.size() ? project.profile.toolheads[place] : std::string();
+        pick(label.c_str(), ports::k_toolheadProfile, chosen, used.toolheads[place],
+            [place](domain::v1::ProjectProfile& profile, const std::string& id)
+            {
+                if (profile.toolheads.size() <= place) profile.toolheads.resize(place + 1);
+                profile.toolheads[place] = id;
+            });
+    }
+    pick("Print", ports::k_printProfile, project.profile.print, used.print,
+        [](domain::v1::ProjectProfile& profile, const std::string& id) { profile.print = id; });
+}
+
+void PartsPanel::goToPlate(const domain::v1::Project& project, const domain::v1::BuildPlate& plate)
+{
+    m_ctx.navigation().setProject(project.Id);
+    m_ctx.navigation().setBuildPlate(plate.Id);
+}
+
+void PartsPanel::renderBuildPlates(const domain::v1::Project& project, const domain::v1::BuildPlate& plate)
+{
+    ImGui::PushID(plate.Id.c_str());
 
     // The node is only the arrow, so that it does not take the clicks meant for
     // the tickbox and the name. An empty plate has no arrow.
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_NoTreePushOnOpen;
-    if (plate->modelInstances.empty()) flags |= ImGuiTreeNodeFlags_Leaf;
+    if (plate.modelInstances.empty()) flags |= ImGuiTreeNodeFlags_Leaf;
     const bool isOpen = ImGui::TreeNodeEx("##parts", flags);
     // Without a label, a node takes clicks up to two spacings past its arrow.
     ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 2.0f);
 
-    const bool plateToggled = renderVisibleTickbox(plate->visible,
+    const bool plateToggled = renderVisibleTickbox(plate.visible,
         "Hide this plate with its parts, and don't slice it", "Show this plate with its parts");
     ImGui::SameLine();
 
-    const bool isCurrent = (m_ctx.navigation().currentBuildPlateId() == plate->Id);
-    const std::string label = (plate->name.empty() ? std::string("Build Plate") : plate->name)
-        + "  (" + std::to_string(plate->modelInstances.size()) + ")###plate";
+    const bool isCurrent = (m_ctx.navigation().currentBuildPlateId() == plate.Id);
+    const std::string label = (plate.name.empty() ? std::string("Build Plate") : plate.name)
+        + "  (" + std::to_string(plate.modelInstances.size()) + ")###plate";
 
     // BuildPlateViews::update() points the 3D view at whichever plate is current.
     ImGui::PushStyleColor(ImGuiCol_Text,
-        ImGui::GetStyleColorVec4(plate->visible ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+        ImGui::GetStyleColorVec4(plate.visible ? ImGuiCol_Text : ImGuiCol_TextDisabled));
     if (ImGui::Selectable(label.c_str(), isCurrent))
-        m_ctx.navigation().setBuildPlate(plate->Id);
+        goToPlate(project, plate);
     ImGui::PopStyleColor();
 
-    const domain::v1::ModelInstance* toggled = isOpen ? renderPlateParts(*plate) : nullptr;
+    const domain::v1::ModelInstance* toggled = isOpen ? renderPlateParts(project, plate) : nullptr;
 
     ImGui::PopID();
 
-    // Last, because these change the workspace.
-    if (toggled) m_actions.setPartVisible(toggled->id, !toggled->visible);
-    else if (plateToggled) m_actions.setPlateVisible(plate->Id, !plate->visible);
+    if (toggled)
+        m_pendingChange = [this, id = toggled->id, visible = !toggled->visible]() { m_actions.setPartVisible(id, visible); };
+    else if (plateToggled)
+        m_pendingChange = [this, id = plate.Id, visible = !plate.visible]() { m_actions.setPlateVisible(id, visible); };
 }
 
 // The parts on a plate. Returns the one whose tickbox was clicked, if any.
-const domain::v1::ModelInstance* PartsPanel::renderPlateParts(const domain::v1::BuildPlate& plate)
+const domain::v1::ModelInstance* PartsPanel::renderPlateParts(const domain::v1::Project& project,
+    const domain::v1::BuildPlate& plate)
 {
     auto& selection = m_ctx.navigation().selection();
 
@@ -302,8 +405,7 @@ const domain::v1::ModelInstance* PartsPanel::renderPlateParts(const domain::v1::
             ImGui::GetStyleColorVec4(plate.visible && instance->visible ? ImGuiCol_Text : ImGuiCol_TextDisabled));
         if (ImGui::Selectable(partLabel.c_str(), selection.isSelected(instance->id)))
         {
-            // Switching plates clears the selection, so do that first.
-            m_ctx.navigation().setBuildPlate(plate.Id);
+            goToPlate(project, plate);
 
             if (ImGui::GetIO().KeyCtrl) selection.toggle(instance->id);
             else                        selection.select(instance->id, false);
