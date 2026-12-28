@@ -4,13 +4,7 @@
 
 #include <imgui.h>
 
-// The minimap's size and its distance to the edges of the viewport, for overlays
-// that go next to it.
-inline constexpr float k_minimapWidth = 85.0f;
-inline constexpr float k_minimapHeight = 65.0f;
-inline constexpr float k_minimapMargin = 14.0f;
-
-// Multi-plate overview minimap -- bottom-left overlay showing every
+// Multi-plate overview minimap -- top-centre overlay showing every
 // build plate's grid position (from MultiPlateSceneLayout::
 // plateMapEntries(), the same worldCenter data the real layout uses)
 // plus a highlighted footprint of whatever the main viewport's camera
@@ -25,7 +19,6 @@ inline constexpr float k_minimapMargin = 14.0f;
 // never register as IsAnyItemHovered() and interfere with the viewport's
 // own pan/zoom input handling.
 //
-// Returns how much height it takes up at the bottom of the viewport, so other
-// overlays can stay above it. 0 when there is nothing to show.
-float renderMultiPlateMinimap(MultiPlateSceneLayout& layout, const CameraState& cam, float aspect,
-    ImVec2 viewportTopLeft, ImVec2 avail);
+// topCenter is the middle of its top edge.
+void renderMultiPlateMinimap(MultiPlateSceneLayout& layout, const CameraState& cam, float aspect,
+    ImVec2 topCenter);

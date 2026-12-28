@@ -6,16 +6,16 @@
 #include <cfloat>
 #include <cmath>
 
-float renderMultiPlateMinimap(MultiPlateSceneLayout& layout, const CameraState& cam, float aspect,
-    ImVec2 viewportTopLeft, ImVec2 avail)
+void renderMultiPlateMinimap(MultiPlateSceneLayout& layout, const CameraState& cam, float aspect,
+    ImVec2 topCenter)
 {
     auto plates = layout.plateMapEntries();
-    if (plates.empty()) return 0.0f;
+    if (plates.empty()) return;
 
     glm::vec2 sceneMin = layout.sceneMinXZ();
     glm::vec2 sceneMax = layout.sceneMaxXZ();
     glm::vec2 sceneSize = sceneMax - sceneMin;
-    if (sceneSize.x <= 0.0f || sceneSize.y <= 0.0f) return 0.0f;
+    if (sceneSize.x <= 0.0f || sceneSize.y <= 0.0f) return;
 
     // ---- Re-derive the camera's ground-plane footprint --------------
     // Same camPos/right/up formulas as ViewportController::pan() and
@@ -61,10 +61,9 @@ float renderMultiPlateMinimap(MultiPlateSceneLayout& layout, const CameraState& 
     }
 
     // ---- Layout the overlay panel ------------------------------------
-    const ImVec2 mapSize(k_minimapWidth, k_minimapHeight);
-    const float pad = k_minimapMargin;
+    const ImVec2 mapSize(85.0f, 65.0f);
     const float innerPad = 5.0f;
-    ImVec2 mapPos(viewportTopLeft.x + pad, viewportTopLeft.y + avail.y - mapSize.y - pad);
+    ImVec2 mapPos(topCenter.x - mapSize.x * 0.5f, topCenter.y);
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(mapPos, ImVec2(mapPos.x + mapSize.x, mapPos.y + mapSize.y), IM_COL32(15, 15, 18, 195), 4.0f);
@@ -156,6 +155,4 @@ float renderMultiPlateMinimap(MultiPlateSceneLayout& layout, const CameraState& 
         dl->AddRectFilled(cellMin, cellMax, fill, 2.0f);
         dl->AddRect(cellMin, cellMax, border, 2.0f, 0, visible ? 1.8f : 1.0f);
     }
-
-    return mapSize.y + pad;
 }
