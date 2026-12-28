@@ -17,15 +17,27 @@
 // dev-iteration workflow, not replaced by this.
 // -----------------------------------------------------------------------
 
+#include "domain/ModelCache.h"
 #include "domain/Toolpath.h"
+#include "domain/Transform.h"
 #include "rootstock/core/IEventBus.h"
 
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace domain::v1 {
+
+    // A part as it was when it was sliced. It can be moved or deleted later.
+    struct SlicedPart
+    {
+        std::shared_ptr<Model> model;
+        Transform transform;
+        glm::vec3 color;
+    };
 
     class ToolpathStore
     {
@@ -36,12 +48,14 @@ namespace domain::v1 {
 
         // `name` is what the toolpath is of, for people: the build plate that
         // was sliced, or the G-code file. The toolpath view shows it.
-        void set(Toolpath toolpath, std::string name = {})
+        // `parts` is what was sliced. A G-code file has none.
+        void set(Toolpath toolpath, std::string name = {}, std::vector<SlicedPart> parts = {})
         {
             {
                 std::lock_guard<std::mutex> lock(m_mutex);
                 m_toolpath = std::move(toolpath);
                 m_name = std::move(name);
+                m_parts = std::move(parts);
             }
             // Published outside the lock — same reasoning as WorkspaceStore::commit():
             // a subscriber reacting to this event might itself call get(),
@@ -66,6 +80,12 @@ namespace domain::v1 {
             return m_name;
         }
 
+        std::vector<SlicedPart> parts() const
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            return m_parts;
+        }
+
         bool hasToolpath() const
         {
             std::lock_guard<std::mutex> lock(m_mutex);
@@ -76,6 +96,7 @@ namespace domain::v1 {
         mutable std::mutex m_mutex;
         std::optional<Toolpath> m_toolpath;
         std::string m_name;
+        std::vector<SlicedPart> m_parts;
         ports::IEventBus* m_eventBus = nullptr;
     };
 

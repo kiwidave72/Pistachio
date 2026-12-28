@@ -19,6 +19,7 @@
 
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -294,9 +295,11 @@ void ToolpathRibbonGLRender::updateChunkVisibility(const glm::mat4& viewProj)
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 }
 
-void ToolpathRibbonGLRender::setToolpath(const domain::v1::Toolpath& toolpath, const std::string& name)
+void ToolpathRibbonGLRender::setToolpath(const domain::v1::Toolpath& toolpath, const std::string& name,
+    std::vector<domain::v1::SlicedPart> parts)
 {
     m_name = name;
+    m_parts.set(std::move(parts));
     ensureGl();
     m_mesh.build(toolpath);
     m_visibleLayer = m_mesh.layerCount() - 1;   // default: show everything
@@ -386,10 +389,37 @@ void ToolpathRibbonGLRender::renderLineKindsPanel(ImVec2 topLeft)
     ImGui::EndChild();
 }
 
-void ToolpathRibbonGLRender::renderUI(ImVec2 topLeft, ImVec2 size)
+ImVec2 ToolpathRibbonGLRender::renderCheckboxes(ImVec2 topLeft)
+{
+    const bool hasParts = !m_parts.empty();
+
+    ImGui::SetCursorScreenPos(ImVec2(topLeft.x + 150.0f, topLeft.y + 8.0f));
+    bool showMesh = hasParts && m_showMesh;
+    ImGui::BeginDisabled(!hasParts);
+    if (ImGui::Checkbox("Show Mesh", &showMesh)) m_showMesh = showMesh;
+    ImGui::EndDisabled();
+    if (!hasParts && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("A G-code file has only the toolpath, not the parts");
+
+    ImGui::SameLine();
+    ImGui::Checkbox("Show Ribbon", &m_showRibbon);
+    const float right = ImGui::GetItemRectMax().x;
+
+    // Only changes how the mesh looks.
+    ImGui::SetCursorScreenPos(ImVec2(topLeft.x + 150.0f, topLeft.y + 30.0f));
+    ImGui::BeginDisabled(!showMesh);
+    ImGui::Checkbox("Solid Shading", &m_solidShading);
+    ImGui::EndDisabled();
+    if (!showMesh && hasParts && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("Tick Show Mesh first");
+    return ImVec2(right, ImGui::GetItemRectMax().y);
+}
+
+ImVec2 ToolpathRibbonGLRender::renderUI(ImVec2 topLeft, ImVec2 size)
 {
     // Beside the layer sliders and below the checkboxes.
     renderLineKindsPanel(ImVec2(topLeft.x + 72.0f, topLeft.y + 64.0f));
+    return renderCheckboxes(topLeft);
 }
 
 void ToolpathRibbonGLRender::render(uint32_t width, uint32_t height, const CameraState& camera, const ViewportRenderContext& ctx)
@@ -464,10 +494,28 @@ void ToolpathRibbonGLRender::render(uint32_t width, uint32_t height, const Camer
 
     m_plate.renderBeforeToolpath(m_plateShader, width, height, engineContext);
 
+    const bool showMesh = m_showMesh && !m_parts.empty();
+    if (showMesh && m_solidShading) m_parts.drawSolid(m_plateShader, engineContext, bed);
+
+    const bool isSeenFromBelow = isPlateSeenFromBelow(engineContext);
+    if (m_showRibbon) drawRibbon(mvp, isSeenFromBelow);
+
+    // What is see-through comes last, and the furthest first.
+    const bool showSeeThroughMesh = showMesh && !m_solidShading;
+    if (showSeeThroughMesh && isSeenFromBelow) m_parts.drawSeeThrough(m_plateShader, engineContext, bed);
+    m_plate.renderAfterToolpath(m_plateShader, width, height, engineContext, m_name);
+    if (showSeeThroughMesh && !isSeenFromBelow) m_parts.drawSeeThrough(m_plateShader, engineContext, bed);
+
+    glDisable(GL_DEPTH_TEST);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void ToolpathRibbonGLRender::drawRibbon(const glm::mat4& mvp, bool isSeenFromBelow)
+{
     // The lines are flat and have only a top side, so culling saves the ones
     // that face away. From below they would all be gone, while the plate is
     // see-through there to show them.
-    if (!isPlateSeenFromBelow(engineContext))
+    if (!isSeenFromBelow)
     {
         glEnable(GL_CULL_FACE);
         glCullFace(GL_BACK);
@@ -527,13 +575,6 @@ void ToolpathRibbonGLRender::render(uint32_t width, uint32_t height, const Camer
     updateChunkVisibility(mvp);
 
     glDisable(GL_CULL_FACE);   // don't leak state into whichever renderer runs next
-    m_plate.renderAfterToolpath(m_plateShader, width, height, engineContext, m_name);
-
-    glDisable(GL_DEPTH_TEST);
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-
-
-
 }
 
 GLuint ToolpathRibbonGLRender::getTexture() const

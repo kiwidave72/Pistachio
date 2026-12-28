@@ -219,10 +219,9 @@ public:
         m_activeRenderer->render(width, height, m_camera, ctx);
         return m_activeRenderer->getTexture();
     }
-    void renderActiveUI(ImVec2 topLeft, ImVec2 size)
+    ImVec2 renderActiveUI(ImVec2 topLeft, ImVec2 size)
     {
-        if (m_activeRenderer)
-            m_activeRenderer->renderUI(topLeft, size);
+        return m_activeRenderer ? m_activeRenderer->renderUI(topLeft, size) : topLeft;
     }
     // Renders the gizmo into its own small FBO, sized independently of
     // the main viewport. Caller displays it as a separate small

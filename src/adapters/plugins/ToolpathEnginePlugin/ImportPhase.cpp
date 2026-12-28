@@ -75,4 +75,19 @@ namespace kinetica {
         return result;
     }
 
+    std::vector<domain::v1::SlicedPart> ImportPhase::slicedParts(const domain::v1::BuildPlate* buildPlate) const
+    {
+        std::vector<domain::v1::SlicedPart> result;
+        if (!buildPlate || !buildPlate->visible) return result;
+
+        for (const auto& instance : buildPlate->modelInstances)
+        {
+            if (!instance || !instance->visible) continue;
+
+            auto model = m_modelCache.getModel(instance->modelHash);
+            if (model && model->mesh) result.push_back({ model, instance->transform, instance->color });
+        }
+        return result;
+    }
+
 } // namespace kinetica

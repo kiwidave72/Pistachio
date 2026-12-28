@@ -80,7 +80,9 @@ public:
     virtual const char* name() const = 0;
 
     virtual void render(uint32_t width, uint32_t height, const CameraState& camera, const ViewportRenderContext& ctx) = 0;
-    virtual void renderUI(ImVec2 topLeft, ImVec2 size) {}
+    // Controls over the picture. Returns the bottom right corner of the ones at
+    // the top, so that others can stay clear of them.
+    virtual ImVec2 renderUI(ImVec2 topLeft, ImVec2 size) { return topLeft; }
 
     virtual GLuint getTexture() const = 0;
     virtual RaycastHit raycast(const glm::vec3& origin, const glm::vec3& dir, const CameraState& camera) = 0;

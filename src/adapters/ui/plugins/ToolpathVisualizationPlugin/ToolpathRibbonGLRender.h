@@ -18,6 +18,7 @@
 #include "adapters/rendering/I3DViewportGLRender.h"
 #include "adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathLineKinds.h"
 #include "adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathPlate.h"
+#include "adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathParts.h"
 #include "adapters/ui/plugins/ToolpathVisualizationPlugin/ToolpathRibbonGLMesh.h"
 
 #include <memory>
@@ -46,7 +47,7 @@ public:
     const char* name() const override { return "Toolpath (ribbon)"; }
 
     void render(uint32_t width, uint32_t height, const CameraState& camera, const ViewportRenderContext& ctx) override;
-    void renderUI(ImVec2 topLeft, ImVec2 size) override;
+    ImVec2 renderUI(ImVec2 topLeft, ImVec2 size) override;
     GLuint getTexture() const override;
     RaycastHit raycast(const glm::vec3& origin, const glm::vec3& dir, const CameraState& camera) override;
 
@@ -55,8 +56,10 @@ public:
     // point a future "toolpath.updated" event handler would call.
     void loadToolpath(const std::string& path);
 
-    // `name` is written on the plinth of the build plate.
-    void setToolpath(const domain::v1::Toolpath& toolpath, const std::string& name = {});
+    // `name` is written on the plinth of the build plate. `parts` is what the
+    // toolpath was sliced from, if that is known.
+    void setToolpath(const domain::v1::Toolpath& toolpath, const std::string& name = {},
+        std::vector<domain::v1::SlicedPart> parts = {});
 
     // Where the bed size comes from (printer.Settings, bed.size.X and
     // bed.size.Y). Without it the bed is 350 x 350 mm.
@@ -71,6 +74,11 @@ private:
     // color, its description and a tickbox to show or hide it.
     void renderLineKindsPanel(ImVec2 topLeft);
 
+    // Show Mesh, Show Ribbon and Solid Shading. Returns their bottom right corner.
+    ImVec2 renderCheckboxes(ImVec2 topLeft);
+
+    void drawRibbon(const glm::mat4& mvp, bool isSeenFromBelow);
+
     void ensureGl();
     void ensureFramebuffer(uint32_t width, uint32_t height);
     glm::vec2 bedSize() const;
@@ -83,6 +91,12 @@ private:
     void resetOcclusionState();
 
     ToolpathPlate m_plate;
+    ToolpathParts m_parts;
+
+    // Kept when the toolpath changes.
+    bool m_showMesh = false;
+    bool m_showRibbon = true;
+    bool m_solidShading = false;   // otherwise the parts are see-through
     std::string m_name;
 
     const ports::IConfigPort* m_config = nullptr;

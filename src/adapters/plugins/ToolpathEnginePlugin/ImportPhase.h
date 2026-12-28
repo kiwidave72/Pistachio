@@ -22,6 +22,7 @@
 #include "domain/UnifiedGeometry.h"
 #include "domain/ModelCache.h"
 #include "domain/BuildPlate.h"
+#include "domain/ToolpathStore.h"
 #include "rootstock/core/IConfigPort.h"
 
 #include <vector>
@@ -36,6 +37,9 @@ namespace kinetica {
         }
 
         std::vector<domain::v1::UnifiedGeometry> run(domain::v1::BuildPlate* buildPlate);
+
+        // The parts that run() uses, for showing them with the toolpath.
+        std::vector<domain::v1::SlicedPart> slicedParts(const domain::v1::BuildPlate* buildPlate) const;
 
     private:
         domain::v1::ModelCache& m_modelCache;
