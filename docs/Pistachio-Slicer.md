@@ -991,9 +991,11 @@ Today stages 1 and 2 run together when Slice is pressed, and stage 3 does not ex
 
 ### A word for "slice"
 
-**From Dave:** the command to "slice" the build plate then needs a different word, because it makes toolpaths, and no G-code yet. No word is chosen.
+**From Dave:** the command to "slice" the build plate then needs a different word, because it makes toolpaths, and no G-code yet. It is **Generate Toolpaths** for now (**from Dave**, 28 December 2026).
 
-**Proposed:** **Plan**, as in "Plan plate". The flow would be Prepare (by itself), Plan, Export. The tooltip would still say "slice", for people who come from another slicer. Also considered: Generate paths (clear, but longer), Compile (sounds like programming) and Build (easily confused with the build plate). Until this is decided, the app and these documents say Slice.
+The app still says Slice, and so do these documents where they describe the app as it is. The flow becomes Prepare (by itself), Generate Toolpaths, Export. **Proposed:** the tooltip still says "slice", for people who come from another slicer.
+
+Also considered: Plan, Compile (sounds like programming) and Build (easily confused with the build plate).
 
 ## Order of work
 
@@ -1007,7 +1009,6 @@ The [BVH](#planned-bvh) can be done before or after these steps. Giving each too
 
 ## Open questions
 
-- Which word replaces Slice? See [above](#a-word-for-slice).
 - Which nozzle applies when there are several toolheads? A part does not say which toolhead prints it.
 - Should prepared results be saved to disk, so that opening a workspace is fast too? The proposal is to start in memory only.
 

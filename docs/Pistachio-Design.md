@@ -120,10 +120,11 @@ Preparing parts early, tighter arranging and the extra build plate views also ha
 
 These are about the whole app. [Profiles](Pistachio-Profiles.md#open-questions), [Settings](Pistachio-Settings.md#open-questions), [Slicer](Pistachio-Slicer.md#open-questions), [A/B testing](Pistachio-ABTesting.md#open-questions) and [Automation](Pistachio-Automation.md#open-questions) have their own.
 
+**Left for now (from Dave, 28 December 2026):** the first steps to a print, when Arrange runs, [parts that start above the plate](Pistachio-Slicer.md#known-gaps-in-the-built-phases), a window for the A/B test results, and the MCP server. Nothing is built for these until he comes back to them.
+
 - Should Arrange only run when it is asked for? Today it also runs when a workspace is opened or parts are added, see [Moving parts](Pistachio-Core.md#moving-parts). **Proposed:** yes, now that a location can be typed.
 - Are `pistachio_application` and `pistachio_application_ui` the final names for the two new plugins? See [Pistachio-Core](Pistachio-Core.md#splitting-slicercoreplugin).
 - Should the mesh cache belong to each workspace or to the whole application? See [Pistachio-Core](Pistachio-Core.md#mesh-cache-and-folder-scanner).
-- What do we call the command that slices a plate? See [Pistachio-Slicer](Pistachio-Slicer.md#a-word-for-slice).
 - Do we build the MCP server for testing next, and can it make changes from the start? See [Pistachio-Automation](Pistachio-Automation.md#a-smaller-first-version-for-testing).
 - Code comments in the slicing engine refer to a more detailed "design doc" that is not in this repository. Should it be added here?
 
@@ -137,4 +138,6 @@ These are about the whole app. [Profiles](Pistachio-Profiles.md#open-questions),
 | Does the default slicer ship as a plugin, or is it built in? | As a plugin, `pistachio_kinetica` |
 | Do we support every PrusaSlicer setting? | No. We want a better slicer, not a copy, and a table of what we support (**from Dave**). See [Pistachio-Settings](Pistachio-Settings.md) |
 | Where is the printer profile chosen? | In the project, one for each (**from Dave**): a printer, its toolheads and a print profile. See [The profile of a project](Pistachio-Profiles.md#the-profile-of-a-project) |
+| Is there one profile file for each type, or one for each profile? | One for each type, so all filaments are in one file (**from Dave**). See [How profiles are stored](Pistachio-Profiles.md#how-profiles-are-stored) |
+| What do we call the command that slices a plate? | **Generate Toolpaths**, for now (**from Dave**). The app still says Slice. See [Pistachio-Slicer](Pistachio-Slicer.md#a-word-for-slice) |
 | Is the filament fixed by the toolhead? | No. It comes with the toolhead, and a project can use another one (**from Dave**) |

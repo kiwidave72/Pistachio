@@ -58,7 +58,7 @@ They are all in the folder that the app starts in. Every file starts with a head
 - **A file that can't be used** (not valid JSON, no header, the wrong type, or a newer version) is left alone and never overwritten. The app uses the defaults, and the settings window says why.
 - **Code:** a plugin adds a file with `IConfigPort::registerFile()`, and the file has profiles if `firstProfiles` is not empty. The four profile files are registered in `PrinterSettings.cpp`.
 
-**One file for each type, not for each profile.** This is how Dave's "each type of profile needs to be a single file" was read.
+**One file for each type, not for each profile** (**from Dave**). All filaments are in one file, for example.
 
 ### In the settings window
 
@@ -125,6 +125,14 @@ They are saved with the project, by namespace and key:
 ```
 
 The settings get them with `IConfigPort::useOverrides()`. `getFrom()` still gives the value of the profile.
+
+### Filaments that affect the toolhead (Proposed)
+
+**From Dave:** some filaments affect the toolhead settings. Today they don't: picking another filament changes nothing in the toolhead profile or in the project's other choices.
+
+Dave's proposed solution for now, which is not final: **ask the user**. This may need a dialog with a table of the settings, with the name, the values, and what would be used or ignored.
+
+Still to work out: which toolhead settings a filament can hold, when the dialog comes up, and where the answer is kept. The project's overrides would be a natural place, because they leave both profiles as they are.
 
 **Current limits:** projects can't be renamed or deleted. Any toolhead can be picked for any printer. Nothing about the extruder, such as direct drive or Bowden, and retraction is in the toolhead yet.
 
@@ -401,7 +409,7 @@ After that: several toolheads (needs a toolhead for each part, and layers matche
 
 ## Open questions
 
-- How should a filament change the settings of its toolhead? **From Dave:** some filaments affect the toolhead settings. Today they don't: picking another filament changes nothing in the toolhead profile or in the project's other choices. To be decided later.
+- How should a filament change the settings of its toolhead? The [proposed solution](#filaments-that-affect-the-toolhead-proposed) is to ask the user.
 - Which filament is used for the A/B test? Today it is the one of the project's first toolhead, which is ABS by default, so Prusa's `Generic ABS`. Generic PLA is proposed. It does not matter for walls and solid layers, because the shrinkage is turned off.
 - Should Pistachio's own defaults change to the CORE One (bed 250 x 220 x 270, 0.4 mm nozzle)? The A/B tests now need this by hand or on the command line.
 - Should the profile files be in git? They are not ignored and not added yet.
