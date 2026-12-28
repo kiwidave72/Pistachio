@@ -159,7 +159,8 @@ private:
         ImFont* fontTitle = nullptr;
 
         // The tab of a file with profiles shows the values of one profile. The
-        // other tabs show the values in use.
+        // other tabs show the profiles in use, without what the project
+        // overrides, because that is not changed here.
         static std::map<std::string, std::string> s_profiles;   // type -> shown profile
         std::vector<ports::ProfileInfo> profiles;
         std::string profileId;
@@ -178,7 +179,8 @@ private:
 
         // ---- helpers ----
         auto getValue = [&](const ports::SettingInfo& s) {
-            return profileId.empty() ? m_config->get(s.ns, s.key) : m_config->getFrom(profileId, s.ns, s.key);
+            const std::string id = profileId.empty() ? profileUsedFor(s.ns) : profileId;
+            return id.empty() ? m_config->get(s.ns, s.key) : m_config->getFrom(id, s.ns, s.key);
             };
         auto setValue = [&](const ports::SettingInfo& s, const nlohmann::json& value) {
             if (profileId.empty()) m_config->set(s.ns, s.key, value);

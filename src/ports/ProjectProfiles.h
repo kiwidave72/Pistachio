@@ -5,7 +5,7 @@
 //
 // A project has one profile: a printer, a toolhead for each place that the
 // printer has, and a print profile. The filament comes with the toolhead, but
-// the project can use another one.
+// the project can use another one. It can also override single settings.
 // The settings follow it: after useProfile(), IConfigPort gives the values of
 // that printer, those toolheads and that print profile.
 // -----------------------------------------------------------------------
@@ -76,6 +76,47 @@ namespace ports {
         return profile;
     }
 
+    // The namespace of a setting for the toolhead in a place, or its filament:
+    // "slicer.toolheads.generalSettings" -> "slicer.toolheads.1.generalSettings".
+    // The other profiles have no places, and keep their namespace.
+    inline std::string namespaceInPlace(const std::string& ns, size_t place)
+    {
+        for (const std::string owned : { "slicer.toolheads.", "filament.Settings." })
+            if (ns.rfind(owned, 0) == 0) return owned + std::to_string(place) + "." + ns.substr(owned.size());
+        return ns;
+    }
+
+    // Null if the project does not override it.
+    inline nlohmann::json overrideOf(const domain::v1::ProjectProfile& profile, const std::string& ns, const std::string& key)
+    {
+        const auto settings = profile.overrides.find(ns);
+        if (settings == profile.overrides.end() || !settings->is_object()) return nullptr;
+        const auto value = settings->find(key);
+        return value != settings->end() ? *value : nlohmann::json(nullptr);
+    }
+
+    // Null removes the override.
+    inline void setOverride(domain::v1::ProjectProfile& profile, const std::string& ns, const std::string& key,
+        const nlohmann::json& value)
+    {
+        if (!value.is_null()) { profile.overrides[ns][key] = value; return; }
+        if (!profile.overrides.contains(ns)) return;
+        profile.overrides[ns].erase(key);
+        if (profile.overrides[ns].empty()) profile.overrides.erase(ns);
+    }
+
+    // The bed of a project, which does not have to be the one in use.
+    inline glm::vec2 bedSize(const IConfigPort& config, const domain::v1::ProjectProfile& profile)
+    {
+        const std::string printer = completeProfile(config, profile).printer;
+        const auto size = [&](const char* key)
+            {
+                const nlohmann::json value = overrideOf(profile, k_printerSettings, key);
+                return bedSizeSetting(value.is_null() ? config.getFrom(printer, k_printerSettings, key) : value, 350.0f);
+            };
+        return { size("bed.size.X"), size("bed.size.Y") };
+    }
+
     // The ids of the profiles that the project uses and that do not exist here,
     // with the filaments that are used.
     // A workspace from another computer can have them.
@@ -109,9 +150,10 @@ namespace ports {
         config.useProfiles(k_toolheadProfile, profile.toolheads);
         config.useProfiles(k_filamentProfile, filaments);
         config.useProfiles(k_printProfile, { profile.print });
+        config.useOverrides(profile.overrides);
     }
 
-    // The profile that the settings follow now.
+    // The profile that the settings follow now, without the overrides.
     inline domain::v1::ProjectProfile usedProfile(const IConfigPort& config)
     {
         const auto first = [&](const char* type)
@@ -120,7 +162,7 @@ namespace ports {
                 return used.empty() ? std::string{} : used.front();
             };
         domain::v1::ProjectProfile profile = completeProfile(config,
-            { first(k_printerProfile), config.profilesInUse(k_toolheadProfile), {}, first(k_printProfile) });
+            { first(k_printerProfile), config.profilesInUse(k_toolheadProfile), {}, first(k_printProfile), nlohmann::json::object() });
 
         const std::vector<std::string> filaments = config.profilesInUse(k_filamentProfile);
         for (size_t place = 0; place < profile.toolheads.size() && place < filaments.size(); ++place)

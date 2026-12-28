@@ -34,13 +34,17 @@ void BuildPlateViewport::renderView(bool inputEnabled)
     ImVec2 viewportTopLeft = ImGui::GetCursorScreenPos();
     ImVec2 avail = ImGui::GetContentRegionAvail();
 
-    // False over the parts panel and over any window in front of this one. Not
+    // False over the panels and over any window in front of this one. Not
     // blocked by an active item, because a part dragged from the panel is one.
     const bool viewHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
 
     uint32_t w = (uint32_t)avail.x, h = (uint32_t)avail.y;
-    // The plates and the overlays on the left go beside the parts panel.
-    const float panelWidth = m_parts.coveredWidth(avail);
+    // The profile panel goes beside the parts panel, and the plates and the
+    // overlays on the left go beside both. Together they leave room for the
+    // plates.
+    const float panelMaxWidth = avail.x * (m_profile.isOpen() && m_parts.isOpen() ? 0.36f : 0.6f);
+    const float partsWidth = m_parts.coveredWidth(panelMaxWidth, avail.y);
+    const float panelWidth = partsWidth + m_profile.coveredWidth(panelMaxWidth, avail.y);
     const ImVec2 besidePanel(viewportTopLeft.x + panelWidth, viewportTopLeft.y);
     const ImVec2 besideSize(avail.x - panelWidth, avail.y);
     m_views.setViewArea(avail.x, avail.y, panelWidth);
@@ -117,7 +121,8 @@ void BuildPlateViewport::renderView(bool inputEnabled)
 
     m_gizmo.render(controller, viewportTopLeft, avail, !m_views.isMultiPlateActive() && inputEnabled);
 
-    m_parts.render(viewportTopLeft, avail);
+    m_parts.render(viewportTopLeft, panelMaxWidth, avail.y);
+    m_profile.render(ImVec2(viewportTopLeft.x + partsWidth, viewportTopLeft.y), panelMaxWidth, avail.y);
 
     float minimapHeight = 0.0f;
     if (auto* layout = m_views.multiPlateLayout())

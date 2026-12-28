@@ -375,19 +375,19 @@ namespace {
         if (failed > 0) throw std::runtime_error(std::to_string(failed) + " model(s) could not be tested");
     }
 
-    // What the command line says instead of the profile in use, for this run.
+    // What the command line says instead of the project's profile, for this run.
     void changeProfile(ports::IConfigPort& config, const Options& options)
     {
-        if (options.nozzle > 0.0f) config.set(ports::k_toolheadSettings, "nozzle.size", options.nozzle);
+        if (options.nozzle > 0.0f) config.setForThisRun(ports::k_toolheadSettings, "nozzle.size", options.nozzle);
         if (options.layerHeight > 0.0f)
         {
-            config.set("slicer.Settings", "slicer.layerHeight", options.layerHeight);
-            config.set("slicer.Settings", "slicer.firstLayerHeight", options.layerHeight);
+            config.setForThisRun("slicer.Settings", "slicer.layerHeight", options.layerHeight);
+            config.setForThisRun("slicer.Settings", "slicer.firstLayerHeight", options.layerHeight);
         }
     }
 
     // The profile in use, which is the one of the plate's project.
-    void printProfile(const ports::IConfigPort& config, FILE* out)
+    void printProfile(const ports::IConfigPort& config, const nlohmann::json& overrides, FILE* out)
     {
         const auto name = [&](const char* type, const std::string& id)
             {
@@ -402,6 +402,9 @@ namespace {
             fprintf(out, ", T%zu %s with %s", place, name(ports::k_toolheadProfile, used.toolheads[place]).c_str(),
                 name(ports::k_filamentProfile, filaments[place]).c_str());
         fprintf(out, ", print %s\n", name(ports::k_printProfile, used.print).c_str());
+        for (const auto& [ns, settings] : overrides.items())
+            for (const auto& [key, value] : settings.items())
+                fprintf(out, "Changed for this project: %s %s = %s\n", ns.c_str(), key.c_str(), value.dump().c_str());
     }
 
     void run(core::Application& app, const Options& options, FILE* out)
@@ -440,7 +443,7 @@ namespace {
         const domain::v1::BuildPlate& plate = selectPlate(store, options.plate, out);
         const domain::v1::ProjectProfile profile = ports::profileOfPlate(store, plate.Id);
         ports::useProfile(app.config(), profile);
-        printProfile(app.config(), out);
+        printProfile(app.config(), profile.overrides, out);
         changeProfile(app.config(), options);
 
         const bool slicing = options.slice || !options.prusaGcode.empty() || !options.abFolder.empty();

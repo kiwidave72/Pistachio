@@ -22,7 +22,7 @@ namespace {
 
     glm::vec2 plateSize(const domain::v1::Project& project, const ports::IConfigPort& config)
     {
-        return ports::bedSize(config, ports::completeProfile(config, project.profile).printer);
+        return ports::bedSize(config, project.profile);
     }
 
 }
