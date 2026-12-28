@@ -91,7 +91,7 @@ Every slicer returns the same thing, a toolpath, so they can be compared, and on
 
 ## Rules that keep the future open (Proposed)
 
-We build the planar slicer first, without designing these out:
+We build the planar slicer first, for CoreXY printers with a single toolhead (**from Dave**), without designing these out:
 
 | Future need | What the toolpath and interfaces must not assume |
 | --- | --- |
@@ -107,10 +107,10 @@ Which slicer phases already carry over is in [Pistachio-Slicer](Pistachio-Slicer
 1. **Core** (done): split `SlicerCorePlugin` into a service plugin and a UI plugin, with interfaces that take a workspace, a command line that runs without the UI, and the current engine behind a slicing engine interface. See [Pistachio-Core](Pistachio-Core.md#splitting-slicercoreplugin). Opening several workspaces at once is not built.
 2. **Toolpath and G-code parser** (done, for PrusaSlicer's text G-code): load a G-code file into the existing viewer. See [Pistachio-Core](Pistachio-Core.md#g-code-in-the-3d-view).
 3. **PrusaSlicer plugin** (done): slice the same plate with both and compare them. Showing the comparison in the app is left. See [Pistachio-ABTesting](Pistachio-ABTesting.md).
-4. **Profiles** (done, for what the slicer needs so far): profiles that can be managed, and one for each project. See [Pistachio-Profiles](Pistachio-Profiles.md#order-of-work-single-toolhead).
+4. **Profiles** (done, for one CoreXY printer with a single toolhead): profiles that can be managed, and one for each project. See [Pistachio-Profiles](Pistachio-Profiles.md#order-of-work-single-toolhead).
 5. **Kinetica** (paused after bridges): finish the planar slicer, including G-code output, using the comparison to check it. See [Left to do](Pistachio-Slicer.md#left-to-do).
 6. **Library:** git repositories, changed files and duplicates.
-7. **Later:** non-planar, 5-axis, twin gantry, CAD.
+7. **Later:** non-planar, 5-axis, twin gantry, CAD. Each new type of printer gets its own plugin (**from Dave**).
 
 Automatic tests, an MCP server and a hub for several machines have their own order of work in [Pistachio-Automation](Pistachio-Automation.md#order-of-work). Where they fit in this list is not decided.
 
@@ -140,4 +140,5 @@ These are about the whole app. [Profiles](Pistachio-Profiles.md#open-questions),
 | Where is the printer profile chosen? | In the project, one for each (**from Dave**): a printer, its toolheads and a print profile. See [The profile of a project](Pistachio-Profiles.md#the-profile-of-a-project) |
 | Is there one profile file for each type, or one for each profile? | One for each type, so all filaments are in one file (**from Dave**). See [How profiles are stored](Pistachio-Profiles.md#how-profiles-are-stored) |
 | What do we call the command that slices a plate? | **Generate Toolpaths**, for now (**from Dave**). The app still says Slice. See [Pistachio-Slicer](Pistachio-Slicer.md#a-word-for-slice) |
+| Does one plugin support every type of printer? | No. Ours is for a CoreXY printer with a single toolhead, and another type gets another plugin (**from Dave**). Which part of the slicer that plugin covers is open. See [One plugin for each type of printer](Pistachio-Slicer.md#one-plugin-for-each-type-of-printer) |
 | Is the filament fixed by the toolhead? | No. It comes with the toolhead, and a project can use another one (**from Dave**) |

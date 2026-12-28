@@ -24,13 +24,15 @@ PrusaSlicer 3.0.0-beta1 saves 362 settings for the Prusa CORE One profile of the
 | Plan (proposed) | Settings | Meaning |
 | --- | --- | --- |
 | **Done** | 18 | Nothing more is planned |
-| **First print** | 65 | Needed before Kinetica can make a print |
-| **Better print** | 145 | For good quality, after the first print |
+| **First print** | 95 | Needed before Kinetica can make a print |
+| **Better print** | 115 | For good quality, after the first print |
 | **Several tools** | 42 | Comes with several toolheads |
 | **If asked for** | 50 | Only when somebody needs it |
 | **Leave out** | 42 | Pistachio does not need it, because it works in another way |
 
 The first of the "First print" settings, for extrusion amounts, speeds, temperatures and fan, are worked out in [Left to do](Pistachio-Slicer.md#left-to-do).
+
+Accelerations and the limits of the printer, 30 settings, moved from "Better print" to "First print" after Dave asked to look at the physics of moving a toolhead. We would only need a few of them.
 
 A plan covers what a setting does. It does not mean that Pistachio gets a setting for it: many of them should be worked out by the slicer.
 
@@ -158,7 +160,7 @@ Every setting is in here once. The number after a heading is how many settings i
 | Slower over overhangs | No | Better print | `enable_dynamic_overhang_speeds`, `overhang_speed_0`, `overhang_speed_1`, `overhang_speed_2`, `overhang_speed_3` | Needs overhanging walls to be found |
 | Speed above a raft or support | No | Better print | `first_layer_speed_over_raft`, `first_layer_acceleration_over_raft`, `over_support_interface_speed`, `over_support_interface_acceleration` | Comes with supports |
 | Speed limits of a filament | No | If asked for | `filament_infill_max_speed`, `filament_infill_max_crossing_speed` |  |
-| Acceleration | No | Better print | `default_acceleration`, `perimeter_acceleration`, `external_perimeter_acceleration`, `infill_acceleration`, `solid_infill_acceleration`, `top_solid_infill_acceleration`, `bridge_acceleration`, `first_layer_acceleration`, `travel_acceleration`, `travel_short_distance_acceleration` | A first print can use what the printer has set. **Ours.** One quality choice, and not ten numbers |
+| Acceleration | No | First print | `default_acceleration`, `perimeter_acceleration`, `external_perimeter_acceleration`, `infill_acceleration`, `solid_infill_acceleration`, `top_solid_infill_acceleration`, `bridge_acceleration`, `first_layer_acceleration`, `travel_acceleration`, `travel_short_distance_acceleration` | **Ours.** Ask for a few, such as outer walls, other lines and travel, and work out the rest. See [Acceleration and smooth motion](Pistachio-Slicer.md#acceleration-and-smooth-motion) |
 
 ### Travel and retraction (20)
 
@@ -225,7 +227,7 @@ PrusaSlicer 3.0 keeps these in the print profile. Ours belong to the toolhead, b
 | Start, end and layer G-code | No | First print | `start_gcode`, `end_gcode`, `before_layer_gcode`, `layer_gcode`, `start_filament_gcode`, `end_filament_gcode`, `autoemit_temperature_commands` |  |
 | Other custom G-code | No | If asked for | `between_objects_gcode`, `color_change_gcode`, `pause_print_gcode`, `template_custom_gcode`, `gcode_substitutions`, `post_process` |  |
 | Offset in Z | No | First print | `z_offset` |  |
-| Speed and acceleration limits | No | Better print | `machine_limits_usage`, `machine_max_acceleration_e`, `machine_max_acceleration_extruding`, `machine_max_acceleration_retracting`, `machine_max_acceleration_travel`, `machine_max_acceleration_x`, `machine_max_acceleration_y`, `machine_max_acceleration_z`, `machine_max_feedrate_e`, `machine_max_feedrate_x`, `machine_max_feedrate_y`, `machine_max_feedrate_z`, `machine_max_jerk_e`, `machine_max_jerk_x`, `machine_max_jerk_y`, `machine_max_jerk_z`, `machine_max_junction_deviation`, `machine_min_extruding_rate`, `machine_min_travel_rate`, `silent_mode` | **Ours.** Limits for each [motion system](Pistachio-Profiles.md#one-shape-for-all-four-printer-styles), so that rotary axes and a second gantry fit in |
+| Speed and acceleration limits | No | First print | `machine_limits_usage`, `machine_max_acceleration_e`, `machine_max_acceleration_extruding`, `machine_max_acceleration_retracting`, `machine_max_acceleration_travel`, `machine_max_acceleration_x`, `machine_max_acceleration_y`, `machine_max_acceleration_z`, `machine_max_feedrate_e`, `machine_max_feedrate_x`, `machine_max_feedrate_y`, `machine_max_feedrate_z`, `machine_max_jerk_e`, `machine_max_jerk_x`, `machine_max_jerk_y`, `machine_max_jerk_z`, `machine_max_junction_deviation`, `machine_min_extruding_rate`, `machine_min_travel_rate`, `silent_mode` | **Ours.** Limits for each [motion system](Pistachio-Profiles.md#printer-types), so that rotary axes and a second gantry fit in. For the first print, only the largest speed and acceleration |
 | Print parts one after the other | No | If asked for | `complete_objects`, `extruder_clearance_height`, `extruder_clearance_radius` | **Ours.** Check for collisions with the real shape of the toolhead |
 | Smaller or smoother G-code | No | Better print | `arc_fitting`, `gcode_resolution`, `binary_gcode` |  |
 | Extra information in the file | No | If asked for | `gcode_comments`, `gcode_label_objects`, `remaining_times`, `thumbnails`, `thumbnails_format`, `output_filename_format`, `stuck_filament_detection` |  |

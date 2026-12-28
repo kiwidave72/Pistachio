@@ -16,6 +16,8 @@ Instead, Kinetica converts geometry into machine-independent motion representati
 
 The planar slicer runs today, up to walls, infill, solid layers and bridges. It does not write G-code yet. [Pipeline Overview](#pipeline-overview) lists what is built, and [Left to do](#left-to-do) what is not.
 
+It is for CoreXY printers with a single toolhead. Another type of printer gets a plugin of its own (**from Dave**), see [One plugin for each type of printer](#one-plugin-for-each-type-of-printer).
+
 Sections marked **Proposed** are not decided yet.
 
 The architecture follows a compiler-style pipeline:
@@ -174,6 +176,7 @@ Phases 0 to 5R never look at the nozzle. 6c runs inside the same step as 6b in t
 | --- | --- |
 | Extrusion amounts | Every line has a placeholder today. The amount follows from line width, layer height and filament diameter |
 | Speeds | The settings exist, but the toolpath has no speeds |
+| Acceleration | There is no setting yet. See [Acceleration and smooth motion](#acceleration-and-smooth-motion) |
 | Travel moves and retraction (phase 7) | Paths are not connected yet, and their order is not planned |
 | Seams | Every wall starts wherever its outline starts |
 | Skirt or brim (6e) | Primes the nozzle and helps parts stick |
@@ -209,7 +212,7 @@ A file that can be printed also needs travel moves with retraction, start and en
 | Walls of variable width | PrusaSlicer's profile uses them by default (Arachne). The A/B test turns them off |
 | More infill types | Only straight lines exist |
 
-**To print with several tools or colors**
+**To print with several tools or colors**, which is another type of printer than the CoreXY plugin is for
 
 | What | Why |
 | --- | --- |
@@ -696,7 +699,7 @@ Convert:
 Sharp corners
 ```
 
-into smoother motion.
+into smoother motion. See [Acceleration and smooth motion](#acceleration-and-smooth-motion).
 
 ### Extrusion Planning
 
@@ -706,6 +709,33 @@ Adjust:
 Flow
 Speed
 ```
+
+### Acceleration and smooth motion
+
+**From Dave, 28 December 2026:** when we start on extruding filament, we need to look at the physics of moving a toolhead: accelerating, slowing down, and making these changes smooth.
+
+**How printers and slicers do it today.** The slicer sets the limits, and the firmware of the printer plans the real motion:
+
+| Who | What it does |
+| --- | --- |
+| Firmware | Ramps each move up to its speed and down again at a constant acceleration, and looks ahead to choose the speed for each corner: gentle ones stay fast, sharp ones slow down. [Klipper describes it well](https://www.klipper3d.org/Kinematics.html). Prusa's [settings for the CORE One firmware](https://github.com/prusa3d/Prusa-Firmware-Buddy/blob/master/include/marlin/Configuration_COREONE.h) are of the same kind: a maximum acceleration, a corner limit (junction deviation), and S-curve acceleration turned off |
+| Firmware | **Input shaping** cancels the vibration that these changes cause. [Prusa has it for the CORE One](https://help.prusa3d.com/article/input-shaper-core-one-mk4-s-mk3-9-s-mk3-5-s-xl-mini_451816) |
+| Firmware | **Pressure advance** changes how the filament is pushed while the head speeds up and slows down, so that corners don't bulge. In Prusa's firmware it is set with [`M572`](https://help.prusa3d.com/article/pressure-advance_814986) |
+| PrusaSlicer | Sets a speed and an acceleration for each kind of line, such as outer walls, infill, bridges and the first layer. It writes the acceleration to the G-code when it changes (`M204`) |
+| PrusaSlicer | Knows the limits of the printer. It uses them to estimate the print time, and can also write them to the G-code |
+| PrusaSlicer | Has a [pressure equalizer](https://help.prusa3d.com/article/pressure-equalizer_331504), which changes the speed to soften sudden changes in flow between lines |
+
+So G-code only has a target speed for each move. How the head gets there is up to the printer.
+
+**Proposed for Pistachio**, in this order:
+
+1. **Do the same.** The toolpath gets a speed and an acceleration for each line, within the limits of the printer, toolhead and filament. The firmware does the smoothing.
+2. **A motion model of our own**, which works out the real speed along the path as the firmware would. The print time and the minimum layer time need it: on a small part the head often does not reach the speed that was asked for. It can be checked against PrusaSlicer's time estimate.
+3. **Plan with the model.** Round corners a little within a set tolerance, order lines so that the head stops less, and keep the flow even. This is where Pistachio can do better than PrusaSlicer. Non-planar and multi-axis printing need it more, because limits for each axis alone don't say how fast the nozzle can follow a curve while it tilts.
+
+**On a CoreXY printer** two motors move the head together: one follows X + Y and the other X - Y. On a diagonal move, one motor does all the work and turns 1.4 times as fast as on a straight move at the same speed. The model has to know this if it checks the motors and not only the head.
+
+**Settings:** ask for a few accelerations and work out the rest, see [Pistachio-Settings](Pistachio-Settings.md#speed-and-acceleration-40). Where each limit is kept is in [the profile model](Pistachio-Profiles.md#the-profile-model).
 
 ## Deliverables
 
@@ -852,6 +882,29 @@ Example:
 ```text
 X,Y,Z,E,F,T
 ```
+
+---
+
+# One plugin for each type of printer
+
+**From Dave, 28 December 2026:** the slicer and profile for a single toolhead are for a **CoreXY** style printer, and our plugin only supports that. Another type of printer gets another plugin. The Prusa CORE One of the [A/B tests](Pistachio-Profiles.md#the-ab-test-profile) is a CoreXY printer.
+
+Which part the plugin for a printer type covers is not decided.
+
+**Proposed split:**
+
+| Phases | Where | Why |
+| --- | --- | --- |
+| 0 to 6: from the mesh to walls, infill, solid layers, supports, and skirt or brim | Shared | They work with the shape of the part and the width of a line, and not with how the printer moves |
+| 7 to 9: motion planning, motion checks and G-code | One plugin for each printer type | They depend on the axes, the limits and the firmware |
+
+What the code says about this:
+
+- **Phases 0 to 6c fit.** None of them knows the type of printer today. Phases 7 to 9 are not built, so nothing has to be taken apart.
+- **It needs a new interface.** `ports::ISlicingEngine` covers the whole way from plate to toolpath, and `pistachio_kinetica` has all the phases in one plugin. Plugins can't link to each other, so the shared phases either stay in `pistachio_kinetica` and hand their toolpath to a printer plugin through an interface in `src/ports`, or become a library that each plugin is built with.
+- **Something has to choose the plugin.** Today [the last engine that registers itself is used](Pistachio-Core.md#calls-and-events-proposed). The printer profile would need a printer type.
+- **It only holds for flat layers.** Phases 3 to 6c assume them, see [Non-Planar and Multi-Axis](#non-planar-and-multi-axis). A 5-axis printer needs other versions of these phases, or a bend step around them.
+- **Several toolheads reach into the shared phases too.** The nozzle sets the width of walls and infill, so each part must know its toolhead before phase 6.
 
 ---
 
@@ -1009,6 +1062,7 @@ The [BVH](#planned-bvh) can be done before or after these steps. Giving each too
 
 ## Open questions
 
+- Which part does the plugin for a printer type cover? See [the proposed split](#one-plugin-for-each-type-of-printer).
 - Which nozzle applies when there are several toolheads? A part does not say which toolhead prints it.
 - Should prepared results be saved to disk, so that opening a workspace is fast too? The proposal is to start in memory only.
 

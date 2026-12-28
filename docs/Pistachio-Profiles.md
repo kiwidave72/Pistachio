@@ -9,7 +9,7 @@ How Pistachio describes a printer, its toolheads, the filament and the print set
 **From Dave:**
 
 - Support printers with a single toolhead, several toolheads, extra axes, and several gantries.
-- Start with the single toolhead.
+- Start with the single toolhead, on a CoreXY style printer. Our plugin only supports that, and another type of printer gets another plugin. See [One plugin for each type of printer](Pistachio-Slicer.md#one-plugin-for-each-type-of-printer).
 - Use PrusaSlicer for A/B testing, with an adapter that bridges the two ways of storing profiles.
 - A/B test with the Prusa CORE One profile `preset-printer-coreone-oak.yaml` from PrusaSlicer 3.0.0-beta1.
 - Pass Prusa's profiles through and rely on them by default. When Pistachio implements a setting, the adapter gets an explicit override for it.
@@ -142,10 +142,10 @@ Four kinds of profile, so that each can be changed on its own:
 
 | Profile | Holds |
 | --- | --- |
-| Printer | Bed, motion systems, which toolheads are mounted and where, G-code flavor, start and end G-code |
+| Printer | Type of printer, bed, motion systems with their maximum speed and acceleration, which toolheads are mounted and where, G-code flavor, start and end G-code |
 | Toolhead (**from Dave**) | Extruder and retraction, hot end, nozzle, max flow, line width %, speeds %, and the filament assigned to it |
-| Filament | Type, color, diameter, nozzle and bed temperature, cooling, max flow |
-| Print | Layer heights, walls, top and bottom layers, infill, max speed |
+| Filament | Type, color, diameter, nozzle and bed temperature, cooling, max flow, pressure advance |
+| Print | Layer heights, walls, top and bottom layers, infill, max speed, and a few accelerations |
 
 ```text
 Printer
@@ -156,21 +156,25 @@ Print
 
 - **The printer says where a toolhead is mounted:** its number (T0, T1), its offset, and which motion system carries it. The toolhead profile says what it is. So the same toolhead can be used on two printers, or twice on one. The number of toolheads is built, the offset and motion system are not.
 - **The filament is assigned to the toolhead**, and a project can replace it for one place. Two identical toolheads can then share a profile and still print different colors.
+- **Speed and acceleration:** the printer has the limits, and the print profile what is wanted within them. See [Acceleration and smooth motion](Pistachio-Slicer.md#acceleration-and-smooth-motion).
+- **Pressure advance** depends on the nozzle too: Prusa uses another value for each nozzle size. So it is one of the settings where [the filament and the toolhead](#filaments-that-affect-the-toolhead-proposed) meet.
 - **Changing a nozzle** means picking another toolhead profile, for example "Stealthburner 0.4" or "Stealthburner 0.6".
 - The project stores which printer, toolheads and print profile it uses, and any filaments it replaces.
 
-### One shape for all four printer styles
+### Printer types
 
-A printer has a list of **motion systems** and a list of **toolheads**. A motion system is a set of axes that move together. Each toolhead rides on one motion system.
+**From Dave:** each type of printer gets its own plugin, and the one we have is for a CoreXY printer with a single toolhead. So one plugin does not have to handle every row of the table below.
 
-| Style | Motion systems | Toolheads |
+**Proposed:** the profile files still describe all types in the same way, so that the settings window, the projects and the shared slicing phases don't need a version for each. A printer has a list of **motion systems** and a list of **toolheads**. A motion system is a set of axes that move together. Each toolhead rides on one motion system.
+
+| Type | Motion systems | Toolheads |
 | --- | --- | --- |
-| Single toolhead | 1, with X Y Z | 1 |
+| Single toolhead, CoreXY (the plugin we have) | 1, with X Y Z | 1 |
 | Several toolheads (tool changer) | 1, with X Y Z | 2 or more |
 | Multi-axis | 1, with X Y Z and rotary axes such as A and B | 1 or more |
 | Several gantries | 2 or more | 1 or more on each |
 
-The first version uses the lists, but refuses a profile that does not have exactly one motion system with X Y Z, and one toolhead. More styles can then be added without changing the code that reads it.
+The printer profile says which type it is, and that chooses the plugin. The CoreXY plugin refuses any other type, and a profile that does not have exactly one motion system with X Y Z, and one toolhead. Neither the type nor the check is built: today the number of toolheads can be set to 16, and slicing uses the first one.
 
 Left for later: rotary axes that turn the bed and not the tool, axes shared by two gantries, and collision shapes.
 
@@ -405,7 +409,7 @@ No PrusaSlicer setting was found for several gantries or rotary axes, so those p
 
 Comparing the two slicers is in [Pistachio-ABTesting](Pistachio-ABTesting.md). Running PrusaSlicer and reading its G-code were steps 2 and 3 of the order of work in [Pistachio-Design](Pistachio-Design.md#order-of-work-proposed), and are done.
 
-After that: several toolheads (needs a toolhead for each part, and layers matched by height), then several gantries and multi-axis.
+After that, each with [a plugin of its own](Pistachio-Slicer.md#one-plugin-for-each-type-of-printer) (**from Dave**): several toolheads (needs a toolhead for each part, and layers matched by height), then several gantries and multi-axis.
 
 ## Open questions
 
