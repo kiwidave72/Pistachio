@@ -119,19 +119,22 @@ void BuildPlateViewport::renderView(bool inputEnabled)
         controller.pan(delta.x, delta.y);
     }
 
-    m_gizmo.render(controller, viewportTopLeft, avail, !m_views.isMultiPlateActive() && inputEnabled);
+    // In the bottom left corner, next to the parts panel.
+    const float gizmoMargin = 14.0f;
+    const ImVec2 gizmoTopLeft(besidePanel.x + gizmoMargin,
+        besidePanel.y + besideSize.y - gizmoMargin - CameraGizmoOverlay::k_size);
+    m_gizmo.render(controller, gizmoTopLeft, !m_views.isMultiPlateActive() && inputEnabled);
 
     m_parts.render(viewportTopLeft, panelMaxWidth, avail.y);
     m_profile.render(ImVec2(viewportTopLeft.x + partsWidth, viewportTopLeft.y), panelMaxWidth, avail.y);
 
-    float minimapHeight = 0.0f;
-    if (auto* layout = m_views.multiPlateLayout())
-        minimapHeight = renderMultiPlateMinimap(*layout, controller.camera(), m_views.aspect(), besidePanel, besideSize);
-
-    const ImVec2 layerControlsEnd = renderLayerControls(besidePanel, besideSize, minimapHeight);
+    const ImVec2 layerControlsEnd = renderLayerControls(besidePanel, besideSize,
+        gizmoMargin + CameraGizmoOverlay::k_size);
     renderHiddenPlateMessage(besidePanel, besideSize);
-    renderViewToggle(besidePanel, besideSize, layerControlsEnd);
-    renderNotice(besidePanel, besideSize);
+    const ImVec2 toggleEnd = renderViewToggle(besidePanel, besideSize, layerControlsEnd);
+    if (auto* layout = m_views.multiPlateLayout())
+        renderMultiPlateMinimap(*layout, controller.camera(), m_views.aspect(), ImVec2(toggleEnd.x, toggleEnd.y + 8.0f));
+    renderNotice(besidePanel, besideSize, ImVec2(gizmoTopLeft.x + CameraGizmoOverlay::k_size, gizmoTopLeft.y));
 
     // Not a widget for ImGui, so IsAnyItemHovered() does not know about it.
     const bool onMoveHandle = m_moveGizmo.render(m_views, m_actions, viewportTopLeft, avail, inputEnabled);
@@ -258,9 +261,9 @@ void BuildPlateViewport::renderHiddenPlateMessage(ImVec2 viewportTopLeft, ImVec2
 
 // Top centre: switches between one plate and all plates. Named after the view
 // that a click goes to.
-void BuildPlateViewport::renderViewToggle(ImVec2 viewportTopLeft, ImVec2 avail, ImVec2 layerControlsEnd)
+ImVec2 BuildPlateViewport::renderViewToggle(ImVec2 viewportTopLeft, ImVec2 avail, ImVec2 layerControlsEnd)
 {
-    if (!m_views.ready()) return;
+    if (!m_views.ready()) return ImVec2(viewportTopLeft.x + avail.x * 0.5f, viewportTopLeft.y);
 
     const char* toMulti = ICON_FA_TH "  Multi view";
     const char* toSingle = ICON_FA_SQUARE "  Single view";
@@ -288,10 +291,11 @@ void BuildPlateViewport::renderViewToggle(ImVec2 viewportTopLeft, ImVec2 avail, 
 
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip(showingAll ? "Show only the current build plate" : "Show all build plates");
+    return ImVec2(topLeft.x + size.x * 0.5f, topLeft.y + size.y);
 }
 
 // What the last arrange did to other plates, bottom centre, with an X.
-void BuildPlateViewport::renderNotice(ImVec2 viewportTopLeft, ImVec2 avail)
+void BuildPlateViewport::renderNotice(ImVec2 viewportTopLeft, ImVec2 avail, ImVec2 gizmoTopRight)
 {
     const std::string& notice = m_actions.notice();
     if (notice.empty()) return;
@@ -300,8 +304,10 @@ void BuildPlateViewport::renderNotice(ImVec2 viewportTopLeft, ImVec2 avail)
     const float closeWidth = ImGui::GetFrameHeight();
     const ImVec2 textSize = ImGui::CalcTextSize(notice.c_str());
     const ImVec2 size(textSize.x + closeWidth + padding * 3.0f, textSize.y + padding * 2.0f);
-    const ImVec2 topLeft(viewportTopLeft.x + (avail.x - size.x) * 0.5f,
+    ImVec2 topLeft(viewportTopLeft.x + (avail.x - size.x) * 0.5f,
         viewportTopLeft.y + avail.y - size.y - padding);
+    // In a narrow window, go above the camera gizmo.
+    if (topLeft.x < gizmoTopRight.x + padding) topLeft.y = gizmoTopRight.y - size.y - padding;
 
     ImDrawList* drawList = ImGui::GetWindowDrawList();
     drawList->AddRectFilled(topLeft, ImVec2(topLeft.x + size.x, topLeft.y + size.y), IM_COL32(20, 20, 24, 225), 4.0f);
@@ -313,7 +319,7 @@ void BuildPlateViewport::renderNotice(ImVec2 viewportTopLeft, ImVec2 avail)
 }
 
 // Only shown for a renderer that has layers, such as the toolpath view.
-ImVec2 BuildPlateViewport::renderLayerControls(ImVec2 topLeft, ImVec2 avail, float minimapHeight)
+ImVec2 BuildPlateViewport::renderLayerControls(ImVec2 topLeft, ImVec2 avail, float bottomSpace)
 {
     ViewportController& controller = m_views.controller();
     if (controller.activeLayerCount() <= 0) return topLeft;
@@ -326,8 +332,8 @@ ImVec2 BuildPlateViewport::renderLayerControls(ImVec2 topLeft, ImVec2 avail, flo
     int endLayer = controller.activeVisibleLayerEnd();
 
     ImVec2 scrubPos(topLeft.x + 8.0f, topLeft.y + 8.0f);
-    // Stop above the minimap in the bottom-left corner.
-    ImVec2 scrubSize(20.0f, (std::max)(avail.y - 16.0f - minimapHeight, 40.0f));
+    // Stop above the camera gizmo in the bottom left corner.
+    ImVec2 scrubSize(20.0f, (std::max)(avail.y - 16.0f - bottomSpace, 40.0f));
 
     ImGui::SetCursorScreenPos(scrubPos);
     ImGui::VSliderInt("##layerStart", scrubSize, &startLayer, 0, maxLayer, "%d");

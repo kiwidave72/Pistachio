@@ -7,13 +7,9 @@
 #include <cmath>
 #include <cstdint>
 
-void CameraGizmoOverlay::render(ViewportController& controller, ImVec2 viewportTopLeft, ImVec2 avail, bool orbitAllowed)
+void CameraGizmoOverlay::render(ViewportController& controller, ImVec2 gizmoScreenPos, bool orbitAllowed)
 {
-    const uint32_t gizmoSize = 100;   // hit-test/projection area only now -- see below
-    const float pad = 14.0f;
-    ImVec2 gizmoScreenPos(
-        viewportTopLeft.x + avail.x - gizmoSize - pad,
-        viewportTopLeft.y + pad);
+    const uint32_t gizmoSize = (uint32_t)k_size;   // hit-test/projection area only now -- see below
     ImVec2 gizmoCentre(gizmoScreenPos.x + gizmoSize * 0.5f, gizmoScreenPos.y + gizmoSize * 0.5f);
 
     // Still rendered (updates the gizmo's internal view/proj matrices,
