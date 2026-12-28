@@ -487,10 +487,12 @@ public:
         }
     }
 
-    // Where the dragged parts have to go in the workspace. They stay where they
-    // are drawn until the layout is created again.
-    std::vector<ports::PartMove> finishDrag()
+    // Where the dragged parts would go in the workspace if the drag ended now.
+    // Empty if nothing is being dragged.
+    std::vector<ports::PartMove> dragMoves() const
     {
+        if (m_dragTargets.empty()) return {};
+
         std::vector<ports::PartMove> moves;
         for (auto& p : m_plates)
             for (auto& part : p.parts)
@@ -502,6 +504,14 @@ public:
                 moves.push_back({ part.id, plate->plateId, part.currentPosition()
                     + offsetBetween(p.instanceRenderCenter, plate->instanceRenderCenter) });
             }
+        return moves;
+    }
+
+    // Returns the moves for the workspace. The parts stay where they are drawn
+    // until the layout is created again.
+    std::vector<ports::PartMove> finishDrag()
+    {
+        auto moves = dragMoves();
         m_dragTargets.clear();
         return moves;
     }

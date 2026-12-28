@@ -108,6 +108,9 @@ namespace ports {
         // exist are skipped.
         virtual void moveParts(domain::v1::WorkspaceStore& store, const std::vector<PartMove>& moves) = 0;
 
+        // The name in the lists. Several parts can have the same one.
+        virtual void renamePart(domain::v1::WorkspaceStore& store, const std::string& instanceId, const std::string& name) = 0;
+
         // Shows or hides a part. A hidden part is not drawn and not sliced, but
         // keeps its place on the plate, also when arranging.
         virtual void setPartVisible(domain::v1::WorkspaceStore& store, const std::string& instanceId, bool visible) = 0;

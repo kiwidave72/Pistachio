@@ -1,6 +1,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.h"
 
 #include "adapters/loaders/StlLoaderAdapter.h"
+#include "domain/PlateFit.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -38,6 +39,41 @@ namespace {
         ImGui::Spacing();
     }
 
+    template<typename Visit>
+    void forEachPlate(const domain::v1::WorkspaceStore& workspace, Visit visit)
+    {
+        workspace.read([&](const domain::v1::Workspace& ws)
+            {
+                for (const auto* project : ws.projects)
+                {
+                    if (!project) continue;
+                    for (const auto* plate : project->buildPlates)
+                        if (plate) visit(*plate);
+                }
+            });
+    }
+
+    // Null if there is none. Only use the pointers briefly, see INavigation.
+    const domain::v1::BuildPlate* findPlate(const domain::v1::WorkspaceStore& workspace, const std::string& id)
+    {
+        const domain::v1::BuildPlate* found = nullptr;
+        forEachPlate(workspace, [&](const domain::v1::BuildPlate& plate) { if (plate.Id == id) found = &plate; });
+        return found;
+    }
+
+    // The part and the plate it is on.
+    std::pair<const domain::v1::ModelInstance*, const domain::v1::BuildPlate*> findPart(
+        const domain::v1::WorkspaceStore& workspace, const std::string& id)
+    {
+        std::pair<const domain::v1::ModelInstance*, const domain::v1::BuildPlate*> found{ nullptr, nullptr };
+        forEachPlate(workspace, [&](const domain::v1::BuildPlate& plate)
+            {
+                for (const auto& instance : plate.modelInstances)
+                    if (instance && instance->id == id) found = { instance.get(), &plate };
+            });
+        return found;
+    }
+
 } // namespace
 
 void PartsPanel::render(ImVec2 topLeft, float maxWidth, float height)
@@ -47,22 +83,22 @@ void PartsPanel::render(ImVec2 topLeft, float maxWidth, float height)
     m_panel.end();
 }
 
-// Tree on top, then properties, then the preview.
+// Tree on top, then properties, then the preview. The tree gets the height that
+// the other two leave, and they get smaller in a low window.
 void PartsPanel::renderSplitView()
 {
     const float splitterH = 6.0f;
-    const float minTree = 60.0f;
+    const float minTree = 140.0f;
     const float minProps = 60.0f;
     const float minPreview = 60.0f;
-    const float avail = ImGui::GetContentRegionAvail().y;
+    const float avail = ImGui::GetContentRegionAvail().y - splitterH * 2;
 
-    // Clamp tree height
-    m_treeHeight = ImClamp(m_treeHeight, minTree, avail - minProps - minPreview - splitterH * 2);
-    // Clamp preview height
-    m_previewHeight = ImClamp(m_previewHeight, minPreview, avail - m_treeHeight - minProps - splitterH * 2);
+    const float propsHeight = std::max(minProps, std::min(m_propsHeight, avail - minTree - minPreview));
+    const float previewHeight = std::max(minPreview, std::min(m_previewHeight, avail - minTree - propsHeight));
+    const float treeHeight = std::max(1.0f, avail - propsHeight - previewHeight);
 
     // ---- Tree ----
-    ImGui::BeginChild("##slicer_tree", ImVec2(0, m_treeHeight), true,
+    ImGui::BeginChild("##slicer_tree", ImVec2(0, treeHeight), true,
         ImGuiWindowFlags_HorizontalScrollbar);
 
     // Capture the wheel before anything else consumes it.
@@ -90,15 +126,15 @@ void PartsPanel::renderSplitView()
     if (ImGui::IsItemActive())
     {
         float delta = ImGui::GetIO().MouseDelta.y;
-        float newTop = m_treeHeight + delta;
-        if (newTop >= minTree && (avail - newTop - m_previewHeight - splitterH * 2) >= minProps)
-            m_treeHeight = newTop;
+        if (delta != 0.0f && treeHeight + delta >= minTree && propsHeight - delta >= minProps)
+        {
+            m_propsHeight = propsHeight - delta;
+            m_previewHeight = previewHeight;
+        }
     }
     if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
 
     // ---- Properties ----
-    float propsHeight = avail - m_treeHeight - m_previewHeight - splitterH * 2;
-    propsHeight = std::max(propsHeight, minProps);
     ImGui::BeginChild("##slicer_props", ImVec2(0, propsHeight), true);
     renderProperties();
     ImGui::EndChild();
@@ -112,14 +148,16 @@ void PartsPanel::renderSplitView()
     if (ImGui::IsItemActive())
     {
         float delta = ImGui::GetIO().MouseDelta.y;
-        float newPreview = m_previewHeight - delta;
-        if (newPreview >= minPreview && (avail - m_treeHeight - newPreview - splitterH * 2) >= minProps)
-            m_previewHeight = newPreview;
+        if (delta != 0.0f && propsHeight + delta >= minProps && previewHeight - delta >= minPreview)
+        {
+            m_propsHeight = propsHeight + delta;
+            m_previewHeight = previewHeight - delta;
+        }
     }
     if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
 
     // ---- Preview ----
-    ImGui::BeginChild("##slicer_preview", ImVec2(0, m_previewHeight), false);
+    ImGui::BeginChild("##slicer_preview", ImVec2(0, previewHeight), false);
     renderPreview();
     ImGui::EndChild();
 }
@@ -385,6 +423,9 @@ void PartsPanel::selectOnly(const ImportedAsset& asset)
 // Ctrl+Shift+click adds that range to the selection.
 void PartsPanel::handleAssetClick(const ImportedAsset& asset)
 {
+    // So that the properties are those of what was clicked last.
+    m_ctx.navigation().selection().clear();
+
     const ImGuiIO& io = ImGui::GetIO();
 
     if (io.KeyShift)
@@ -445,9 +486,121 @@ void PartsPanel::collectSelected(const ProjectFolder& folder, std::vector<Import
 
 void PartsPanel::renderProperties()
 {
+    if (m_rename) m_rename->isTyping = false;   // set again if the text box is still in use
+
+    // A copy, because renaming or undo can change the selection.
+    const auto selected = m_ctx.navigation().selection().selectedIds();
+    if (selected.empty())
+        renderAssetProperties();
+    else if (selected.size() == 1)
+        renderPartProperties(*selected.begin());
+    else
+        ImGui::TextDisabled("%d parts selected. Select one to view\nits properties.", (int)selected.size());
+
+    finishRename();
+}
+
+void PartsPanel::renderPartProperties(const std::string& instanceId)
+{
+    // During a drag, the part is not yet where the workspace says.
+    std::optional<ports::PartMove> dragged;
+    for (const ports::PartMove& move : m_views.dragMoves())
+        if (move.instanceId == instanceId) dragged = move;
+
+    const auto [part, plate] = findPart(*m_ctx.workspace, instanceId);
+    if (!part)
+    {
+        ImGui::TextDisabled("Selection no longer valid.");
+        return;
+    }
+
+    sectionHeader("Part Properties");
+    renderPartName(*part);
+
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Spacing();
+
+    const auto* shownPlate = dragged ? findPlate(*m_ctx.workspace, dragged->buildPlateId) : plate;
+    if (shownPlate)
+        readOnlyRow("Plate", shownPlate->name.empty() ? std::string("Build Plate") : shownPlate->name);
+
+    glm::vec3 position = part->transform.position;
+    if (dragged) position = glm::vec3(dragged->position, position.z);
+
+    const auto bounds = partBounds(*part, position);
+    if (!bounds)
+    {
+        ImGui::TextDisabled("The model of this part was not found.");
+        return;
+    }
+
+    char text[96];
+    const glm::vec3 center = bounds->center();
+    std::snprintf(text, sizeof(text), "X %.1f  Y %.1f mm", center.x, center.y);
+    readOnlyRow("Location", text);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("The middle of the part, from the front left corner of the plate (the X, Y, Z arrows)");
+
+    const glm::vec3 size = bounds->size();
+    std::snprintf(text, sizeof(text), "%.1f x %.1f x %.1f mm", size.x, size.y, size.z);
+    readOnlyRow("Size", text);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("The box around the part, along the X, Y and Z of the plate");
+}
+
+void PartsPanel::renderPartName(const domain::v1::ModelInstance& instance)
+{
+    const bool isRenamed = m_rename && m_rename->instanceId == instance.id;
+
+    char buf[256] = {};
+    std::snprintf(buf, sizeof(buf), "%s", (isRenamed ? m_rename->name : instance.name).c_str());
+
+    ImGui::PushID(instance.id.c_str());
+    if (ImGui::InputText("Name##part", buf, sizeof(buf)))
+        m_rename = Rename{ instance.id, buf };
+    if (m_rename && m_rename->instanceId == instance.id) m_rename->isTyping = ImGui::IsItemActive();
+    ImGui::PopID();
+}
+
+void PartsPanel::finishRename()
+{
+    if (!m_rename || m_rename->isTyping) return;
+
+    const Rename rename = *std::exchange(m_rename, std::nullopt);
+    const auto* part = findPart(*m_ctx.workspace, rename.instanceId).first;
+    if (part && !rename.name.empty() && rename.name != part->name)
+        m_actions.renamePart(rename.instanceId, rename.name);
+}
+
+// Empty if the part has no mesh, because its file was not found.
+std::optional<domain::v1::BoundingBox> PartsPanel::partBounds(const domain::v1::ModelInstance& instance,
+    const glm::vec3& position)
+{
+    const auto model = m_ctx.modelCache->getModel(instance.modelHash);
+    if (!model || !model->mesh) return std::nullopt;
+
+    const Transform& transform = instance.transform;
+    if (m_measured.mesh.lock() != model->mesh || m_measured.rotation != transform.rotation
+        || m_measured.scale != transform.scale)
+    {
+        Transform atOrigin = transform;
+        atOrigin.position = glm::vec3(0.0f);
+        m_measured = { model->mesh, transform.rotation, transform.scale,
+            domain::v1::boundsOnPlate(*model->mesh, atOrigin) };
+    }
+
+    domain::v1::BoundingBox bounds = m_measured.bounds;
+    bounds.min += position;
+    bounds.max += position;
+    return bounds;
+}
+
+void PartsPanel::renderAssetProperties()
+{
     if (m_selectedAssets.size() == 0 || m_selectedAssets.size() > 1)
     {
-        ImGui::TextDisabled("Select a file to view properties.");
+        ImGui::TextDisabled("Select a part or a file to view\nits properties.");
         return;
     }
     if (m_selectedAssets.size() == 1)
