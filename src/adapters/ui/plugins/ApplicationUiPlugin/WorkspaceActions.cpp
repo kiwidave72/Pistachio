@@ -212,6 +212,14 @@ void WorkspaceActions::moveParts(const std::vector<ports::PartMove>& moves)
     }
 }
 
+void WorkspaceActions::placePart(const ports::PartMove& move)
+{
+    dismissNotice();
+    // Scenes are refreshed by k_workspaceHistoryChanged.
+    m_ctx.history()->execute(*m_ctx.workspace, "Move Part",
+        [&]() { m_ctx.workspaces()->moveParts(*m_ctx.workspace, { move }); });
+}
+
 void WorkspaceActions::renamePart(const std::string& instanceId, const std::string& name)
 {
     dismissNotice();

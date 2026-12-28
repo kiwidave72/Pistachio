@@ -7,6 +7,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <utility>
@@ -78,6 +79,14 @@ namespace {
 
 void PartsPanel::render(ImVec2 topLeft, float maxWidth, float height)
 {
+    // Those that ended in the last frame. Not sooner, because the click that ends
+    // one can be on the part or its handles, and has to find them in their place.
+    finishEdits();
+
+    // Set again by the text box that is still in use.
+    if (m_rename) m_rename->isTyping = false;
+    if (m_placing) m_placing->isTyping = false;
+
     if (!m_panel.begin(topLeft, maxWidth, height, "Parts")) return;
     renderSplitView();
     m_panel.end();
@@ -486,18 +495,19 @@ void PartsPanel::collectSelected(const ProjectFolder& folder, std::vector<Import
 
 void PartsPanel::renderProperties()
 {
-    if (m_rename) m_rename->isTyping = false;   // set again if the text box is still in use
-
-    // A copy, because renaming or undo can change the selection.
-    const auto selected = m_ctx.navigation().selection().selectedIds();
+    const auto& selected = m_ctx.navigation().selection().selectedIds();
     if (selected.empty())
         renderAssetProperties();
     else if (selected.size() == 1)
         renderPartProperties(*selected.begin());
     else
         ImGui::TextDisabled("%d parts selected. Select one to view\nits properties.", (int)selected.size());
+}
 
+void PartsPanel::finishEdits()
+{
     finishRename();
+    finishPlacing();
 }
 
 void PartsPanel::renderPartProperties(const std::string& instanceId)
@@ -537,10 +547,14 @@ void PartsPanel::renderPartProperties(const std::string& instanceId)
 
     char text[96];
     const glm::vec3 center = bounds->center();
-    std::snprintf(text, sizeof(text), "X %.1f  Y %.1f mm", center.x, center.y);
-    readOnlyRow("Location", text);
+    ImGui::TextDisabled("Location");
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("The middle of the part, from the front left corner of the plate (the X, Y, Z arrows)");
+    ImGui::Indent();
+    renderPartLocation(instanceId, 0, center.x);
+    renderPartLocation(instanceId, 1, center.y);
+    ImGui::Unindent();
+    ImGui::Spacing();
 
     const glm::vec3 size = bounds->size();
     std::snprintf(text, sizeof(text), "%.1f x %.1f x %.1f mm", size.x, size.y, size.z);
@@ -561,6 +575,45 @@ void PartsPanel::renderPartName(const domain::v1::ModelInstance& instance)
         m_rename = Rename{ instance.id, buf };
     if (m_rename && m_rename->instanceId == instance.id) m_rename->isTyping = ImGui::IsItemActive();
     ImGui::PopID();
+}
+
+void PartsPanel::renderPartLocation(const std::string& instanceId, int axis, float center)
+{
+    const auto isThis = [&]() { return m_placing && m_placing->instanceId == instanceId && m_placing->axis == axis; };
+    float value = isThis() ? m_placing->center : center;
+
+    ImGui::PushID(instanceId.c_str());
+    ImGui::PushID(axis);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(axis == 0 ? "X" : "Y");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(100.0f);
+    if (ImGui::InputFloat("mm##location", &value, 0.0f, 0.0f, "%.2f"))
+        m_placing = Placing{ instanceId, axis, value };
+    if (isThis()) m_placing->isTyping = ImGui::IsItemActive();
+    ImGui::PopID();
+    ImGui::PopID();
+}
+
+void PartsPanel::finishPlacing()
+{
+    constexpr float smallestMove = 0.006f;   // mm, less is only the rounding of the text box
+    constexpr float furthest = 10000.0f;     // mm
+
+    if (!m_placing || m_placing->isTyping) return;
+
+    const Placing placing = *std::exchange(m_placing, std::nullopt);
+    const auto [part, plate] = findPart(*m_ctx.workspace, placing.instanceId);
+    if (!part || !std::isfinite(placing.center)) return;
+    const auto bounds = partBounds(*part, part->transform.position);
+    if (!bounds) return;
+
+    const float distance = std::clamp(placing.center, -furthest, furthest) - bounds->center()[placing.axis];
+    if (std::fabs(distance) < smallestMove) return;
+
+    glm::vec2 position(part->transform.position);
+    position[placing.axis] += distance;
+    m_actions.placePart({ part->id, plate->Id, position });
 }
 
 void PartsPanel::finishRename()

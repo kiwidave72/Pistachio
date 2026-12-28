@@ -55,8 +55,12 @@ private:
     void renderAssetProperties();
     void renderPartProperties(const std::string& instanceId);
     void renderPartName(const domain::v1::ModelInstance& instance);
-    // Renames the part once its name is no longer being typed.
+    // axis is 0 for X and 1 for Y, center is the middle of the part on it.
+    void renderPartLocation(const std::string& instanceId, int axis, float center);
+    // Change the part once its name or location is no longer being typed.
+    void finishEdits();
     void finishRename();
+    void finishPlacing();
     std::optional<domain::v1::BoundingBox> partBounds(const domain::v1::ModelInstance& instance,
         const glm::vec3& position);
     void renderPreview();
@@ -78,8 +82,8 @@ private:
     std::vector<const domain::v1::ImportedAsset*> m_shownAssets;   // top to bottom
     const domain::v1::ImportedAsset* m_clickedAsset = nullptr;
 
-    // The name being typed. Kept apart from the text box, because a click on
-    // another part takes that away before it could hand over its text.
+    // What is being typed. Kept apart from the text boxes, because a click on
+    // another part takes those away before they could hand over their text.
     struct Rename
     {
         std::string instanceId;
@@ -87,6 +91,14 @@ private:
         bool isTyping = false;
     };
     std::optional<Rename> m_rename;
+    struct Placing
+    {
+        std::string instanceId;
+        int axis = 0;
+        float center = 0.0f;
+        bool isTyping = false;
+    };
+    std::optional<Placing> m_placing;
 
     // The box around the part whose properties are shown, as if it was at 0, 0, 0.
     // Kept, because measuring goes through all vertices.
@@ -100,7 +112,7 @@ private:
     MeasuredPart m_measured;
 
     // As set with the two bars between the sections.
-    float m_propsHeight = 185.0f;   // fits the properties of a part
+    float m_propsHeight = 235.0f;   // fits the properties of a part
     float m_previewHeight = 180.0f;
     slicer::StlPreviewRenderer m_preview;
 };
