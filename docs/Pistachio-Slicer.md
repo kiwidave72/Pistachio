@@ -250,7 +250,23 @@ Phases 0 to 5R never look at the nozzle. 6c runs inside the same step as 6b in t
 | [Z-buckets](#built-z-buckets) and a [BVH](#planned-bvh), both | Z-buckets are built, the BVH is not |
 | [STEP files](#planned-step-files) | There is a loader, but it is not in the normal build |
 
-How STEP files and the BVH give better curves is being researched, and is not designed yet. Neither is needed for a first print.
+**Also from Dave:** a STEP file holds a true mathematical object, and curves can be derived from it.
+
+**What the research found** ([Smoother curves from STEP files](https://claude.ai/artifact/Ua2ZsZqZuCdKMGchXe8NEj), calculated and run through Kinetica's own code, nothing was printed):
+
+- **STEP files help most, already with finer triangles.** Our loader allows triangles that are 0.1 mm off the real curve, and PrusaSlicer 0.005 mm. With 0.005 mm, the wall of a cylinder with a radius of 5 mm went from 0.036 mm off to 0.006 mm.
+- **A BVH does not make flat layers smoother.** It finds the same triangles as the Z-buckets. It is needed for tilted and curved layers, and for collisions.
+- **Arcs in the G-code** mostly make the file smaller on the CORE One, see [Curves in the G-code](#curves-in-the-g-code).
+
+**Proposed:**
+
+1. **The toolpath can hold lines, arcs and splines** from the start, so that curves are not lost on the way. Today it only holds straight lines, and so do the walls.
+2. **The G-code writer turns them into what the printer handles best:** fine lines or arcs today, and splines if a printer has them.
+3. **Fine triangles come first.** Cutting the exact surfaces of a STEP file, and keeping each cut as an arc or spline, comes later. It is more work, because every kind of surface has special cases, and it was much slower in the tests. The toolpath format does not have to change again for it.
+
+**Proposed order of work:** STEP files with fine triangles, the first print with fine lines, arcs as an option, then the BVH. This puts the BVH later than the "soon" Dave asked for, and Dave has not answered yet. The first print does not need any of this.
+
+Curves also matter for [smooth and quiet motion](#smooth-and-quiet-motion), and for [infill](#infill-made-from-curves).
 
 ### The three steps
 
@@ -267,7 +283,7 @@ The lists follow the [three steps](#kinetica-and-the-slicer-engine), for a CoreX
 | Gap fill | No | Nothing is printed where less than one line fits between the innermost walls |
 | Overhanging walls | No | They are not marked, so they can't be printed slower |
 | Walls of variable width | No | PrusaSlicer's profile uses them by default (Arachne). The A/B test turns them off |
-| More infill types | No | Only straight lines exist |
+| More infill types | No | Only straight lines exist. **From Dave:** patterns [made from splines](#infill-made-from-curves) would be a big win against vibration |
 
 **Step 2: the whole bed**
 
@@ -357,7 +373,7 @@ The STL files themselves are loaded earlier, by the STL library. See [Pistachio-
 
 **Needed soon (from Dave)**, to get [better curves](#better-curves-needed-soon).
 
-**From Dave:** we also need to look at STEP files, because they have better resolution than STL files. A STEP file holds the exact curves, so we can choose how finely to turn it into triangles.
+**From Dave:** we also need to look at STEP files, because they have better resolution than STL files. A STEP file holds the exact curves, so we can choose how finely to turn it into triangles, or later derive curves from it without triangles.
 
 There is a STEP loader (`StepFileLoader`, with OpenCASCADE), but it is not in the normal build. The STL library and dropped files only accept STL. The [test parts](../Assets/TestParts/README.md) come in both formats, for trying this out.
 
@@ -657,6 +673,30 @@ The toolpath format already has move types for skin, support, skirt and travel. 
 - **Gaps up to 0.098 mm wide are closed** first, because they are too narrow to print.
 - **Outlines are cleaned up** first: points that bend them by less than 0.005 mm are left out. STL slices have many points that almost touch, and moving those gives spikes.
 
+## Infill made from curves
+
+**From Dave, 28 December 2026:** infill patterns made from splines would be a big win. A bed full of parts that all have 40 % infill can vibrate a lot.
+
+Infill is a good place for it: it is hidden, so its shape can be chosen for the motion. Today it has straight lines with a sharp turn at every wall, and many small parts mean many of those turns.
+
+**The trap: tight waves are worse than straight lines.** At 40 % infill and a line width of 0.45 mm, the lines are only about 1.1 mm apart, so a tight wave looks natural there. For a wave that goes 1.25 mm to each side, at a forward speed of 150 mm/s and with an acceleration limit of 3000 mm/s²:
+
+| Length of the wave | Shakes the head at | Acceleration it needs | Fastest speed within the limit |
+| --- | --- | --- | --- |
+| 5 mm | 30 Hz | 44,000 mm/s² | 39 mm/s |
+| 20 mm | 7.5 Hz | 2,800 mm/s² | 156 mm/s |
+
+These are sums for an ideal wave, not measurements. Printers often resonate somewhere from 30 to 100 Hz, so the short wave is slow and also close to that.
+
+**Proposed:**
+
+1. **Long, gentle curves** that flow through the part, side by side. Lines that are only shifted copies come closer together where the curve is steep, which is one more reason to keep it gentle.
+2. **Rounded turns** at the walls.
+3. **Speed that fits the pattern**, so that wave length and speed together stay away from the frequency where the printer resonates. That frequency would be in the printer profile.
+4. **Infill on every second layer, twice as thick**, where the nozzle allows it. That halves the moves. With layers of 0.2 mm it gives lines 0.4 mm thick, which is the most that PrusaSlicer combines by default with a 0.4 mm nozzle. It needs twice the flow, so the flow limit counts.
+
+None of these needs new firmware. They can be compared with straight and gyroid infill from PrusaSlicer, for vibration, print time and strength.
+
 ## Solid top and bottom layers
 
 `SolidLayersPhase` splits the space inside the walls into solid parts and a rest for infill. A part is solid if one of the next layers above (`slicer.topLayerCount`) or below (`slicer.bottomLayerCount`) has no material there. It is also solid if a wall of one of those layers runs there, which keeps slopes closed. PrusaSlicer does the same with `ensure_vertical_shell_thickness`.
@@ -713,6 +753,8 @@ This allows:
 using the same motion model.
 
 ## Core Structures
+
+**Proposed:** next to straight lines, a path can also have arcs and splines, see [Better curves](#better-curves-needed-soon). The structures below do not show that yet.
 
 This is the goal. Today's `Toolpath` stores segments grouped by layer, with no nozzle direction. The extrusion amount is a placeholder, and feed rates are not set.
 
@@ -837,7 +879,34 @@ So G-code only has a target speed for each move. How the head gets there is up t
 
 All of this is in step 2, the whole bed.
 
-**Settings:** ask for a few accelerations and work out the rest, see [Pistachio-Settings](Pistachio-Settings.md#speed-and-acceleration-40). Where each limit is kept is in [the profile model](Pistachio-Profiles.md#the-profile-model).
+### Smooth and quiet motion
+
+**From Dave, 28 December 2026:** an exact shape is not the only goal. The noise of the motors and the effects of vibration matter too.
+
+A curve made of straight lines has a small change of direction at every joint. For a circle with a radius of 5 mm at 100 mm/s, before the firmware smooths anything:
+
+| Path | Sideways change of speed at each joint | Joints per second |
+| --- | --- | --- |
+| Lines within 0.005 mm of the curve (0.45 mm long) | About 9 mm/s | About 220 |
+| Lines of 0.1 mm | About 2 mm/s | About 1,000 |
+| A true arc or spline | None, only the steady pull of the curve | None |
+
+So lines that are exact enough for the shape can still be too coarse for smooth motion.
+
+**Proposed, without new firmware:**
+
+1. Choose the length of lines by how smooth the motion is, and not only by the shape. Very short lines have a limit too: the printer has to keep up with them.
+2. Slow down gradually into tight curves.
+3. Round the sharp turns in infill and travel moves.
+4. Avoid speeds that make a printer resonate, with a setting in the printer profile.
+
+**What curves don't solve:** starts, stops and sharp corners are usually the biggest shakes, and need gentler changes of acceleration (S-curves). Motor noise also comes from the motor drivers, and from speeds at which the motors themselves resonate.
+
+**Measure first:** print the same circle with coarse lines, fine lines and arcs, with an accelerometer on the toolhead. That shows how much there is to win before anybody changes firmware.
+
+### Settings for motion
+
+Ask for a few accelerations and work out the rest, see [Pistachio-Settings](Pistachio-Settings.md#speed-and-acceleration-40). Where each limit is kept is in [the profile model](Pistachio-Profiles.md#the-profile-model).
 
 ## Deliverables
 
@@ -941,6 +1010,32 @@ Current target.
 G0
 G1
 ```
+
+### Curves in the G-code
+
+What free firmware does with arcs and splines, read from its source code:
+
+| Firmware | Arcs (`G2`, `G3`) | Splines (`G5`) |
+| --- | --- | --- |
+| [LinuxCNC](https://linuxcnc.org/docs/html/gcode/g-code.html) | **True arcs**, planned as one curved move | Turned into [small arcs](https://github.com/LinuxCNC/linuxcnc/blob/master/src/emc/task/emccanon.cc) that join smoothly |
+| [Marlin](https://github.com/MarlinFirmware/Marlin/blob/bugfix-2.1.x/Marlin/src/module/planner_bezier.cpp) | Short lines | Optional, short lines |
+| [Prusa, CORE One](https://github.com/prusa3d/Prusa-Firmware-Buddy/blob/master/include/marlin/Configuration_COREONE_adv.h) | Short lines, up to 0.02 mm off | Switched off |
+| [Klipper](https://github.com/Klipper3d/klipper/blob/master/klippy/extras/gcode_arcs.py) | Short lines, 1 mm long unless set finer. Has to be turned on | None found |
+| [RepRapFirmware (Duet)](https://github.com/Duet3D/RepRapFirmware) | Short lines, up to 0.005 mm off | Not checked |
+| [grblHAL](https://github.com/grblHAL/core/blob/master/motion_control.c), for CNC | Short lines | Has code for splines, short lines |
+
+- **On the CORE One, fine lines are as good as arcs or better** for the shape. Arcs make the file smaller.
+- **Proposed:** each printer's G-code writer chooses: fine lines or arcs for most, true arcs for LinuxCNC.
+
+**Later: true splines.** **From Dave:** for splines we would need to write our own firmware, or branch off Klipper. That is an observation and not a decision to do it. **Proposed:** leave firmware out of the plan until the [measurement](#smooth-and-quiet-motion) shows that it is worth it. The options, smallest first:
+
+1. Fine lines from Pistachio. Works on every printer.
+2. A Klipper add-on for `G5`, like the one for arcs. It still makes short lines, but the files are smaller.
+3. A Klipper branch with true splines and S-curves. The work is in its motion planner, and the branch has to be kept up to date.
+4. LinuxCNC, which has true arcs already, and is made for machines with more axes too. It needs a custom-built printer.
+5. Our own firmware. This also means heater safety, homing and motor drivers for every board, so it is best avoided.
+
+Options 2 and 3 need a printer that runs Klipper. The CORE One comes with Prusa's firmware. If the toolpath keeps real curves, any of these can be chosen later.
 
 ### Deliverables
 
@@ -1162,7 +1257,8 @@ The [BVH](#planned-bvh) does not depend on these steps, and is [needed soon](#be
 
 - Does Kinetica do step 2, the whole bed, or does a separate slicer engine? How the two are separated and built is not decided either (**from Dave**). See [Kinetica and the slicer engine](#kinetica-and-the-slicer-engine).
 - Does the first print need repair of the mesh?
-- When are the Z-buckets used, and when the [BVH](#planned-bvh)?
+- When are the Z-buckets used, and when the [BVH](#planned-bvh)? And can the BVH wait until after the first print, as [proposed](#better-curves-needed-soon)?
+- Will we also print on a machine with Klipper? That decides if a [spline add-on](#curves-in-the-g-code) is of any use.
 - Which part does the plugin for a printer type cover? See [One plugin for each type of printer](#one-plugin-for-each-type-of-printer).
 - Which nozzle applies when there are several toolheads? A part does not say which toolhead prints it.
 - Should prepared results be saved to disk, so that opening a workspace is fast too? The proposal is to start in memory only.

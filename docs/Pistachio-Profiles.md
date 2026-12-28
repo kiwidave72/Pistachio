@@ -157,6 +157,7 @@ Print
 - **The printer says where a toolhead is mounted:** its number (T0, T1), its offset, and which motion system carries it. The toolhead profile says what it is. So the same toolhead can be used on two printers, or twice on one. The number of toolheads is built, the offset and motion system are not.
 - **The filament is assigned to the toolhead**, and a project can replace it for one place. Two identical toolheads can then share a profile and still print different colors.
 - **Speed and acceleration:** the printer has the limits, and the print profile what is wanted within them. See [Acceleration and smooth motion](Pistachio-Slicer.md#acceleration-and-smooth-motion).
+- **Resonance:** the printer profile could also hold the frequencies to stay away from, see [Smooth and quiet motion](Pistachio-Slicer.md#smooth-and-quiet-motion).
 - **Pressure advance** depends on the nozzle too: Prusa uses another value for each nozzle size. So it is one of the settings where [the filament and the toolhead](#filaments-that-affect-the-toolhead-proposed) meet.
 - **Changing a nozzle** means picking another toolhead profile, for example "Stealthburner 0.4" or "Stealthburner 0.6".
 - The project stores which printer, toolheads and print profile it uses, and any filaments it replaces.

@@ -125,7 +125,7 @@ Every setting is in here once. The number after a heading is how many settings i
 | What | Today | Plan | PrusaSlicer settings | Notes |
 | --- | --- | --- | --- | --- |
 | Infill density and angle | Yes | Done | `fill_density`, `fill_angle` |  |
-| Infill pattern | Fixed | Better print | `fill_pattern` | The setting exists, but straight lines are the only choice |
+| Infill pattern | Fixed | Better print | `fill_pattern` | The setting exists, but straight lines are the only choice. **From Dave:** patterns [made from splines](Pistachio-Slicer.md#infill-made-from-curves) would be a big win |
 | Number of top and bottom layers | Yes | Done | `top_solid_layers`, `bottom_solid_layers` |  |
 | Pattern of top and bottom layers | Fixed | Better print | `top_fill_pattern`, `bottom_fill_pattern` | Straight lines |
 | Thickness of top and bottom in mm | No | Better print | `top_solid_min_thickness`, `bottom_solid_min_thickness` | **Ours.** Could replace the number of layers, so that it stays right when the layer height changes |
@@ -134,7 +134,7 @@ Every setting is in here once. The number after a heading is how many settings i
 | How far infill goes into the walls | Fixed | Done | `infill_overlap` | A quarter of the distance between walls. Prusa has 15 % in this profile, and the A/B test does not change it |
 | Infill that follows the walls | Fixed | Better print | `infill_anchor`, `infill_anchor_max` | No limit. Prusa stops after 12 mm here, which may be why our infill is longer |
 | Infill before walls | No | First print | `infill_first` | Part of planning the paths |
-| Infill in thicker layers | No | If asked for | `infill_every_layers`, `automatic_infill_combination`, `automatic_infill_combination_max_layer_height` |  |
+| Infill in thicker layers | No | If asked for | `infill_every_layers`, `automatic_infill_combination`, `automatic_infill_combination_max_layer_height` | Would halve the infill moves, so it could [help against vibration](Pistachio-Slicer.md#infill-made-from-curves) |
 | Bridge direction | Fixed | Done | `bridge_angle` | Always automatic. Prusa does the same when this is 0 |
 | Bridge flow | No | Better print | `bridge_flow_ratio`, `internal_bridge_flow_ratio`, `thick_bridges`, `thick_internal_bridges` | Needs extrusion amounts first |
 | Ironing | No | If asked for | `ironing`, `ironing_flowrate`, `ironing_spacing`, `ironing_speed`, `ironing_type` |  |
