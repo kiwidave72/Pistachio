@@ -30,6 +30,8 @@ PrusaSlicer 3.0.0-beta1 saves 362 settings for the Prusa CORE One profile of the
 | **If asked for** | 50 | Only when somebody needs it |
 | **Leave out** | 42 | Pistachio does not need it, because it works in another way |
 
+The first of the "First print" settings, for extrusion amounts, speeds, temperatures and fan, are worked out in [Left to do](Pistachio-Slicer.md#left-to-do).
+
 A plan covers what a setting does. It does not mean that Pistachio gets a setting for it: many of them should be worked out by the slicer.
 
 ## Do we need them all?
@@ -237,6 +239,7 @@ PrusaSlicer 3.0 keeps these in the print profile. Ours belong to the toolhead, b
 | Weight and cost | No | Better print | `filament_density`, `filament_cost`, `filament_spool_weight`, `used_filament_compensation` | Needs extrusion amounts first |
 | Kind of filament | No | Better print | `filament_abrasive`, `filament_soluble` | To warn about a wrong nozzle, or to use it for supports |
 | Names, notes and links between presets | No | Leave out | `filament_vendor`, `filament_notes`, `notes`, `printer_notes`, `printer_model`, `printer_technology`, `printer_variant`, `printer_vendor`, `default_material`, `default_print`, `default_tool_print`, `custom_parameters_filament`, `custom_parameters_print`, `custom_parameters_printer` | Only useful inside PrusaSlicer |
+
 ## Keeping this up to date
 
 - When Kinetica starts to use a setting, change its row, the table of what we support and the counts in the same pull request. Add the override to `matchedSettings()` in `PrusaSettings.cpp` too.

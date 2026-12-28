@@ -16,14 +16,14 @@ Pistachio is a framework for building a new kind of slicer, one that can grow to
 
 The first goal is small on purpose: a simple planar 3D slicer inside a solid core, tested side by side (A/B) against PrusaSlicer.
 
-**Where it stands, 27 December 2026:** the core is split into plugins, the A/B tests run from the command line, and Kinetica is paused after bridges (**from Dave**). What it still needs for a first print is in [Left to do](Pistachio-Slicer.md#left-to-do).
+**Where it stands, 28 December 2026:** the core is split into plugins, and the A/B tests run from the command line. Each project has [its own printer, toolheads and print profile](Pistachio-Profiles.md#the-profile-of-a-project), and can override settings. Kinetica is paused after bridges (**from Dave**). What it still needs for a first print, and a proposal for the first steps, is in [Left to do](Pistachio-Slicer.md#left-to-do).
 
 ## Documents
 
 | Document | Covers |
 | --- | --- |
 | Pistachio-Design (this one) | Purpose, structure, order of work, open questions |
-| [Pistachio-Core](Pistachio-Core.md) | Services, events and plugins, the Rootstock framework, the `SlicerCorePlugin` split, the command line program, several open workspaces, the mesh cache, crash handling, and the July 2026 refactoring plan |
+| [Pistachio-Core](Pistachio-Core.md) | Services, events and plugins, the Rootstock framework, the `SlicerCorePlugin` split, the panels and 3D views of the app, the command line program, several open workspaces, the mesh cache, crash handling, and the July 2026 refactoring plan |
 | [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica, phases 0 to 9, from importing a mesh to machine output: what is built, what is left to do, and the settings each phase uses. Not built: preparing parts as soon as they are placed, and sharing the result between copies. Also which phases carry over to non-planar and multi-axis printing |
 | [Pistachio-CAD](Pistachio-CAD.md) | Sketching, constraints, features and the original CAD roadmap |
 | [Pistachio-Automation](Pistachio-Automation.md) | Proposed: automatic tests with the command line program, an MCP server in the app, and querying several running apps |
@@ -107,9 +107,10 @@ Which slicer phases already carry over is in [Pistachio-Slicer](Pistachio-Slicer
 1. **Core** (done): split `SlicerCorePlugin` into a service plugin and a UI plugin, with interfaces that take a workspace, a command line that runs without the UI, and the current engine behind a slicing engine interface. See [Pistachio-Core](Pistachio-Core.md#splitting-slicercoreplugin). Opening several workspaces at once is not built.
 2. **Toolpath and G-code parser** (done, for PrusaSlicer's text G-code): load a G-code file into the existing viewer. See [Pistachio-Core](Pistachio-Core.md#g-code-in-the-3d-view).
 3. **PrusaSlicer plugin** (done): slice the same plate with both and compare them. Showing the comparison in the app is left. See [Pistachio-ABTesting](Pistachio-ABTesting.md).
-4. **Kinetica** (paused after bridges): finish the planar slicer, including G-code output, using the comparison to check it. See [Left to do](Pistachio-Slicer.md#left-to-do).
-5. **Library:** git repositories, changed files and duplicates.
-6. **Later:** non-planar, 5-axis, twin gantry, CAD.
+4. **Profiles** (done, for what the slicer needs so far): profiles that can be managed, and one for each project. See [Pistachio-Profiles](Pistachio-Profiles.md#order-of-work-single-toolhead).
+5. **Kinetica** (paused after bridges): finish the planar slicer, including G-code output, using the comparison to check it. See [Left to do](Pistachio-Slicer.md#left-to-do).
+6. **Library:** git repositories, changed files and duplicates.
+7. **Later:** non-planar, 5-axis, twin gantry, CAD.
 
 Automatic tests, an MCP server and a hub for several machines have their own order of work in [Pistachio-Automation](Pistachio-Automation.md#order-of-work). Where they fit in this list is not decided.
 
@@ -117,6 +118,9 @@ Preparing parts early, tighter arranging and the extra build plate views also ha
 
 ## Open questions
 
+These are about the whole app. [Profiles](Pistachio-Profiles.md#open-questions), [Settings](Pistachio-Settings.md#open-questions), [Slicer](Pistachio-Slicer.md#open-questions), [A/B testing](Pistachio-ABTesting.md#open-questions) and [Automation](Pistachio-Automation.md#open-questions) have their own.
+
+- Should Arrange only run when it is asked for? Today it also runs when a workspace is opened or parts are added, see [Moving parts](Pistachio-Core.md#moving-parts). **Proposed:** yes, now that a location can be typed.
 - Are `pistachio_application` and `pistachio_application_ui` the final names for the two new plugins? See [Pistachio-Core](Pistachio-Core.md#splitting-slicercoreplugin).
 - Should the mesh cache belong to each workspace or to the whole application? See [Pistachio-Core](Pistachio-Core.md#mesh-cache-and-folder-scanner).
 - What do we call the command that slices a plate? See [Pistachio-Slicer](Pistachio-Slicer.md#a-word-for-slice).
@@ -131,3 +135,6 @@ Preparing parts early, tighter arranging and the extra build plate views also ha
 | Which settings must match for a fair A/B test? | Layer height and nozzle size (**from Dave**). The test also matches line width, walls, infill and solid layers, see [The same settings on both sides](Pistachio-ABTesting.md#the-same-settings-on-both-sides) |
 | What else do we compare? | Outlines, holes, inner walls, solid layers, lengths and layers, see [What is compared](Pistachio-ABTesting.md#what-is-compared). Print time and filament have to wait until Kinetica has speeds and extrusion amounts |
 | Does the default slicer ship as a plugin, or is it built in? | As a plugin, `pistachio_kinetica` |
+| Do we support every PrusaSlicer setting? | No. We want a better slicer, not a copy, and a table of what we support (**from Dave**). See [Pistachio-Settings](Pistachio-Settings.md) |
+| Where is the printer profile chosen? | In the project, one for each (**from Dave**): a printer, its toolheads and a print profile. See [The profile of a project](Pistachio-Profiles.md#the-profile-of-a-project) |
+| Is the filament fixed by the toolhead? | No. It comes with the toolhead, and a project can use another one (**from Dave**) |

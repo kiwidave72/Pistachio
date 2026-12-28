@@ -46,13 +46,14 @@ Open=1
 - A plugin asks `IGuiHost::wasWindowOpen(title, fallback)` when it loads, and calls `rememberWindowOpen(title, open)` when that changes.
 - The code that reads and writes the file is in `ImGuiHost`, because ImGui keeps calling it after a plugin has unloaded.
 - The host keeps the state while a plugin is unloaded, so a window is also still open after a hot reload.
-- The parts panel (`PartsPanel`) is the only one that uses this so far. It is still called "Slicer" in the file, from when it was a window of its own.
+- The two panels over the 3D view use this so far, through `FloatingPanel`. The parts panel is still called "Slicer" in the file, from when it was a window of its own.
 
 ### The title bar shows the open file
 
 The host draws the title bar, but does not know about workspaces. `pistachio_application_ui` gives it the file name with `IGuiHost::setDocumentName()`, and the host shows "Pistachio - voron.json" there and in the taskbar. Without a file it is only "Pistachio".
 
 - The path is `Workspace::filePath`. `IWorkspaceService` sets it on load and save, and clears it for a new workspace. It is not written to the workspace file.
+- **Save** always asks for a file name, also when the workspace already has a file. There is no Save As, and nothing warns about unsaved changes.
 - Undoing New or Load brings the previous file name back. Undoing any other change keeps the name, also if the workspace was saved in between.
 
 ### UI plugins and service plugins are separate
@@ -210,7 +211,7 @@ Steps 1 to 5 are done, and step 6 is parked. The app should build and work after
 
 `pistachio_application` is in `src/adapters/plugins/ApplicationPlugin`. It provides these services, which `pistachio_application_ui` calls:
 
-- `ports::IWorkspaceService`: create, load, save, add parts, arrange, and give the plates [the size in the settings](#build-plate-size-and-grid). Arranging a plate moves the parts that do not fit to the other plates of the project, and adds a plate when none has room. Adding parts arranges the plate too, and `loadAndArrange()` opens a workspace and arranges a plate. Parts can also be added with a plate for each folder, see [Dropping several models](#dropping-several-models).
+- `ports::IWorkspaceService`: create, load, save, add projects and set [their profile](Pistachio-Profiles.md#the-profile-of-a-project), add, move, rename and hide parts, arrange, and give the plates [the size in the settings](#build-plate-size-and-grid). Arranging a plate moves the parts that do not fit to the other plates of the project, and adds a plate when none has room. Adding parts arranges the plate too, and `loadAndArrange()` opens a workspace and arranges a plate. Parts can also be added with a plate for each folder, see [Dropping several models](#dropping-several-models).
 - `ports::ISliceService`: checks if a plate can be sliced and starts it, see [Calls and events](#calls-and-events-proposed).
 - `ports::IWorkspaceHistory`: undo and redo, with a separate history for each workspace. It publishes `workspace.history.changed` after every change.
 - `ports::INavigationService`: the current project, build plate and selected parts of each workspace.
@@ -229,8 +230,10 @@ The first four take the workspace to work on, and build plates are passed by id.
 | `WorkspaceActions` | What the menus and buttons do: new, open, save, undo, arrange, add and move parts, slice |
 | `PartMoveGizmo` | Handles to drag the selected parts over the plate |
 | `PartsPanel` | The panel over the left side of the 3D view: the tree, the properties and the part preview |
+| `ProfilePanel` | The panel next to it: the profile of the current project, its overrides and the Slice button |
+| `FloatingPanel` | What these two panels share |
 | `BuildPlateViews` | The one-plate and all-plates 3D scenes, their camera, and switching between them |
-| `BuildPlateViewport` | The "Build Plate" window: draws the view with the parts panel on top, and handles the mouse |
+| `BuildPlateViewport` | The "Build Plate" window: draws the view with the panels on top, and handles the mouse |
 | `CameraGizmoOverlay`, `MultiPlateMinimap` | Drawn on top of the viewport |
 | `PlateCycler` | Switching plates with Ctrl+Q |
 | `StartupSplash` | The startup splash screen |
@@ -393,7 +396,7 @@ The colors are the ones of PrusaSlicer's own preview, so that the two are easy t
 
 Kinetica makes outer walls, inner walls, infill, solid infill, top solid infill and bridges so far. An A/B test counts top solid infill and bridges as solid layers, and support interface as support.
 
-**Current limits:** only text G-code from PrusaSlicer can be read. Prusa's binary `.bgcode` files, which the CORE One profile makes by default, have to be converted to text first. PrusaSlicer 2.7 and later could do that in its File menu, which has not been checked in 3.0. Travel moves are not shown. The grid has the bed size from Pistachio's own settings, not from the file.
+**Current limits:** only text G-code from PrusaSlicer can be read. Prusa's binary `.bgcode` files, which the CORE One profile makes by default, have to be converted to text first. PrusaSlicer 2.7 and later could do that in its File menu, which has not been checked in 3.0. Travel moves are not shown. The plate has the bed size of the current project's printer, not the one in the file.
 
 ## Lighter all-plates view
 
@@ -429,7 +432,7 @@ Selected parts have handles in both 3D views: a red arrow to drag them along X, 
   - Of several selected parts, each goes to the plate that its own box enters.
   - `MultiPlateSceneLayout::updateDragTarget()` decides this. Parts never go to a hidden plate.
 
-**Current limit:** opening a workspace and adding parts both run Arrange, which replaces the positions that were set by hand.
+**Current limit:** opening a workspace and adding parts both run Arrange, on the current plate or the one that gets the parts. This replaces the positions that were set there by hand, dragged or [typed](#parts-panel). Arrange also ignores the rotation and scale of a part.
 
 ## Hiding parts and plates
 

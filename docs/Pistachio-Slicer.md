@@ -38,7 +38,7 @@ Backend
 
 ## Project
 
-Top-level document.
+One of the projects in a workspace.
 
 Contains:
 
@@ -46,6 +46,8 @@ Contains:
 - Build Plates
 - Shared Profiles
 - Generated Outputs
+
+Today a project has its build plates and [its profile](Pistachio-Profiles.md#the-profile-of-a-project), which is a choice of shared profiles with overrides. The STL library is shared by the whole app, and generated outputs are not kept.
 
 ```text
 Project
@@ -158,7 +160,7 @@ Phases 0 to 5R never look at the nozzle. 6c runs inside the same step as 6b in t
 ## Known gaps in the built phases
 
 - **Infill choice:** the infill type setting is read, but only rectilinear exists. Any other name is refused with a message.
-- **Speeds:** the settings exist, but no phase reads them.
+- **Speeds, temperatures, fan and max flow:** the settings exist, but no phase reads them.
 - **Parts that start above the plate:** each part's layers are counted from its own lowest point, and parts are combined by layer number and not by height. So a part that starts at 5 mm lands in the first layers. This also stands in the way of printing one object made of several parts, such as the [Pistachio cubes](../Assets/TestParts/README.md#pistachio-cube).
 - **Meshes are not repaired:** see [Phase 1](#phase-1--validation).
 
@@ -176,6 +178,25 @@ Phases 0 to 5R never look at the nozzle. 6c runs inside the same step as 6b in t
 | Seams | Every wall starts wherever its outline starts |
 | Skirt or brim (6e) | Primes the nozzle and helps parts stick |
 | G-code output (phase 9) | With the start and end code of the printer, temperatures and fan |
+
+**Starting with extrusion amounts and speeds (Proposed).** **From Dave, 2026-12-28:** "i think we have enough profile settings" for extrusion amounts, and for speeds, temperatures and fan. A check of the code agrees, except for a few small settings:
+
+| Missing setting | Profile | Proposed default |
+| --- | --- | --- |
+| Filament diameter | Filament | 1.75 mm |
+| Flow multiplier | Filament | 1 |
+| First layer speed | Print | 45 mm/s |
+| First layer nozzle temperature | Filament | The same as the normal one |
+| Minimum layer time | Filament | 8 s. A layer of a 20 mm cube is estimated to take 4 to 6 s |
+| Fan speed in % | Filament | Off for the first layer. Today's fan setting is on the toolhead, but PLA and ABS need different cooling |
+
+The proposal also has:
+
+- new profiles for the CORE One, a 0.4 mm toolhead and PLA, next to the ones that exist. The first profiles do not fit that printer: see [the A/B test profile](Pistachio-Profiles.md#the-ab-test-profile).
+- a check that refuses values that can't work, such as a nozzle hotter than the hot end allows.
+- a 20 mm cube in one filament as the first test, with its filament use and speeds compared with PrusaSlicer's.
+
+A file that can be printed also needs travel moves with retraction, start and end G-code, and the G-code output. None of this is built.
 
 **To print better**
 

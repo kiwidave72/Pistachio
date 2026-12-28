@@ -49,6 +49,7 @@ The second form compares with G-code that was saved earlier, and does not run Pr
 
 By default PrusaSlicer gets Pistachio's layer height, line width, number of walls, infill and number of solid layers, and prints nothing that Kinetica can't make yet, such as supports and gap fill. Everything else comes from the Prusa profile. The overrides are in `PrusaSettings.cpp`.
 
+- Pistachio's settings are those of [the profile of the plate's project](Pistachio-Profiles.md#the-profile-of-a-project), with its overrides.
 - `--nozzle 0.4` and `--layer-height 0.2` change our settings for one run. The line width follows from the nozzle size.
 - The nozzle of the Prusa profile is a part of the preset name, and is not changed. Use the same size.
 - `--ab-own-settings` uses the Prusa profile as it is.

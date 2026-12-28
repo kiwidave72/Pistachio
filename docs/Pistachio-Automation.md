@@ -56,8 +56,10 @@ So the real app still has to be clicked. Problems such as missed clicks, the Par
 | Create a workspace | `IWorkspaceService::createNew()` | Today a workspace file is always required, except for `--ab-models` |
 | Add parts | `IWorkspaceService::addParts()` | It also arranges the plate. It returns the names of files that no model could be read from, so the command must report them |
 | Add parts with a plate for each folder | `IWorkspaceService::addPartsByFolder()` | The same as [dropping several models](Pistachio-Core.md#dropping-several-models) |
+| Pick the profile of a project, and override settings | `IWorkspaceService::setProjectProfile()` | Today only `--nozzle` and `--layer-height` change a run, and they are not saved |
+| Move, rename, hide and show parts | `moveParts()`, `renamePart()`, `setPartVisible()` and `setPlateVisible()` of `IWorkspaceService` | |
 | Undo and redo | `IWorkspaceHistory` | See below |
-| Print the state as JSON | `WorkspaceStore`, `INavigationService` | New code. Plates, parts, positions, selection, and parts with no mesh |
+| Print the state as JSON | `WorkspaceStore`, `INavigationService` | New code. Projects with their profile and overrides, plates, parts, positions, selection, and parts with no mesh |
 
 **Several commands in one run.** The undo history is only in memory, so it is gone when the program exits. Undo can only be tested if one run does several things in order. Today the options run in a fixed order, whatever order they are typed in. The program could read a list of commands from a file, one on each line:
 
