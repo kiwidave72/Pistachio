@@ -10,12 +10,12 @@ The design documents are in the [docs](docs) folder. Start with [Pistachio-Desig
 | --- | --- |
 | [Pistachio-Design](docs/Pistachio-Design.md) | Purpose, structure, order of work, open questions |
 | [Pistachio-Core](docs/Pistachio-Core.md) | Services, events, plugins, workspaces and the refactoring plan |
-| [Pistachio-Slicer](docs/Pistachio-Slicer.md) | The Kinetica slicing engine |
+| [Pistachio-Slicer](docs/Pistachio-Slicer.md) | Kinetica, which makes the toolpaths, and the slicer engine that will turn them into G-code |
 | [Pistachio-CAD](docs/Pistachio-CAD.md) | Sketching, constraints, features and the CAD roadmap |
 | [Pistachio-Profiles](docs/Pistachio-Profiles.md) | Printer, toolhead, filament and print profiles, and slicing with PrusaSlicer |
 | [Pistachio-Settings](docs/Pistachio-Settings.md) | Which slicing settings we support, next to PrusaSlicer's |
 | [Pistachio-Automation](docs/Pistachio-Automation.md) | Proposed: automatic tests, an MCP server and querying several running apps |
-| [Pistachio-ABTesting](docs/Pistachio-ABTesting.md) | Comparing our slicer with PrusaSlicer |
+| [Pistachio-ABTesting](docs/Pistachio-ABTesting.md) | Comparing our toolpaths with PrusaSlicer's |
 | [AI rules](ai_rules.md) | Rules for AI tools working on this code |
 
 Older versions are kept in [archived-docs](archived-docs).

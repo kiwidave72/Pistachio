@@ -2,11 +2,11 @@
 
 ## Overview
 
-Kinetica is a Spatial Motion Engine.
+**Kinetica is a Spatial Motion Engine, not a slicer** (**from Dave**). It turns the shape of an object into a toolpath with every detail of the print, and that toolpath can then be used to print with filament.
 
-Unlike traditional slicers, Kinetica does not treat G-code as the primary output.
+Speeds, flow, tool changes and G-code are not its job. They belong to the **slicer engine**, which starts from the toolpath. See [Kinetica and the slicer engine](#kinetica-and-the-slicer-engine). This document covers both.
 
-Instead, Kinetica converts geometry into machine-independent motion representations which can later be compiled into:
+A toolpath can be used for:
 
 - Planar G-code
 - Non-planar toolpaths
@@ -14,9 +14,9 @@ Instead, Kinetica converts geometry into machine-independent motion representati
 - Streaming motion systems
 - Simulation backends
 
-The planar slicer runs today, up to walls, infill, solid layers and bridges. It does not write G-code yet. [Pipeline Overview](#pipeline-overview) lists what is built, and [Left to do](#left-to-do) what is not.
+Kinetica makes flat toolpaths today, with walls, infill, solid layers and bridges. The slicer engine is not built, so there is no G-code yet. [Pipeline Overview](#pipeline-overview) lists what is built, and [Left to do](#left-to-do) what is not.
 
-It is for CoreXY printers with a single toolhead. Another type of printer gets a plugin of its own (**from Dave**), see [One plugin for each type of printer](#one-plugin-for-each-type-of-printer).
+Both are for CoreXY printers with a single toolhead. Another type of printer gets a plugin of its own (**from Dave**), see [One plugin for each type of printer](#one-plugin-for-each-type-of-printer).
 
 Sections marked **Proposed** are not decided yet.
 
@@ -33,6 +33,70 @@ Motion
  ↓
 Backend
 ```
+
+---
+
+# Kinetica and the Slicer Engine
+
+**From Dave, 28 December 2026:**
+
+- **Kinetica** only comes up with the toolpath. It needs toolpaths for all the details of a printed object, including supports and the interfaces of the supports if they are needed.
+- **Its input** is STL files, and STEP files in the future.
+- **Stability:** it might need to look at how stable an object is while it is printed, and if it needs extra supports so that it does not fall over. Purge towers are a great example of structures that can fall over and fail a print.
+- **Kinetica has two parts.** One does not need to know much about the printer's profile. The other needs to know how many toolheads there are and how they are docked or changed, and if the printer needs supports, or can move the toolhead or bed to avoid them. This is where selecting the printer is important.
+- **The slicer engine** uses the toolpath to work out print speeds, start and end locations, flow rates, tool changes and other things, and helps to generate the G-code.
+- **How to separate the two parts of Kinetica, and how to build that, is open.**
+
+```text
+STL (STEP later)
+      |
+      v
+Kinetica:  object part  <-->  printer part  <--- the chosen printer
+      |
+      v
+   toolpath: where every line goes, and what it is
+      |
+      v
+slicer engine: speeds, flow, start and end locations, tool changes
+      |
+      v
+   G-code
+```
+
+## Which phase belongs where (Proposed)
+
+| Part | Phases | Status |
+| --- | --- | --- |
+| Kinetica, object part | 0 to 5R: from the mesh to outlines and holes. 6a to 6c: walls, infill, solid layers and bridges | Built |
+| Kinetica, object part | 6d: finding overhangs, and the paths of supports and their interfaces. 6e: skirt or brim. The stability check | Not built |
+| Kinetica, printer part | 6d: choosing between supports and tilting. Which toolhead prints what, in which order, and where a purge tower goes. 8: reach and collisions | Not built |
+| Slicer engine | 7: speeds, acceleration, flow, where lines start and end, travel and retraction. 8: the limits of the printer. 9: G-code | Not built |
+
+So everything that runs today is in the object part.
+
+## How the parts could work together (Proposed)
+
+**The object part asks, and does not read the printer profile.** It uses a small interface for what the printer can do: its axes and how far they tilt, its toolheads, and what they can reach. The plugin for [that type of printer](#one-plugin-for-each-type-of-printer) answers. The object part still needs a few print settings, such as layer height, line width and number of walls.
+
+**The two parts take turns**, because neither can finish first:
+
+1. The object part finds overhangs and spots that are not stable.
+2. The printer part chooses for each one: support it, or tilt the head or the bed.
+3. The object part cuts the layers and makes the paths, supports included.
+
+Tilting changes the direction of the layers, so step 2 has to come before the layers of phase 3. Today overhangs could only be found after that, by comparing layers. They can also be found from the slope of the triangles, straight after import. A CoreXY printer can't tilt, so its answer is always supports, and the order does not matter yet.
+
+**A tool change is split.** Kinetica decides which toolhead prints what, in which order, and where a purge tower goes, because these are lines and places. The slicer engine writes the change itself: docking, temperatures, and the G-code of the printer.
+
+**Stability starts as a check of the shape.** At each height, look at three things: the area that touches the plate, where the centre of mass is, and how tall the print is by then. This has to include supports and purge towers. The answer can be a brim, extra supports, or a wider purge tower. How hard a print is pushed also depends on acceleration, which the slicer engine chooses. So Kinetica may have to pass on a limit, such as "slower above 80 mm".
+
+## What this asks of the code
+
+- **The toolpath format mixes the two.** A `ToolpathSegment` has a feed rate and an extrusion amount, which would belong to the slicer engine. Kinetica fills in 1 as a placeholder for the amount, because a line with 0 counts as travel. The slicer engine has to replace it, or the format has to say in another way that a line prints.
+- **Loops are not marked.** A layer is a flat list of lines. To choose where a wall starts, the slicer engine must know which lines form one loop.
+- **Order between toolheads has no place.** `ToolheadToolpath` holds one toolpath for each toolhead, but nothing uses it, and it does not say when to change.
+- **Kinds of line are ready.** The format already has support, support interface, skirt and wipe tower.
+- **Names:** Kinetica is behind `ports::ISlicingEngine`, although it is not the slicer engine. The name stays until the separation is designed.
 
 ---
 
@@ -131,11 +195,11 @@ The phase numbers match the ones in the code (`src/adapters/plugins/ToolpathEngi
 | 6c Solid top and bottom layers | Fills the first and last layers of a surface completely, as bridges where nothing holds them | Built |
 | 6d Supports | Holds up overhangs | Planned |
 | 6e Skirt or brim | Primes the nozzle, or helps the part stick to the bed | Planned |
-| 7 Motion planning | Orders the paths and adds the travel moves between them | Planned |
+| 7 Motion planning | Orders the paths, adds the travel moves between them, and sets speeds and flow | Planned |
 | 8 Motion validation | Checks that the machine can follow the paths | Planned |
 | 9 Backend compilation | Writes G-code or other machine output | Planned |
 
-So phases 0 to 6c run today. The order of 6d and 6e is **proposed**.
+So phases 0 to 6c run today, all in Kinetica. Phases 7 and 9 are for the slicer engine, and 8 for both, see [Which phase belongs where](#which-phase-belongs-where-proposed). The order of 6d and 6e is **proposed**.
 
 ## Which settings each phase uses
 
@@ -168,9 +232,9 @@ Phases 0 to 5R never look at the nozzle. 6c runs inside the same step as 6b in t
 
 ## Left to do
 
-**From Dave, 2026-12-27:** stop after bridges for now. This is what is left before Kinetica can make a print like PrusaSlicer's. The order is **proposed**.
+**From Dave, 2026-12-27:** stop after bridges for now. This is what is left, in Kinetica and the slicer engine, before Pistachio can make a print like PrusaSlicer's. The order is **proposed**.
 
-**To get a first print**
+**To get a first print.** Only the skirt or brim is work for Kinetica, the rest is the slicer engine:
 
 | What | Why |
 | --- | --- |
@@ -205,7 +269,8 @@ A file that can be printed also needs travel moves with retraction, start and en
 
 | What | Why |
 | --- | --- |
-| Supports (6d) | Overhangs are printed in the air |
+| Supports and their interfaces (6d) | Overhangs are printed in the air |
+| Stability check | Tall or narrow prints can fall over (**from Dave**), see [Kinetica and the slicer engine](#kinetica-and-the-slicer-engine) |
 | Gap fill | Nothing is printed where less than one line fits between the innermost walls |
 | Bridge flow, speed and cooling | Bridges are printed like other solid lines |
 | Overhanging walls | They are not marked, so they can't be printed slower |
@@ -657,6 +722,8 @@ Planned:
 
 # Phase 7 — Motion Planning
 
+This is work for the slicer engine, not for Kinetica. It is not built.
+
 ## Goal
 
 Optimize motion.
@@ -729,11 +796,13 @@ So G-code only has a target speed for each move. How the head gets there is up t
 
 **Proposed for Pistachio**, in this order:
 
-1. **Do the same.** The toolpath gets a speed and an acceleration for each line, within the limits of the printer, toolhead and filament. The firmware does the smoothing.
+1. **Do the same.** The slicer engine gives each line of the toolpath a speed and an acceleration, within the limits of the printer, toolhead and filament. The firmware does the smoothing.
 2. **A motion model of our own**, which works out the real speed along the path as the firmware would. The print time and the minimum layer time need it: on a small part the head often does not reach the speed that was asked for. It can be checked against PrusaSlicer's time estimate.
 3. **Plan with the model.** Round corners a little within a set tolerance, order lines so that the head stops less, and keep the flow even. This is where Pistachio can do better than PrusaSlicer. Non-planar and multi-axis printing need it more, because limits for each axis alone don't say how fast the nozzle can follow a curve while it tilts.
 
 **On a CoreXY printer** two motors move the head together: one follows X + Y and the other X - Y. On a diagonal move, one motor does all the work and turns 1.4 times as fast as on a straight move at the same speed. The model has to know this if it checks the motors and not only the head.
+
+All of this is in the slicer engine.
 
 **Settings:** ask for a few accelerations and work out the rest, see [Pistachio-Settings](Pistachio-Settings.md#speed-and-acceleration-40). Where each limit is kept is in [the profile model](Pistachio-Profiles.md#the-profile-model).
 
@@ -744,6 +813,8 @@ So G-code only has a target speed for each move. How the head gets there is up t
 ---
 
 # Phase 8 — Motion Validation
+
+**Proposed:** reach and collisions are for the printer part of Kinetica, and the limits of the printer for the slicer engine. It is not built.
 
 ## Goal
 
@@ -808,6 +879,8 @@ Orientation limits
 ---
 
 # Phase 9 — Backend Compilation
+
+This is work for the slicer engine, not for Kinetica. It is not built.
 
 ## Goal
 
@@ -889,22 +962,14 @@ X,Y,Z,E,F,T
 
 **From Dave, 28 December 2026:** the slicer and profile for a single toolhead are for a **CoreXY** style printer, and our plugin only supports that. Another type of printer gets another plugin. The Prusa CORE One of the [A/B tests](Pistachio-Profiles.md#the-ab-test-profile) is a CoreXY printer.
 
-Which part the plugin for a printer type covers is not decided.
-
-**Proposed split:**
-
-| Phases | Where | Why |
-| --- | --- | --- |
-| 0 to 6: from the mesh to walls, infill, solid layers, supports, and skirt or brim | Shared | They work with the shape of the part and the width of a line, and not with how the printer moves |
-| 7 to 9: motion planning, motion checks and G-code | One plugin for each printer type | They depend on the axes, the limits and the firmware |
+Which part of the work such a plugin covers is not decided. **Proposed:** the printer part of Kinetica, and what the slicer engine needs to know about that printer. The object part is shared. See [Kinetica and the slicer engine](#kinetica-and-the-slicer-engine).
 
 What the code says about this:
 
-- **Phases 0 to 6c fit.** None of them knows the type of printer today. Phases 7 to 9 are not built, so nothing has to be taken apart.
-- **It needs a new interface.** `ports::ISlicingEngine` covers the whole way from plate to toolpath, and `pistachio_kinetica` has all the phases in one plugin. Plugins can't link to each other, so the shared phases either stay in `pistachio_kinetica` and hand their toolpath to a printer plugin through an interface in `src/ports`, or become a library that each plugin is built with.
+- **No built phase knows the type of printer.** Phases 0 to 6c only read layer, wall and infill settings, and the nozzle and line width. The printer part and the slicer engine are not built, so nothing has to be taken apart.
+- **It needs new interfaces.** `ports::ISlicingEngine` covers the whole way from plate to toolpath, and all phases are in one plugin, `pistachio_kinetica`. Plugins can't link to each other, so the parts have to talk through interfaces in `src/ports`.
 - **Something has to choose the plugin.** Today [the last engine that registers itself is used](Pistachio-Core.md#calls-and-events-proposed). The printer profile would need a printer type.
-- **It only holds for flat layers.** Phases 3 to 6c assume them, see [Non-Planar and Multi-Axis](#non-planar-and-multi-axis). A 5-axis printer needs other versions of these phases, or a bend step around them.
-- **Several toolheads reach into the shared phases too.** The nozzle sets the width of walls and infill, so each part must know its toolhead before phase 6.
+- **The shared part only holds for flat layers.** Phases 3 to 6c assume them, see [Non-Planar and Multi-Axis](#non-planar-and-multi-axis). A 5-axis printer needs other versions of these phases, or a bend step around them.
 
 ---
 
@@ -1032,13 +1097,13 @@ For non-planar printing, a spatial layer height would be the distance between tw
 
 ## Three stages (Proposed)
 
-Splitting the work this way gives three stages. The real nozzle comes in at the second, and the printer at the third:
+Splitting the work this way gives three stages. Kinetica does the first two, and the [slicer engine](#kinetica-and-the-slicer-engine) the third. The real nozzle comes in at the second, and the speeds and firmware of the printer at the third. A printer that can tilt already matters in the first:
 
 | Stage | What happens | Phases |
 | --- | --- | --- |
 | 1. Spatial | Cut the shape into layers, and find outlines and holes. No nozzle or printer | 0 to 5R |
-| 2. Toolpaths | Walls, infill and the rest, with the settings of a toolhead | 6 to 8 |
-| 3. Output | G-code for one printer, or something else such as a simulation | 9 |
+| 2. Toolpaths | Walls, infill, supports and the rest, with the settings of a toolhead | 6 |
+| 3. Output | The slicer engine: speeds, flow, start and end locations, and G-code for one printer | 7 to 9 |
 
 Today stages 1 and 2 run together when Slice is pressed, and stage 3 does not exist.
 
@@ -1062,7 +1127,8 @@ The [BVH](#planned-bvh) can be done before or after these steps. Giving each too
 
 ## Open questions
 
-- Which part does the plugin for a printer type cover? See [the proposed split](#one-plugin-for-each-type-of-printer).
+- How are the two parts of Kinetica separated, and how is that built? **From Dave:** not decided. See [the proposal](#how-the-parts-could-work-together-proposed).
+- Which part does the plugin for a printer type cover? See [One plugin for each type of printer](#one-plugin-for-each-type-of-printer).
 - Which nozzle applies when there are several toolheads? A part does not say which toolhead prints it.
 - Should prepared results be saved to disk, so that opening a workspace is fast too? The proposal is to start in memory only.
 
@@ -1180,9 +1246,11 @@ Kinetica
  ↓
 Toolpath IR
  ↓
+Slicer engine
+ ↓
 Backend
 ```
 
 Kinetica is not a slicer.
 
-Kinetica is a Spatial Motion Engine that converts geometry into executable motion.
+Kinetica is a Spatial Motion Engine that converts geometry into toolpaths. The slicer engine makes them into motion that a printer can run.
