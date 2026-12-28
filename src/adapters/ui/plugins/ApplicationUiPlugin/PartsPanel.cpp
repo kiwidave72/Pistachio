@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <utility>
 
 namespace {
@@ -265,25 +266,26 @@ void PartsPanel::renderProfile(const domain::v1::Project& project)
     const ports::IConfigPort& config = *m_ctx.config;
     const domain::v1::ProjectProfile used = ports::completeProfile(config, project.profile);
 
+    // The first choice of a list, which is no profile of its own.
+    struct Default
+    {
+        std::string name;
+        bool isMissing = false;
+    };
+
     const float left = ImGui::GetCursorPosX();
     const auto pick = [&](const char* label, const char* type, const std::string& chosen, const std::string& usedId,
-        auto change)
+        const std::optional<Default>& byDefault, auto change)
         {
             const auto profiles = config.listProfiles(type);
-            const auto nameOf = [&](const ports::ProfileInfo& profile)
-                {
-                    if (std::string(type) != ports::k_toolheadProfile) return profile.name;
-                    const nlohmann::json filament = config.getFrom(profile.id, ports::k_toolheadSettings, "filament");
-                    for (const auto& known : config.listProfiles(ports::k_filamentProfile))
-                        if (known.id == filament) return profile.name + " (" + known.name + ")";
-                    return profile.name;
-                };
 
-            std::string current;
+            const bool usesDefault = byDefault && chosen.empty();
+            std::string current = usesDefault ? byDefault->name : std::string();
             for (const auto& profile : profiles)
-                if (profile.id == usedId) current = nameOf(profile);
-            const bool isMissing = !chosen.empty() && chosen != usedId;
-            if (isMissing) current = chosen + " is missing";
+                if (profile.id == usedId) current = profile.name;
+            const bool chosenIsMissing = !chosen.empty() && chosen != usedId;
+            if (chosenIsMissing) current = chosen + " is missing";
+            const bool isMissing = chosenIsMissing || (usesDefault && byDefault->isMissing);
 
             ImGui::PushID(label);
             ImGui::AlignTextToFramePadding();
@@ -295,15 +297,15 @@ void PartsPanel::renderProfile(const domain::v1::Project& project)
             if (isMissing) ImGui::PopStyleColor();
             if (isOpen)
             {
-                for (const auto& profile : profiles)
+                const auto choice = [&](const std::string& id, const std::string& name)
                 {
-                    const bool isChosen = !isMissing && profile.id == usedId;
-                    if (ImGui::Selectable((nameOf(profile) + "###" + profile.id).c_str(), isChosen) && !isChosen)
+                    const bool isChosen = !chosenIsMissing && id == usedId;
+                    if (ImGui::Selectable((name + "###" + id).c_str(), isChosen) && !isChosen)
                     {
                         // Only this choice changes, so that another missing
                         // profile is not replaced without being noticed.
                         domain::v1::ProjectProfile next = project.profile;
-                        change(next, profile.id);
+                        change(next, id);
                         m_pendingChange = [this, id = project.Id, next]()
                             {
                                 m_ctx.navigation().setProject(id);
@@ -311,7 +313,9 @@ void PartsPanel::renderProfile(const domain::v1::Project& project)
                             };
                     }
                     if (isChosen) ImGui::SetItemDefaultFocus();
-                }
+                };
+                if (byDefault) choice("", byDefault->name);
+                for (const auto& profile : profiles) choice(profile.id, profile.name);
                 ImGui::EndCombo();
             }
             else if (isMissing && ImGui::IsItemHovered())
@@ -319,20 +323,38 @@ void PartsPanel::renderProfile(const domain::v1::Project& project)
             ImGui::PopID();
         };
 
-    pick("Printer", ports::k_printerProfile, project.profile.printer, used.printer,
+    // Which filament a toolhead has when the project does not pick another one.
+    const auto filamentOfToolhead = [&](const std::string& toolheadId) -> Default
+        {
+            const std::string id = ports::filamentOf(config, toolheadId);
+            for (const auto& filament : config.listProfiles(ports::k_filamentProfile))
+                if (filament.id == id) return { filament.name + " (from toolhead)" };
+            return { id + " is missing (from toolhead)", true };
+        };
+    const auto chosenIn = [](const std::vector<std::string>& ids, size_t place)
+        {
+            return place < ids.size() ? ids[place] : std::string();
+        };
+    const auto setIn = [](std::vector<std::string>& ids, size_t place, const std::string& id)
+        {
+            if (ids.size() <= place) ids.resize(place + 1);
+            ids[place] = id;
+        };
+
+    pick("Printer", ports::k_printerProfile, project.profile.printer, used.printer, std::nullopt,
         [](domain::v1::ProjectProfile& profile, const std::string& id) { profile.printer = id; });
     for (size_t place = 0; place < used.toolheads.size(); ++place)
     {
-        const std::string label = used.toolheads.size() == 1 ? "Toolhead" : "Toolhead T" + std::to_string(place);
-        const std::string chosen = place < project.profile.toolheads.size() ? project.profile.toolheads[place] : std::string();
-        pick(label.c_str(), ports::k_toolheadProfile, chosen, used.toolheads[place],
-            [place](domain::v1::ProjectProfile& profile, const std::string& id)
-            {
-                if (profile.toolheads.size() <= place) profile.toolheads.resize(place + 1);
-                profile.toolheads[place] = id;
-            });
+        const std::string number = used.toolheads.size() == 1 ? "" : " T" + std::to_string(place);
+        pick(("Toolhead" + number).c_str(), ports::k_toolheadProfile,
+            chosenIn(project.profile.toolheads, place), used.toolheads[place], std::nullopt,
+            [&](domain::v1::ProjectProfile& profile, const std::string& id) { setIn(profile.toolheads, place, id); });
+        pick(("Filament" + number).c_str(), ports::k_filamentProfile,
+            chosenIn(project.profile.filaments, place), used.filaments[place],
+            filamentOfToolhead(used.toolheads[place]),
+            [&](domain::v1::ProjectProfile& profile, const std::string& id) { setIn(profile.filaments, place, id); });
     }
-    pick("Print", ports::k_printProfile, project.profile.print, used.print,
+    pick("Print", ports::k_printProfile, project.profile.print, used.print, std::nullopt,
         [](domain::v1::ProjectProfile& profile, const std::string& id) { profile.print = id; });
 }
 

@@ -4,7 +4,8 @@
 // ProjectProfiles.h
 //
 // A project has one profile: a printer, a toolhead for each place that the
-// printer has, and a print profile. The filament comes with the toolhead.
+// printer has, and a print profile. The filament comes with the toolhead, but
+// the project can use another one.
 // The settings follow it: after useProfile(), IConfigPort gives the values of
 // that printer, those toolheads and that print profile.
 // -----------------------------------------------------------------------
@@ -46,9 +47,17 @@ namespace ports {
         return count.is_number_integer() ? std::clamp(count.get<int>(), 1, k_maxToolheads) : 1;
     }
 
+    // The id of the filament that is assigned to a toolhead.
+    inline std::string filamentOf(const IConfigPort& config, const std::string& toolheadId)
+    {
+        const nlohmann::json filament = config.getFrom(toolheadId, k_toolheadSettings, "filament");
+        return filament.is_string() ? filament.get<std::string>() : std::string{};
+    }
+
     // The profile to work with: the project's own, with the first profile of
     // its type for each one that is not chosen or no longer exists, and as many
-    // toolheads as the printer has places for.
+    // toolheads as the printer has places for. Without a filament that no longer
+    // exists, so with the toolhead's own.
     inline domain::v1::ProjectProfile completeProfile(const IConfigPort& config, domain::v1::ProjectProfile profile)
     {
         const auto complete = [&](const char* type, std::string& id)
@@ -61,11 +70,14 @@ namespace ports {
         complete(k_printProfile, profile.print);
         profile.toolheads.resize(toolheadCount(config, profile.printer));
         for (std::string& toolhead : profile.toolheads) complete(k_toolheadProfile, toolhead);
+        profile.filaments.resize(profile.toolheads.size());
+        for (std::string& filament : profile.filaments)
+            if (!profileExists(config, k_filamentProfile, filament)) filament.clear();
         return profile;
     }
 
     // The ids of the profiles that the project uses and that do not exist here,
-    // with the filaments of its toolheads.
+    // with the filaments that are used.
     // A workspace from another computer can have them.
     inline std::vector<std::string> missingProfiles(const IConfigPort& config, const domain::v1::ProjectProfile& profile)
     {
@@ -79,8 +91,8 @@ namespace ports {
         for (size_t place = 0; place < used.size(); ++place)
         {
             if (place < profile.toolheads.size()) check(k_toolheadProfile, profile.toolheads[place]);
-            const nlohmann::json filament = config.getFrom(used[place], k_toolheadSettings, "filament");
-            if (filament.is_string()) check(k_filamentProfile, filament.get<std::string>());
+            const bool hasOther = place < profile.filaments.size() && !profile.filaments[place].empty();
+            check(k_filamentProfile, hasOther ? profile.filaments[place] : filamentOf(config, used[place]));
         }
         check(k_printProfile, profile.print);
         return missing;
@@ -90,12 +102,9 @@ namespace ports {
     inline void useProfile(IConfigPort& config, const domain::v1::ProjectProfile& chosen)
     {
         const domain::v1::ProjectProfile profile = completeProfile(config, chosen);
-        std::vector<std::string> filaments;
-        for (const std::string& toolhead : profile.toolheads)
-        {
-            const nlohmann::json filament = config.getFrom(toolhead, k_toolheadSettings, "filament");
-            filaments.push_back(filament.is_string() ? filament.get<std::string>() : std::string{});
-        }
+        std::vector<std::string> filaments = profile.filaments;
+        for (size_t place = 0; place < filaments.size(); ++place)
+            if (filaments[place].empty()) filaments[place] = filamentOf(config, profile.toolheads[place]);
         config.useProfiles(k_printerProfile, { profile.printer });
         config.useProfiles(k_toolheadProfile, profile.toolheads);
         config.useProfiles(k_filamentProfile, filaments);
@@ -110,8 +119,17 @@ namespace ports {
                 const auto used = config.profilesInUse(type);
                 return used.empty() ? std::string{} : used.front();
             };
-        return completeProfile(config,
-            { first(k_printerProfile), config.profilesInUse(k_toolheadProfile), first(k_printProfile) });
+        domain::v1::ProjectProfile profile = completeProfile(config,
+            { first(k_printerProfile), config.profilesInUse(k_toolheadProfile), {}, first(k_printProfile) });
+
+        const std::vector<std::string> filaments = config.profilesInUse(k_filamentProfile);
+        for (size_t place = 0; place < profile.toolheads.size() && place < filaments.size(); ++place)
+        {
+            const std::string own = filamentOf(config, profile.toolheads[place]);
+            if (filaments[place] != own && profileExists(config, k_filamentProfile, own))
+                profile.filaments[place] = filaments[place];
+        }
+        return profile;
     }
 
     // The profile of the project that a build plate is in.

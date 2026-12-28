@@ -16,6 +16,7 @@ How Pistachio describes a printer, its toolheads, the filament and the print set
 - Have toolhead profiles. A toolhead has the extruder and the nozzle, and a filament is assigned to a toolhead, as in the settings today (Slicer > Toolheads).
 - Build on the config system we have. Each type of profile has its own file, with a header that says its type, and the settings window can show one type at a time. All profile files are loaded or created at startup, so that the app always works.
 - Each project has one profile: a printer, a toolhead for each place that the printer has, and a print profile. When anything in a project is selected, the settings switch to that project's profile.
+- The filament comes with the toolhead, but a project can use another one.
 - Create several profiles and pick one before slicing.
 - Keep a printer profile in its own file, so that projects can share it. This comes from the comments on the first `PrinterProfile` class, which said to fill it from the settings "for now". The commented-out code is still in `src/adapters/ui/plugins/SlicerCorePlugin/domain/Project.h`.
 
@@ -90,16 +91,18 @@ This part is built. **From Dave:** one profile for each project, with a printer,
 The [parts panel](Pistachio-Core.md#parts-panel) shows every project of the workspace. Below the name of each one are lists to pick its **Printer**, its **Toolhead** and its **Print** profile. If the printer has more than one toolhead, there is a list for each: T0, T1 and so on. The number is the setting **Toolheads** of the printer, 1 to 16.
 
 - **Switching:** selecting a project, or a plate or part in it, makes it the current project. The settings then have the values of its profile, and the 3D view shows its plates.
-- **The filament comes with the toolhead**, and is shown behind its name. Another filament means picking or editing a toolhead profile. This is how "we assign a filament to a toolhead" was read.
+- **The filament comes with the toolhead**, and a project can use another one (**from Dave**). Below each toolhead is a **Filament** list. "(from toolhead)" follows the toolhead profile, also when that gets another filament later. Any other choice is only for this project and that toolhead's place, T0 or T1, and stays when another toolhead is picked there. The toolhead profile does not change.
 - **The bed belongs to the project's printer.** The plates of a project always have the bed size of its own printer, also when another project is current. When another printer is picked, parts keep their distance to the front left corner. On a smaller bed some can hang over the edge until Arrange is pressed.
 - **Saving:** the ids are saved with the project in the workspace file, and the values stay in the profile files. A project from before this gets the first profile of each type. Picking a profile is one undo step.
 - **New project** starts with the profile of the current project and one empty plate.
-- **A missing profile**, for example in a workspace from another computer, is shown in red. Slicing is refused until another one is picked, because a print with different settings is worse than none. The same goes for a toolhead whose filament is missing.
+- **A missing profile**, for example in a workspace from another computer, is shown in red. Slicing is refused until another one is picked, because a print with different settings is worse than none. The same goes for a missing filament, unless the project uses another one.
 - **Command line:** `pistachio_cli` slices with the profile of the plate's project, and prints it. `--nozzle` and `--layer-height` change it for one run.
 
 ```json
-"profile": { "printer": "big-printer", "toolheads": [ "revo-0-6", "revo-0-4" ], "print": "draft" }
+"profile": { "printer": "big-printer", "toolheads": [ "revo-0-6", "revo-0-4" ], "filaments": [ "", "pla" ], "print": "draft" }
 ```
+
+An empty filament means the toolhead's own. `filaments` is left out if they all are.
 
 The code is in `src/ports/ProjectProfiles.h` and `src/domain/ProjectProfile.h`. `BuildPlateViews::followProject()` does the switching.
 
@@ -124,9 +127,9 @@ Print
 ```
 
 - **The printer says where a toolhead is mounted:** its number (T0, T1), its offset, and which motion system carries it. The toolhead profile says what it is. So the same toolhead can be used on two printers, or twice on one. The number of toolheads is built, the offset and motion system are not.
-- **The filament is assigned to the toolhead.** Two toolheads that only differ in filament are two profiles.
+- **The filament is assigned to the toolhead**, and a project can replace it for one place. Two identical toolheads can then share a profile and still print different colors.
 - **Changing a nozzle** means picking another toolhead profile, for example "Stealthburner 0.4" or "Stealthburner 0.6".
-- The project stores which printer, toolheads and print profile it uses.
+- The project stores which printer, toolheads and print profile it uses, and any filaments it replaces.
 
 ### One shape for all four printer styles
 
