@@ -1,6 +1,6 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.h"
 
-#include "adapters/loaders/StlLoaderAdapter.h"
+#include "adapters/loaders/PartMeshLoader.h"
 #include "domain/PlateFit.h"
 
 #include <imgui.h>
@@ -10,6 +10,8 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
+#include <system_error>
 #include <utility>
 
 namespace {
@@ -469,9 +471,17 @@ void PartsPanel::handleAssetClick(const ImportedAsset& asset)
 
     selectOnly(asset);
 
-    StlLoaderAdapter loader = StlLoaderAdapter(*m_ctx.modelCache);
-    if (loader.load(asset.fileLocation))
-        m_preview.loadMesh(loader.getMesh());
+    // The window waits for the preview, so not for a big STEP file.
+    constexpr std::uintmax_t k_biggestStepPreview = 5'000'000;   // bytes
+    std::error_code error;
+    if (adapters::isStepFile(asset.fileLocation) && !m_ctx.modelCache->getMesh(asset.fileLocation)
+        && std::filesystem::file_size(asset.fileLocation, error) > k_biggestStepPreview)
+    {
+        m_preview.clear();
+        return;
+    }
+    if (const auto mesh = adapters::loadPartMesh(asset.fileLocation, *m_ctx.modelCache, m_ctx.app.services()))
+        m_preview.loadMesh(mesh);
 }
 
 // In tree order, including files in closed folders. Files that a new scan no

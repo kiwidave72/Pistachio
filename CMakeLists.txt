@@ -327,6 +327,7 @@ add_library(pistachio_core SHARED
     # Adapters
     src/adapters/loaders/BuildPlateMesh.cpp
     src/adapters/loaders/GcodeToolpathLoader.cpp
+    src/adapters/loaders/PartMeshLoader.cpp
     src/adapters/loaders/StlMeshLoader.cpp
     src/adapters/loaders/StlLoaderAdapter.cpp
 
@@ -780,6 +781,7 @@ if(WIN32 AND EXISTS "${STEP_OCCT_DIR}/inc/STEPControl_Reader.hxx")
 
     add_library(pistachio_step SHARED
         src/adapters/plugins/StepPlugin/StepPlugin.cpp
+        src/adapters/plugins/StepPlugin/StepReader.cpp
     )
 
     target_include_directories(pistachio_step PRIVATE
@@ -795,6 +797,11 @@ if(WIN32 AND EXISTS "${STEP_OCCT_DIR}/inc/STEPControl_Reader.hxx")
     target_link_libraries(pistachio_step PRIVATE
         pistachio_core
         TKernel
+        TKMath
+        TKG3d
+        TKBRep
+        TKTopAlgo
+        TKMesh
         TKXSBase
         TKDESTEP
     )

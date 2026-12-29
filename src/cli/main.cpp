@@ -52,6 +52,8 @@ namespace {
         "folder, because the settings and the build plate model are found there.\n"
         "\n"
         "  --plate <name>       Plate to work on, by name, label or id (default: the first)\n"
+        "  --add <file>         Add this STL or STEP file to the plate, which also arranges\n"
+        "                       it. Can be given more than once\n"
         "  --arrange            Arrange the plate. Parts that do not fit move to the other\n"
         "                       plates, or to new ones\n"
         "  --save <file>        Save the workspace, for example after arranging\n"
@@ -93,6 +95,7 @@ namespace {
         float nozzle = 0.0f;        // 0 means from the settings
         float layerHeight = 0.0f;
         std::string library;
+        std::vector<std::string> parts;   // files to add
         bool arrange = false;
         bool slice = false;
         bool verbose = false;
@@ -125,6 +128,7 @@ namespace {
                 };
 
             if (arg == "--plate") options.plate = value();
+            else if (arg == "--add") options.parts.push_back(value());
             else if (arg == "--arrange") options.arrange = true;
             else if (arg == "--save") options.saveAs = value();
             else if (arg == "--slice") options.slice = true;
@@ -234,6 +238,17 @@ namespace {
         }
         if (!missing.empty())
             throw std::runtime_error("these parts are not in the STL library:" + missing);
+    }
+
+    void addParts(ports::IWorkspaceService& workspaces, domain::v1::WorkspaceStore& store,
+        const std::string& buildPlateId, const std::vector<std::string>& files, FILE* out)
+    {
+        std::string problems;
+        for (const auto& file : workspaces.readParts(files)) problems += "\n  " + file.path + ": " + file.problem;
+        if (!problems.empty()) throw std::runtime_error("could not add:" + problems);
+
+        workspaces.addParts(store, buildPlateId, files);
+        for (const std::string& file : files) fprintf(out, "Added %s\n", file.c_str());
     }
 
     domain::v1::Toolpath slice(core::Application& app, ports::ITaskProgressReporter& reporter,
@@ -453,6 +468,7 @@ namespace {
             if (!missing.empty())
                 throw std::runtime_error("the project uses the profile \"" + missing.front() + "\", which is not in the settings");
         }
+        if (!options.parts.empty()) addParts(workspaces, store, plate.Id, options.parts, out);
         if (options.arrange || slicing) checkParts(plate, cache);
 
         // Before arranging and saving, which would be for nothing.

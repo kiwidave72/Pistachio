@@ -89,4 +89,6 @@ The STEP plugin, `pistachio_step`, needs OpenCASCADE 7.9.3. Without it, the plug
 powershell -ExecutionPolicy Bypass -File .\install-opencascade.ps1
 ```
 
-For now the plugin only checks that OpenCASCADE works. It can't open STEP files yet, see [Pistachio-STEP](docs/Pistachio-STEP.md). It is not part of the Debug build, because the package has only release libraries. The `USE_OPENCASCADE` option belongs to older code and can stay off.
+Then drag a `.step` or `.stp` file from Windows Explorer onto the build plate, as with STL files. What works and what doesn't is in [Pistachio-STEP](docs/Pistachio-STEP.md#opening-step-files).
+
+The plugin is not part of the Debug build, because the package has only release libraries. To debug with STEP files, use the **RelWithDebInfo** configuration, and build the whole solution before pressing F5. The `USE_OPENCASCADE` option belongs to older code and can stay off.

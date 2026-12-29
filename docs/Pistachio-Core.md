@@ -303,10 +303,10 @@ The dialog only asks. `WorkspaceActions::distributeParts()` acts on the answer, 
 
 ### Files from Windows Explorer
 
-STL files can be dragged from Windows Explorer onto the build plate. They do not have to be in the STL library folder. One file is added to the current plate, and more than one opens the dialog above.
+STL and [STEP](Pistachio-STEP.md#opening-step-files) files can be dragged from Windows Explorer onto the build plate. They do not have to be in the STL library folder. One file is added to the current plate, and more than one opens the dialog above.
 
 - `ImGuiHost` gets the files from GLFW and hands them to `ContributionRegistry` for one frame. `BuildPlateViewport` takes them if the mouse is over the 3D view, and `ApplicationUiPlugin::dropFiles()` keeps the STL files. A drop anywhere else, or while the splash screen or the dialog is open, does nothing.
-- Dropped folders and other kinds of files are ignored. If nothing else was dropped, a notice says that only STL files work. Files that no model can be read from are listed in the notice too.
+- Dropped folders and other kinds of files are ignored. If nothing else was dropped, a notice says that only STL and STEP files work. Files that no model can be read from are listed in the notice too.
 - A part whose file is not in the STL library keeps the path of the file in the workspace, as `fileLocation`. Opening the workspace looks in the library first and then at that path. The file has to be unchanged, because a part is identified by the hash of its file. If it was moved or changed, the part stays in the workspace but is not shown.
 - The number of copies comes from the file name, as for library files: `clip_x2.stl` adds two. A number after a digit is a size, so `bracket_20x40.stl` adds one.
 

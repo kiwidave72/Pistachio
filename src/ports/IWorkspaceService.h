@@ -38,6 +38,12 @@ namespace ports {
         std::vector<std::string> unreadable;
     };
 
+    struct UnreadableFile
+    {
+        std::string path;
+        std::string problem;   // in words for the user
+    };
+
     // A new place for a part. Its height stays the same.
     struct PartMove
     {
@@ -78,13 +84,18 @@ namespace ports {
         // load() and save() set Workspace::filePath, createNew() clears it.
         virtual bool save(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) = 0;
 
-        // Adds the parts in these STL files, as many of each as the file name
+        // Reads these files ahead of addParts(), which is then quick. Meant for
+        // STEP files, which can take long: this can run on a worker thread.
+        // Returns the files that can't be read. addParts() would try them again.
+        virtual std::vector<UnreadableFile> readParts(const std::vector<std::string>& paths) = 0;
+
+        // Adds the parts in these STL or STEP files, as many of each as the file name
         // asks for (_x2), and arranges the plate as arrange() does. The files
         // do not have to be in the STL library: a part from elsewhere keeps the
         // location of its file, so that load() finds it again. A hidden plate is
         // shown when parts are added to it.
         virtual ArrangeResult addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
-            const std::vector<std::string>& stlPaths) = 0;
+            const std::vector<std::string>& paths) = 0;
 
         // Adds the parts as addParts() does, but on one plate for each folder
         // that directly holds some of the files, named after the folder, and
@@ -93,7 +104,7 @@ namespace ports {
         // plate. If that is the project's only plate and is empty, the first
         // folder uses it.
         virtual ArrangeResult addPartsByFolder(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
-            const std::vector<std::string>& stlPaths) = 0;
+            const std::vector<std::string>& paths) = 0;
 
         // Lays the plate's parts out from the centre, largest first. A part
         // that does not fit moves to the first other plate of the project
