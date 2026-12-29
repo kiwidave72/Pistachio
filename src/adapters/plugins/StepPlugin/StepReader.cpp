@@ -6,6 +6,7 @@
 #include <BRep_Tool.hxx>
 #include <Poly_Triangulation.hxx>
 #include <Quantity_ColorRGBA.hxx>
+#include <Standard_Version.hxx>
 #include <STEPCAFControl_Reader.hxx>
 #include <Standard_Failure.hxx>
 #include <TDF_Label.hxx>
@@ -45,6 +46,11 @@ namespace {
         double distance;   // mm
         double angle;      // radians, between neighbouring triangles
     };
+
+    // Add 1 after every change that gives other triangles, colors, or names or order
+    // of nested parts, also to the numbers below. Otherwise files that were opened
+    // before keep the old ones.
+    constexpr int k_version = 1;
 
     constexpr Detail k_fine{ 0.005, 0.1 };
     constexpr Detail k_coarse{ 0.05, 0.35 };
@@ -334,6 +340,11 @@ namespace {
         return { mesh, {} };
     }
 
+}
+
+std::string StepReader::version() const
+{
+    return "reader " + std::to_string(k_version) + ", OpenCASCADE " OCC_VERSION_COMPLETE;
 }
 
 ports::StepReadResult StepReader::read(const std::string& path)

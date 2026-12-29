@@ -336,6 +336,7 @@ add_library(pistachio_core SHARED
     src/adapters/loaders/BuildPlateMesh.cpp
     src/adapters/loaders/GcodeToolpathLoader.cpp
     src/adapters/loaders/PartMeshLoader.cpp
+    src/adapters/loaders/StepFileCache.cpp
     src/adapters/loaders/StlMeshLoader.cpp
     src/adapters/loaders/StlLoaderAdapter.cpp
 

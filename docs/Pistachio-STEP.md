@@ -30,6 +30,17 @@ This part is built. The plugin `pistachio_step` reads the file with OpenCASCADE,
 
 As an example of a big file, the whole Voron 2.4 assembly (242 MB, 107,855 faces, 3.4 million triangles) took 2 min 21 s and 3.5 GB of memory on a laptop. It is one part, much bigger than the plate.
 
+### Saved copies
+
+The first time a STEP file is opened, Pistachio saves the finished triangles, colors, names and nested parts. After that it reads this copy instead of the STEP file.
+
+- **Where:** `%LOCALAPPDATA%\Pistachio\StepCache`, one file for each STEP file. Every copy can be deleted at any time, and the STEP file is then read again.
+- **When a copy is used:** its name is the hash of the STEP file, so a changed file never gets an old copy, and a file that was moved or renamed keeps its copy. It also has to come from the same version of the reader. A damaged copy is ignored and made again.
+- **Size:** 36 bytes for each triangle, about 125 MB for the whole Voron assembly. Above 5 GB in total, the copies that were not used for longest are deleted.
+- **Switching it off:** Settings, Editor > Optimizations, **Keep opened STEP files ready**. Do this to debug the reader, because a breakpoint in `StepReader` is not reached for a file that has a copy.
+- **After a change to the reader** that gives other triangles, colors, names or another order of parts, add 1 to `k_version` in `StepReader.cpp`. Hidden nested parts are saved by their place in that order.
+- **In the code:** `adapters::StepFileCache`, used by `adapters::loadPartMesh()`. STL files are always read from the file itself.
+
 ### Colors
 
 A STEP file can store a color for a face, a body, a part or a whole assembly. The most specific one counts, so a face with its own color keeps it on a body with another color. The colors show in the 3D view, the all-plates view, the reflection in the plate and the preview in the Parts panel.

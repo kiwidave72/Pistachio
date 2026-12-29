@@ -171,7 +171,8 @@ The printer, toolhead, filament and print settings are saved as profiles in thei
 | --- | --- |
 | The profile files, bed size, toolheads, filaments, STL folder | `pistachio_application`, because they describe the printer and not one slicing plugin (`PrinterSettings.cpp`) |
 | Layers, walls, speed, infill | `pistachio_kinetica` (`SlicerSettings.cpp`) |
-| Editor > Optimizations | `pistachio_application_ui` (`BuildPlateViews.cpp`) |
+| Editor > Optimizations, 3D view | `pistachio_application_ui` (`BuildPlateViews.cpp`) |
+| Editor > Optimizations, STEP files | `pistachio_application` (`PartMeshLoader.cpp`) |
 | Theme, sketch, rendering | `core::Application` |
 
 ## Splitting SlicerCorePlugin
