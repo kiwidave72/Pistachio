@@ -1403,10 +1403,10 @@ namespace adapters {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2.0f);
 
-        const bool isMax = IsMaximized();
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
-            isMax ? ImVec2(10.0f, 10.0f) : ImVec2(10.0f, 10.0f));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 3.0f);
+        // Only as wide as the border, so docked windows start right beside it.
+        constexpr float k_borderSize = 3.0f;
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(k_borderSize, k_borderSize));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, k_borderSize);
 
         constexpr ImGuiWindowFlags k_flags =
             ImGuiWindowFlags_NoDocking |

@@ -20,8 +20,12 @@ void BuildPlateViewport::render(bool inputEnabled)
     ImGui::SetNextWindowClass(&windowClass);
     ImGui::SetNextWindowDockID(m_host.mainDockspaceId(), ImGuiCond_Always);
 
+    // No padding: the 3D view fills the whole window.
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     // The name is only for imgui.ini.
-    if (ImGui::Begin("Build Plate"))
+    const bool visible = ImGui::Begin("Build Plate");
+    ImGui::PopStyleVar();
+    if (visible)
         renderView(inputEnabled);
     ImGui::End();
 }
