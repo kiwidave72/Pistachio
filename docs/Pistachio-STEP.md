@@ -12,7 +12,7 @@ Keep the triangles, and let every triangle remember which STEP face it came from
 
 ## Where we are today
 
-- **The STEP reader is in our build list, but switched off.** `CMakeLists.txt` links OpenCASCADE 7.9.3 with its STEP reader (`TKDESTEP`) only when `USE_OPENCASCADE` is on, and it is off by default.
+- **The STEP plugin exists, but opens no files yet.** `pistachio_step` checks at startup that OpenCASCADE 7.9.3 and its STEP reader work. The [README](../README.md#step-files) says how to install OpenCASCADE.
 - **The STEP loader is not connected to the app we use now.** `StepFileLoader` fills the old `domain::Model`. The workspace, the 3D view and Kinetica use `domain::v1::Mesh`, which only the STL loader fills.
 - **Every step after loading only knows straight lines**, from the cut to the toolpath.
 
@@ -116,7 +116,7 @@ In the last two, the worst point improves little or not at all. The remaining er
 
 Each step works by itself, and STL results should stay the same throughout.
 
-1. **Install OpenCASCADE and make the STEP plugin.** STEP files open in the workspace with fine triangles (0.005 mm). This already gives most of the better shape on round parts, and about half of it on the free-form curve that was tested. It includes dropping STEP files, the folder list and the command line, which only accept STL now.
+1. **Install OpenCASCADE and make the STEP plugin** (done), then open STEP files with it. They open in the workspace with fine triangles (0.005 mm). This already gives most of the better shape on round parts, and about half of it on the free-form curve that was tested. It includes dropping STEP files, the folder list and the command line, which only accept STL now.
 2. **Add the faces to the model**, and keep the face numbers up to the outline. Nothing changes in the result yet.
 3. **New toolpath with lines, arcs and splines**, filled with lines only at first. The viewer and the A/B test read it as short lines.
 4. **Exact arcs** from upright round faces, through the outline and the walls.
@@ -128,7 +128,7 @@ Step 3 doesn't need STEP files. It is best done before the first G-code writer, 
 
 ## Risks
 
-- **Size.** OpenCASCADE adds roughly 50 MB of libraries, measured on the Linux version. As a plugin, it can be left out.
+- **Size.** The STEP reader needs 32 OpenCASCADE and helper DLLs, about 64 MB. As a plugin, it can be left out.
 - **More triangles.** Fine triangles make parts heavier to draw. The simplified meshes we already have should help.
 - **Stretched parts.** Scaling a part differently in X and Y turns circles into ovals. Those parts then use the free-form method.
 - **Better curves do not always mean better prints.** The Core One firmware cuts arcs back into short lines. The gain there is a more exact outline and smoother motion from well-placed points, and arcs mainly make the file smaller.

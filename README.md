@@ -81,4 +81,12 @@ Libraries are git submodules under `external`. Three exceptions:
 
 In a clone from before FreeType was used, `external/freetype` is still skipped. `build.ps1` takes care of that. Without the script, run `git submodule update --init --depth 1 --checkout external/freetype` once.
 
-STEP import needs OpenCASCADE 7.9.3 and is off by default. To enable it, set the `OpenCASCADE_DIR` environment variable and add `-DUSE_OPENCASCADE=ON` when configuring.
+### STEP files
+
+The STEP plugin, `pistachio_step`, needs OpenCASCADE 7.9.3. Without it, the plugin is skipped and the rest builds as usual. To install the ready-made package (260 MB download) into `C:\opencascade-7.9.3`, run this once and build again:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-opencascade.ps1
+```
+
+For now the plugin only checks that OpenCASCADE works. It can't open STEP files yet, see [Pistachio-STEP](docs/Pistachio-STEP.md). It is not part of the Debug build, because the package has only release libraries. The `USE_OPENCASCADE` option belongs to older code and can stay off.
