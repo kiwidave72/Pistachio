@@ -58,7 +58,7 @@ namespace
         const float textY = pos.y + (k_rowHeight - ImGui::GetFontSize()) * 0.5f;
         dl->AddText(ImVec2(pos.x + 6.0f, textY + 1.0f), color, icon);
 
-        const ImVec2 textMin(pos.x + 30.0f, textY);
+        const ImVec2 textMin(pos.x + 34.0f, textY);
         const ImVec2 textMax(pos.x + width - 6.0f, pos.y + k_rowHeight);
         ImGui::RenderTextEllipsis(dl, textMin, textMax, textMax.x, textMax.x, label.c_str(), nullptr, nullptr);
 

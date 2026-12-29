@@ -488,20 +488,23 @@ namespace adapters {
 
 
 
-        io.FontDefault = io.Fonts->AddFontFromMemoryTTF((void*)g_RobotoRegular, sizeof(g_RobotoRegular), 14.0f, &fontConfig);
+        constexpr float k_textSize = 17.0f;
+        constexpr float k_iconSize = 19.0f;   // a little larger than the text beside them
+
+        io.FontDefault = io.Fonts->AddFontFromMemoryTTF((void*)g_RobotoRegular, sizeof(g_RobotoRegular), k_textSize, &fontConfig);
 
         static const ImWchar iconRanges[] = { ICON_MIN_FA, ICON_MAX_FA, 0 };
 
         ImFontConfig iconConfig;
         iconConfig.MergeMode = true;          // merge into previous font instead of replacing it
         iconConfig.PixelSnapH = true;
-        iconConfig.GlyphMinAdvanceX = 16.0f;  // keep icons monospaced-ish so they don't jitter
-        io.Fonts->AddFontFromFileTTF("assets/fonts/fa-regular-400.ttf", 16.0f, &iconConfig, iconRanges);
+        iconConfig.GlyphMinAdvanceX = k_iconSize;  // keep icons monospaced-ish so they don't jitter
+        io.Fonts->AddFontFromFileTTF("assets/fonts/fa-regular-400.ttf", k_iconSize, &iconConfig, iconRanges);
 
         ImFontConfig icons_config_solid;
         icons_config_solid.MergeMode = true;      // <-- key: merges into previous font instead of replacing
         icons_config_solid.PixelSnapH = true;
-        io.Fonts->AddFontFromFileTTF("assets/fonts/fa-solid-900.ttf", 16.0f, &icons_config_solid, iconRanges);
+        io.Fonts->AddFontFromFileTTF("assets/fonts/fa-solid-900.ttf", k_iconSize, &icons_config_solid, iconRanges);
 
 
         io.Fonts->Build();
