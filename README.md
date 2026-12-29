@@ -91,4 +91,4 @@ powershell -ExecutionPolicy Bypass -File .\install-opencascade.ps1
 
 Then drag a `.step` or `.stp` file from Windows Explorer onto the build plate, as with STL files. What works and what doesn't is in [Pistachio-STEP](docs/Pistachio-STEP.md#opening-step-files).
 
-The plugin is not part of the Debug build, because the package has only release libraries. To debug with STEP files, use the **RelWithDebInfo** configuration, and build the whole solution before pressing F5. The `USE_OPENCASCADE` option belongs to older code and can stay off.
+The plugin is not part of the Debug build, because the package has only release libraries. To debug with STEP files, use the **RelWithDebInfo** configuration, and build the whole solution before pressing F5. It is not optimized, so slicing is slower than in Release. The `USE_OPENCASCADE` option belongs to older code and can stay off.

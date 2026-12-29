@@ -4,6 +4,14 @@ project(Pistachio VERSION 1.0.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# RelWithDebInfo is for debugging with libraries that only come as release
+# builds (OpenCASCADE). It keeps the release runtime, but not the optimization,
+# so that variables and stepping are right in the debugger.
+if(MSVC)
+    set(CMAKE_C_FLAGS_RELWITHDEBINFO "/MD /Zi /Od /Ob0 /DNDEBUG")
+    set(CMAKE_CXX_FLAGS_RELWITHDEBINFO "/MD /Zi /Od /Ob0 /DNDEBUG")
+endif()
+
 
 
 # -------------------------
