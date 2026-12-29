@@ -22,6 +22,7 @@ This part is built. The plugin `pistachio_step` reads the file with OpenCASCADE,
 
 - Drop a `.step` or `.stp` file on the build plate, use one from the library folder, or add it on the command line with `--add`. A workspace finds its STEP parts again when it is opened.
 - All bodies in the file become [one part](#several-bodies-in-one-file).
+- The parts tree shows the assembly in the file, with its names, and can [hide each part of it](Pistachio-Core.md#nested-parts-of-a-step-file).
 - A part shows the [colors saved in the file](#colors).
 - The triangles are at most 0.005 mm from the true surface. A file with more than 5,000 faces is treated as an assembly and gets 0.05 mm, so that it does not fill the memory. Above 5 million triangles it is refused, with a notice.
 - Dropped files are read in the background. The library does not show a preview of a STEP file over 5 MB that has not been read yet, and opening a workspace waits until its STEP parts are read.
@@ -39,7 +40,7 @@ A STEP file can store a color for a face, a body, a part or a whole assembly. Th
 - `domain::v1::Mesh::colors` holds one color for each vertex, and is empty for files without colors. The simplified meshes for the all-plates view keep the borders between colors.
 - The log shows how many colors were found, in the lines that start with `[Step]`.
 
-Not built: names from the file, splitting it into parts, and stopping a file that is being read.
+Not built: splitting a file into separate parts, and stopping a file that is being read.
 
 ## How a curve travels through the engine
 
@@ -55,7 +56,7 @@ Not built: names from the file, splitting it into parts, and stopping a file tha
 | Data model | Today | Change |
 | --- | --- | --- |
 | `Model` and `Mesh` | Triangles only | Add a list of faces (kind, position, axis, radius). Each triangle gets a face number, and each corner its position on that face. STL has no faces. |
-| `ModelInstance` (saved in the workspace) | File, position, visible | No change for now: all bodies of a STEP file are [one part](#several-bodies-in-one-file). A later feature lets the user split them, and then it needs to store which body it is. |
+| `ModelInstance` (saved in the workspace) | File, position, visible, hidden nested parts | No change for now: all bodies of a STEP file are [one part](#several-bodies-in-one-file). A later feature lets the user split them, and then it needs to store which body it is. |
 | Mesh cache | Found by file path | Add the triangle detail to the key |
 | `UnifiedGeometry` | Triangles, already moved into place | Keep the face numbers, the part, and its position on the plate |
 | `SliceSegment`, `SegmentChain` | Start and end point | Add the face number and the position on the face |

@@ -9,6 +9,7 @@
 #include "adapters/rendering/RenderModel.h"
 #include "adapters/rendering/MeshBuffers.h"
 #include "domain/AxisConvention.h"
+#include "domain/MeshParts.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -75,16 +76,6 @@ namespace {
 // instead of declaring RenderModel itself).
 // -----------------------------------------------------------------------
 
-RenderModel::RenderModel() {}
-
-RenderModel::~RenderModel()
-{
-    if (vao) glDeleteVertexArrays(1, &vao);
-    if (vbo) glDeleteBuffers(1, &vbo);
-    if (ebo) glDeleteBuffers(1, &ebo);
-    if (colors) glDeleteBuffers(1, &colors);
-}
-
 bool RenderModel::raycastBoundsOnly(const glm::vec3& rayOrigin, const glm::vec3& rayDirection, glm::mat4 modelMatrix, bool debug) const
 {
     if (!model || !model->mesh)
@@ -121,37 +112,6 @@ bool RenderModel::raycastBoundsOnly(const glm::vec3& rayOrigin, const glm::vec3&
     return discriminant >= 0.0f;
 }
 
-void RenderModel::createVertixBuffer()
-{
-    if (!ensureGladLoadedForThisModule()) return;
-
-    std::shared_ptr<domain::v1::Mesh> mesh = model->mesh;
-
-    glGenVertexArrays(1, &vao);
-    glGenBuffers(1, &vbo);
-    glGenBuffers(1, &ebo);
-
-    glBindVertexArray(vao);
-
-    glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    glBufferData(GL_ARRAY_BUFFER, mesh->vertices.size() * sizeof(domain::v1::Vertex), mesh->vertices.data(), GL_STATIC_DRAW);
-
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, mesh->indices.size() * sizeof(uint32_t), mesh->indices.data(), GL_STATIC_DRAW);
-
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(domain::v1::Vertex), (void*)offsetof(domain::v1::Vertex, position));
-
-    glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(domain::v1::Vertex), (void*)offsetof(domain::v1::Vertex, normal));
-
-    colors = uploadMeshColors(*mesh);
-
-    glBindVertexArray(0);
-
-    indexCount = (uint32_t)mesh->indices.size();
-}
-
 bool RenderModel::create(std::shared_ptr<domain::v1::Model> sourceModel, glm::vec2& center, bool isBuildPlateModel)
 {
     if (!sourceModel->mesh)
@@ -163,7 +123,7 @@ bool RenderModel::create(std::shared_ptr<domain::v1::Model> sourceModel, glm::ve
     model->label = sourceModel->label;
     model->Id = sourceModel->Id;
     model->mesh = sourceModel->mesh;
-    createVertixBuffer();
+    if (ensureGladLoadedForThisModule()) buffers = MeshBuffers::shared(model->mesh);
 
     return true;
 }
@@ -226,7 +186,7 @@ void RenderModel::render(glm::vec3 color, const Transform& transform, GLuint sha
     glm::vec3 camPos, glm::vec2 center, float ghostFactor, bool isPlate) const
 {
     if (!ensureGladLoadedForThisModule()) return;
-    if (!vao || indexCount == 0) return;
+    if (!buffers) return;
 
     glm::mat4 modelMatrix = getModelMatrix(transform, center, isPlate);
 
@@ -239,9 +199,7 @@ void RenderModel::render(glm::vec3 color, const Transform& transform, GLuint sha
     glUniform3f(glGetUniformLocation(shader, "uBaseColor"), color.r, color.g, color.b);
     glUniform1f(glGetUniformLocation(shader, "uGhostFactor"), ghostFactor);
 
-    glBindVertexArray(vao);
-    glDrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_INT, 0);
-    glBindVertexArray(0);
+    buffers->draw();
 }
 
 // -----------------------------------------------------------------------
@@ -256,12 +214,7 @@ void RenderModel::draw(const IModelRenderStrategy& strategy, const RenderDrawSta
 {
     if (!ensureGladLoadedForThisModule()) return;
 
-    if (!vao || indexCount == 0)
-    {
-        printf("[RenderModel::draw] bailing early: vao=%u indexCount=%u (instanceId=%s)\n",
-            vao, indexCount, instanceId.c_str());
-        return;
-    }
+    if (!buffers) return;
 
     glm::mat4 modelMatrix = strategy.computeModelMatrix(transform, center);
 
@@ -286,16 +239,11 @@ void RenderModel::draw(const IModelRenderStrategy& strategy, const RenderDrawSta
     glUniform3f(glGetUniformLocation(shader, "uLightDir"), lightDir.x, lightDir.y, lightDir.z);
 
     strategy.applyShaderUniforms(shader, drawState.color, drawState.ghostFactor);
-    glUniform1f(glGetUniformLocation(shader, "uMeshColors"), colors ? 1.0f - drawState.tint : 0.0f);
+    glUniform1f(glGetUniformLocation(shader, "uMeshColors"), buffers->hasColors() ? 1.0f - drawState.tint : 0.0f);
 
-    if (simplified)
-    {
-        simplified->buffers.draw();
-        return;
-    }
-    glBindVertexArray(vao);
-    glDrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_INT, 0);
-    glBindVertexArray(0);
+    const MeshBuffers& drawn = simplified ? simplified->buffers : *buffers;
+    if (hiddenParts.empty()) drawn.draw();
+    else drawn.draw(domain::v1::visibleRanges(simplified ? *simplified->mesh : *model->mesh, hiddenParts));
 }
 
 // -----------------------------------------------------------------------
@@ -333,14 +281,14 @@ bool RenderModel::raycast(const glm::vec3& rayOrigin, const glm::vec3& rayDirect
     if (!model || !model->mesh) return false;
 
     const auto& mesh = *model->mesh;
-    const size_t triangleCount = mesh.indices.size() / 3;
 
     bool found = false;
     float closestT = (std::numeric_limits<float>::max)();
     uint32_t closestTriangle = 0;
     glm::vec3 closestNormal(0.0f);
 
-    for (size_t i = 0; i < triangleCount; ++i)
+    for (const auto& range : domain::v1::visibleRanges(mesh, hiddenParts))
+    for (size_t i = range.first / 3; i < (range.first + range.count) / 3; ++i)
     {
         const glm::vec3& l0 = mesh.vertices[mesh.indices[i * 3 + 0]].position;
         const glm::vec3& l1 = mesh.vertices[mesh.indices[i * 3 + 1]].position;

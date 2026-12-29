@@ -9,26 +9,28 @@
 #include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <memory>
+#include <set>
 #include <string>
 
 class RenderModel final : public IDrawable
 {
 public:
     std::shared_ptr<domain::v1::Model> model;
-    GLuint vao = 0, vbo = 0, ebo = 0;
-    GLuint colors = 0;   // 0 if the mesh has no colors of its own
-    uint32_t indexCount = 0;
+    std::shared_ptr<const MeshBuffers> buffers;   // null if OpenGL is not available
     std::string instanceId;
 
     // If set, draw() uses this instead of the original mesh. Raycasts never do.
     std::shared_ptr<const SimplifiedMesh> simplified;
 
-    RenderModel();
-    ~RenderModel() override;
+    // Of the parts nested in it, see ModelInstance. Not drawn, and raycasts go
+    // through them.
+    std::set<int> hiddenParts;
+
+    RenderModel() = default;
+    ~RenderModel() override = default;
 
     bool raycastBoundsOnly(const glm::vec3& rayOrigin, const glm::vec3& rayDirection, glm::mat4 modelMatrix, bool debug = false) const;
     bool create(std::shared_ptr<domain::v1::Model> sourceModel, glm::vec2& center, bool isBuildPlateModel = false);
-    void createVertixBuffer();
     glm::mat4 getBoundingBoxMatrix(const Transform& transform, glm::vec2 layoutOffset) const;
 
     void render(glm::vec3 color, const Transform& transform, GLuint shader, glm::mat4 view, glm::mat4 proj,

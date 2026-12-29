@@ -30,6 +30,17 @@ namespace {
         ImGui::Spacing();
     }
 
+    // The arrow that opens a part, or the same room without one if nothing is in
+    // it. The rest of the row comes after it. Returns whether the part is open.
+    bool renderArrow(bool hasParts)
+    {
+        ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_NoTreePushOnOpen;
+        if (!hasParts) flags |= ImGuiTreeNodeFlags_Leaf;
+        const bool isOpen = ImGui::TreeNodeEx("##nested", flags);
+        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 2.0f);   // see renderBuildPlates()
+        return isOpen && hasParts;
+    }
+
     void readOnlyRow(const char* key, const std::string& value)
     {
         if (value.empty()) return;
@@ -280,12 +291,12 @@ void PartsPanel::renderBuildPlates(const domain::v1::Project& project, const dom
 const domain::v1::ModelInstance* PartsPanel::renderPlateParts(const domain::v1::Project& project,
     const domain::v1::BuildPlate& plate)
 {
-    auto& selection = m_ctx.navigation().selection();
+    const auto& selection = m_ctx.navigation().selection();
 
     const domain::v1::ModelInstance* toggled = nullptr;
 
-    // Past the plate's arrow and tickbox.
-    const float indent = ImGui::GetStyle().IndentSpacing * 2.0f;
+    // Past the plate's arrow. The part has room for its own arrow before its tickbox.
+    const float indent = ImGui::GetStyle().IndentSpacing;
     ImGui::Indent(indent);
     for (auto& instance : plate.modelInstances)
     {
@@ -293,26 +304,70 @@ const domain::v1::ModelInstance* PartsPanel::renderPlateParts(const domain::v1::
 
         ImGui::PushID(instance->id.c_str());
 
+        const auto model = m_ctx.modelCache->getModel(instance->modelHash);
+        const auto mesh = model ? model->mesh : nullptr;
+        const bool isOpen = renderArrow(mesh && !mesh->parts.empty());
+
         if (renderVisibleTickbox(instance->visible,
             "Hide this part and leave it out of slicing", "Show this part and slice it")) toggled = instance.get();
         ImGui::SameLine();
 
         const std::string partLabel = (instance->name.empty() ? std::string("Part") : instance->name) + "###part";
+        const bool isShown = plate.visible && instance->visible;
         ImGui::PushStyleColor(ImGuiCol_Text,
-            ImGui::GetStyleColorVec4(plate.visible && instance->visible ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+            ImGui::GetStyleColorVec4(isShown ? ImGuiCol_Text : ImGuiCol_TextDisabled));
         if (ImGui::Selectable(partLabel.c_str(), selection.isSelected(instance->id)))
-        {
-            goToPlate(project, plate);
-
-            if (ImGui::GetIO().KeyCtrl) selection.toggle(instance->id);
-            else                        selection.select(instance->id, false);
-        }
+            selectPart(project, plate, *instance);
         ImGui::PopStyleColor();
+
+        if (isOpen)
+            renderNestedParts(project, plate, *instance, *mesh, 0, static_cast<int>(mesh->parts.size()), isShown);
         ImGui::PopID();
     }
     ImGui::Unindent(indent);
 
     return toggled;
+}
+
+void PartsPanel::selectPart(const domain::v1::Project& project, const domain::v1::BuildPlate& plate,
+    const domain::v1::ModelInstance& instance)
+{
+    goToPlate(project, plate);
+
+    auto& selection = m_ctx.navigation().selection();
+    if (ImGui::GetIO().KeyCtrl) selection.toggle(instance.id);
+    else                        selection.select(instance.id, false);
+}
+
+void PartsPanel::renderNestedParts(const domain::v1::Project& project, const domain::v1::BuildPlate& plate,
+    const domain::v1::ModelInstance& instance, const domain::v1::Mesh& mesh, int first, int end, bool isShown)
+{
+    const float indent = ImGui::GetStyle().IndentSpacing;
+    ImGui::Indent(indent);
+    for (int i = first; i < end; i += mesh.parts[i].nested + 1)
+    {
+        const domain::v1::MeshPart& part = mesh.parts[i];
+        ImGui::PushID(i);
+
+        const bool isOpen = renderArrow(part.nested > 0);
+
+        const bool isVisible = instance.hiddenParts.count(i) == 0;
+        if (renderVisibleTickbox(isVisible, "Hide this part and leave it out of slicing", "Show this part and slice it"))
+            m_pendingChange = [this, id = instance.id, i, isVisible]()
+                { m_actions.setNestedPartVisible(id, i, !isVisible); };
+        ImGui::SameLine();
+
+        // It moves with the whole part, so that is what gets selected.
+        const bool isPartShown = isShown && isVisible;
+        ImGui::PushStyleColor(ImGuiCol_Text,
+            ImGui::GetStyleColorVec4(isPartShown ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+        if (ImGui::Selectable((part.name + "###part").c_str(), false)) selectPart(project, plate, instance);
+        ImGui::PopStyleColor();
+
+        if (isOpen) renderNestedParts(project, plate, instance, mesh, i + 1, i + 1 + part.nested, isPartShown);
+        ImGui::PopID();
+    }
+    ImGui::Unindent(indent);
 }
 
 // As high as a line of text, so that the rows stay close together. Returns

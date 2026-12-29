@@ -39,6 +39,11 @@ private:
     void renderBuildPlates(const domain::v1::Project& project, const domain::v1::BuildPlate& plate);
     const domain::v1::ModelInstance* renderPlateParts(const domain::v1::Project& project,
         const domain::v1::BuildPlate& plate);
+    // The parts from `first` up to `end` in the mesh of an instance, with those in them.
+    void renderNestedParts(const domain::v1::Project& project, const domain::v1::BuildPlate& plate,
+        const domain::v1::ModelInstance& instance, const domain::v1::Mesh& mesh, int first, int end, bool isShown);
+    void selectPart(const domain::v1::Project& project, const domain::v1::BuildPlate& plate,
+        const domain::v1::ModelInstance& instance);
     // Switching projects or plates clears the selection, so do that before
     // selecting a part.
     void goToPlate(const domain::v1::Project& project, const domain::v1::BuildPlate& plate);

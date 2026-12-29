@@ -1,4 +1,5 @@
 #pragma once
+#include <utility>
 #include <string>
 #include <unordered_set>
 #include "adapters/rendering/AnimatedModel.h"
@@ -43,7 +44,9 @@ public:
 
     void setActiveBuildPlate(domain::v1::BuildPlate* plate, domain::v1::ModelCache& cache)
     {
-        m_parts.clear();
+        // Until the end, so that parts that are still there keep their buffers on
+        // the graphics card, see MeshBuffers::shared().
+        const PlacedParts previous = std::exchange(m_parts, {});
         m_plateModel.reset();
         m_activePlate = plate;
         m_plateOffset = glm::vec2(0.0f);
@@ -170,6 +173,7 @@ public:
                 continue;
             }
             rm->instanceId = instance->id;
+            rm->hiddenParts = instance->hiddenParts;
 
             auto anim = std::make_shared<AnimatedModel>(rm, m_standardStrategy,
                 std::make_unique<core::CubicEasedTransition>(), std::make_unique<core::CubicEasedTransition>());

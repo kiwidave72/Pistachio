@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <set>
+#include <vector>
 
 // Draws the edges of parts as lines: sharp corners, and the outline of round
 // shapes as seen from the camera. The build plate does not use this.
@@ -34,8 +36,9 @@ public:
     void endSurfaces() const;
 
     void begin(uint32_t width, uint32_t height);
+    // hiddenParts are nested parts of the mesh, as in ModelInstance.
     void draw(const std::shared_ptr<domain::v1::Mesh>& mesh, const glm::mat4& modelMatrix,
-        const domain::v1::RenderCameraContext& cameraContext, float opacity);
+        const domain::v1::RenderCameraContext& cameraContext, float opacity, const std::set<int>& hiddenParts = {});
     void end();
 
 private:
@@ -43,8 +46,12 @@ private:
     {
         GLuint vao = 0, vbo = 0;
         GLsizei edgeCount = 0;
+        std::vector<domain::v1::IndexRange> partRanges;   // the edges of each of Mesh::parts
     };
     const EdgeBuffer& bufferFor(const std::shared_ptr<domain::v1::Mesh>& mesh);
+
+    // Makes draw calls start with this edge. Needs the vertex array and buffer to be bound.
+    static void startAtEdge(size_t edge);
 
     GLuint m_program = 0;
     GLint m_uModelViewProj = -1, m_uCamPosLocal = -1, m_uViewport = -1;
