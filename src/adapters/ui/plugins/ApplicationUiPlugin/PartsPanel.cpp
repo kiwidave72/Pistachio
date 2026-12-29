@@ -32,9 +32,10 @@ namespace {
 
     // The arrow that opens a part, or the same room without one if nothing is in
     // it. The rest of the row comes after it. Returns whether the part is open.
-    bool renderArrow(bool hasParts)
+    bool renderArrow(bool hasParts, bool startsOpen)
     {
         ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_NoTreePushOnOpen;
+        if (startsOpen) flags |= ImGuiTreeNodeFlags_DefaultOpen;
         if (!hasParts) flags |= ImGuiTreeNodeFlags_Leaf;
         const bool isOpen = ImGui::TreeNodeEx("##nested", flags);
         ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 2.0f);   // see renderBuildPlates()
@@ -113,8 +114,11 @@ void PartsPanel::renderSplitView()
     const float minTree = 140.0f;
     const float minProps = 60.0f;
     const float minPreview = 60.0f;
-    const float avail = ImGui::GetContentRegionAvail().y - splitterH * 2;
 
+    // Not in the tree's own window, so that it stays in place when that scrolls.
+    m_search.renderBox();
+
+    const float avail = ImGui::GetContentRegionAvail().y - splitterH * 2;
     const float propsHeight = std::max(minProps, std::min(m_propsHeight, avail - minTree - minPreview));
     const float previewHeight = std::max(minPreview, std::min(m_previewHeight, avail - minTree - propsHeight));
     const float treeHeight = std::max(1.0f, avail - propsHeight - previewHeight);
@@ -199,17 +203,38 @@ void PartsPanel::renderTree()
             for (const auto* project : ws.projects)
                 if (project) projects.push_back(project);
         });
-    for (const auto* project : projects) renderProject(*project);
 
-    if (ImGui::SmallButton("+ New project")) m_pendingChange = [this]() { m_actions.addProject(); };
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Add a project with its own printer, toolheads and print profile");
-    ImGui::Spacing();
+    // Every search has its own IDs, so it starts with everything open, and the tree
+    // is as the user left it afterwards.
+    const bool isSearching = m_search.isActive();
+    ImGui::PushID(isSearching ? m_search.text().c_str() : "");
+    bool isFound = false;
+
+    for (const auto* project : projects)
+    {
+        if (isSearching && !m_search.finds(*project, *m_ctx.modelCache)) continue;
+        renderProject(*project);
+        isFound = true;
+    }
+
+    if (!isSearching)
+    {
+        if (ImGui::SmallButton("+ New project")) m_pendingChange = [this]() { m_actions.addProject(); };
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Add a project with its own printer, toolheads and print profile");
+        ImGui::Spacing();
+    }
 
     // The scanned STL library is shared by all projects.
     m_shownAssets.clear();
     m_clickedAsset = nullptr;
     for (auto& folder : m_ctx.library()->folders())
+    {
+        if (isSearching && !m_search.finds(folder)) continue;
         renderFolder(folder);
+        isFound = true;
+    }
+    if (isSearching && !isFound) ImGui::TextDisabled("No parts found.");
+    ImGui::PopID();
     if (m_clickedAsset) handleAssetClick(*m_clickedAsset);
 
     if (m_pendingChange) std::exchange(m_pendingChange, nullptr)();
@@ -236,7 +261,8 @@ void PartsPanel::renderProject(const domain::v1::Project& project)
         if (platesOpen)
         {
             for (const auto* plate : project.buildPlates)
-                if (plate) renderBuildPlates(project, *plate);
+                if (plate && (!m_search.isActive() || m_search.finds(*plate, *m_ctx.modelCache)))
+                    renderBuildPlates(project, *plate);
             ImGui::TreePop();
         }
         ImGui::TreePop();
@@ -301,12 +327,15 @@ const domain::v1::ModelInstance* PartsPanel::renderPlateParts(const domain::v1::
     for (auto& instance : plate.modelInstances)
     {
         if (!instance) continue;
+        if (m_search.isActive() && !m_search.finds(*instance, *m_ctx.modelCache)) continue;
 
         ImGui::PushID(instance->id.c_str());
 
         const auto model = m_ctx.modelCache->getModel(instance->modelHash);
         const auto mesh = model ? model->mesh : nullptr;
-        const bool isOpen = renderArrow(mesh && !mesh->parts.empty());
+        const std::vector<bool>* finds = m_search.isActive() ? m_search.nestedFinds(mesh) : nullptr;
+        const bool hasParts = m_search.isActive() ? finds != nullptr : mesh && !mesh->parts.empty();
+        const bool isOpen = renderArrow(hasParts, m_search.isActive());
 
         if (renderVisibleTickbox(instance->visible,
             "Hide this part and leave it out of slicing", "Show this part and slice it")) toggled = instance.get();
@@ -321,7 +350,7 @@ const domain::v1::ModelInstance* PartsPanel::renderPlateParts(const domain::v1::
         ImGui::PopStyleColor();
 
         if (isOpen)
-            renderNestedParts(project, plate, *instance, *mesh, 0, static_cast<int>(mesh->parts.size()), isShown);
+            renderNestedParts(project, plate, *instance, *mesh, finds, 0, static_cast<int>(mesh->parts.size()), isShown);
         ImGui::PopID();
     }
     ImGui::Unindent(indent);
@@ -340,16 +369,23 @@ void PartsPanel::selectPart(const domain::v1::Project& project, const domain::v1
 }
 
 void PartsPanel::renderNestedParts(const domain::v1::Project& project, const domain::v1::BuildPlate& plate,
-    const domain::v1::ModelInstance& instance, const domain::v1::Mesh& mesh, int first, int end, bool isShown)
+    const domain::v1::ModelInstance& instance, const domain::v1::Mesh& mesh, const std::vector<bool>* finds,
+    int first, int end, bool isShown)
 {
     const float indent = ImGui::GetStyle().IndentSpacing;
     ImGui::Indent(indent);
     for (int i = first; i < end; i += mesh.parts[i].nested + 1)
     {
+        if (finds && !(*finds)[i]) continue;
+
         const domain::v1::MeshPart& part = mesh.parts[i];
         ImGui::PushID(i);
 
-        const bool isOpen = renderArrow(part.nested > 0);
+        const int partsEnd = i + 1 + part.nested;
+        const bool hasParts = finds
+            ? std::find(finds->begin() + i + 1, finds->begin() + partsEnd, true) != finds->begin() + partsEnd
+            : part.nested > 0;
+        const bool isOpen = renderArrow(hasParts, finds != nullptr);
 
         const bool isVisible = instance.hiddenParts.count(i) == 0;
         if (renderVisibleTickbox(isVisible, "Hide this part and leave it out of slicing", "Show this part and slice it"))
@@ -364,7 +400,7 @@ void PartsPanel::renderNestedParts(const domain::v1::Project& project, const dom
         if (ImGui::Selectable((part.name + "###part").c_str(), false)) selectPart(project, plate, instance);
         ImGui::PopStyleColor();
 
-        if (isOpen) renderNestedParts(project, plate, instance, mesh, i + 1, i + 1 + part.nested, isPartShown);
+        if (isOpen) renderNestedParts(project, plate, instance, mesh, finds, i + 1, partsEnd, isPartShown);
         ImGui::PopID();
     }
     ImGui::Unindent(indent);
@@ -406,10 +442,10 @@ void PartsPanel::renderFolder(const ProjectFolder& folder)
     if (open)
     {
         for (auto& asset : folder.importedAssets)
-            renderAsset(*asset);
+            if (!m_search.isActive() || m_search.matches(asset->name)) renderAsset(*asset);
 
         for (auto& sub : folder.folders)
-            renderFolder(sub);
+            if (!m_search.isActive() || m_search.finds(sub)) renderFolder(sub);
 
         ImGui::TreePop();
     }
