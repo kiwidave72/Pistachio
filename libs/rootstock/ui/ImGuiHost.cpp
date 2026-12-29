@@ -687,6 +687,7 @@ namespace adapters {
         if (m_diagStdout)
             std::printf("[ImGuiHost] >>> shutdown()\n");
 
+        freeWindowIcons();
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplGlfw_Shutdown();
         ImGui::DestroyContext();
@@ -967,6 +968,41 @@ namespace adapters {
     //   bool beginFrame_HandleDragZone(const ImVec2& windowPadding, float titlebarVerticalOffset, float titlebarHeight);
     // -----------------------------------------------------------------------
 
+    void ImGuiHost::loadWindowIcons()
+    {
+        m_windowIconsLoaded = true;
+
+        ImVec2 szMin, szMax, szRes, szClose;
+
+        bool ok1 = CreateTextureFromEmbeddedPng(g_WindowMinimizeIcon, (int)sizeof(g_WindowMinimizeIcon), m_glTexMinimize, m_iconMinimize, szMin);
+        bool ok2 = CreateTextureFromEmbeddedPng(g_WindowMaximizeIcon, (int)sizeof(g_WindowMaximizeIcon), m_glTexMaximize, m_iconMaximize, szMax);
+        bool ok3 = CreateTextureFromEmbeddedPng(g_WindowRestoreIcon, (int)sizeof(g_WindowRestoreIcon), m_glTexRestore, m_iconRestore, szRes);
+        bool ok4 = CreateTextureFromEmbeddedPng(g_WindowCloseIcon, (int)sizeof(g_WindowCloseIcon), m_glTexClose, m_iconClose, szClose);
+
+        if (!(ok1 && ok2 && ok3 && ok4))
+            return;
+
+        // Pick a consistent button icon size (you can scale in draw code too)
+        const ImVec2 iconSize(16, 16);
+
+        setWindowControlIcons(
+            m_iconMinimize,
+            m_iconMaximize,
+            m_iconRestore,
+            m_iconClose,
+            iconSize
+        );
+    }
+
+    void ImGuiHost::freeWindowIcons()
+    {
+        const GLuint textures[] = { m_glTexMinimize, m_glTexMaximize, m_glTexRestore, m_glTexClose };
+        glDeleteTextures(4, textures);   // skips the ones that are 0
+        m_glTexMinimize = m_glTexMaximize = m_glTexRestore = m_glTexClose = 0;
+        m_iconMinimize = m_iconMaximize = m_iconRestore = m_iconClose = nullptr;
+        m_windowIconsLoaded = false;
+    }
+
     void ImGuiHost::beginFrame_PollAndNewFrame()
     {
         glfwMakeContextCurrent(m_window);
@@ -1005,28 +1041,7 @@ namespace adapters {
         ImGui::NewFrame();
 
 
-        ImVec2 szMin, szMax, szRes, szClose;
-
-        bool ok1 = CreateTextureFromEmbeddedPng(g_WindowMinimizeIcon, (int)sizeof(g_WindowMinimizeIcon), m_glTexMinimize, m_iconMinimize, szMin);
-        bool ok2 = CreateTextureFromEmbeddedPng(g_WindowMaximizeIcon, (int)sizeof(g_WindowMaximizeIcon), m_glTexMaximize, m_iconMaximize, szMax);
-        bool ok3 = CreateTextureFromEmbeddedPng(g_WindowRestoreIcon, (int)sizeof(g_WindowRestoreIcon), m_glTexRestore, m_iconRestore, szRes);
-        bool ok4 = CreateTextureFromEmbeddedPng(g_WindowCloseIcon, (int)sizeof(g_WindowCloseIcon), m_glTexClose, m_iconClose, szClose);
-
-        if (!(ok1 && ok2 && ok3 && ok4))
-            return;
-
-        // Pick a consistent button icon size (you can scale in draw code too)
-        ImVec2 m_iconSize = ImVec2(16, 16);
-
-        // Push to host
-
-        setWindowControlIcons(
-            m_iconMinimize,
-            m_iconMaximize,
-            m_iconRestore,
-            m_iconClose,
-            m_iconSize
-        );
+        if (!m_windowIconsLoaded) loadWindowIcons();
     }
 
     void ImGuiHost::beginFrame_RenderTitlebar()
