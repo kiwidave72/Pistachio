@@ -99,6 +99,8 @@ private:
 
     void loadIniSettings();
 
+    void loadWindowIcons();
+    void freeWindowIcons();
     void beginFrame_PollAndNewFrame();
     void beginFrame_RenderTitlebar();
     void beginFrame_RenderLogo(ImDrawList* fg, const ImVec2& windowPadding, float titlebarVerticalOffset);
@@ -156,6 +158,7 @@ private:
 
     std::shared_ptr<Walnut::Image> m_AppHeaderIcon;
 
+    bool m_windowIconsLoaded = false;   // or tried, once is enough
     unsigned int m_glTexMinimize = 0;
     unsigned int m_glTexMaximize = 0;
     unsigned int m_glTexRestore = 0;
