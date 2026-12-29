@@ -594,6 +594,29 @@ void WorkspaceService::setNestedPartVisible(domain::v1::WorkspaceStore& store, c
         });
 }
 
+void WorkspaceService::setPartsVisible(domain::v1::WorkspaceStore& store, const std::vector<ports::PartChoice>& parts,
+    bool visible)
+{
+    store.commit([&](domain::v1::Workspace& ws)
+        {
+            for (const ports::PartChoice& part : parts)
+            {
+                auto* plate = findPlateOfPart(ws, part.instanceId);
+                if (!plate) continue;
+                for (auto& instance : plate->modelInstances)
+                {
+                    if (!instance || instance->id != part.instanceId) continue;
+                    if (part.isWhole) instance->visible = visible;
+                    for (const int nested : part.nestedParts)
+                    {
+                        if (visible) instance->hiddenParts.erase(nested);
+                        else         instance->hiddenParts.insert(nested);
+                    }
+                }
+            }
+        });
+}
+
 void WorkspaceService::setPlateVisible(domain::v1::WorkspaceStore& store, const std::string& buildPlateId, bool visible)
 {
     store.commit([&](domain::v1::Workspace& ws)

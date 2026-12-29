@@ -268,7 +268,9 @@ The parts panel floats over the 3D view, on the left with a margin, and the scen
 - It looks at the parts on all plates of all projects, the [nested parts of a STEP file](#nested-parts-of-a-step-file) and the files in the STL library.
 - The tree then only shows the parts that were found, with the projects, plates, folders and assemblies they are in. Those are not searched by name themselves, except assemblies, because they are parts too. The numbers behind plates and folders still count everything in them.
 - Everything found starts open. After the search, the tree is open and closed as it was before.
-- It only changes what the tree shows. Hidden rows keep their selection, and the 3D view and slicing are not affected.
+- Searching only changes what the tree shows. Rows that are left out keep their selection, and the 3D view and slicing are not affected.
+- **The eye button**, to the left of the X, hides all found parts, or shows them if they are all hidden (**from Dave**). It does the same as their [tickboxes](#hiding-parts-and-plates), for every part with the text in its name, on all plates of all projects, also where the tree is closed. Each press is one undo step (`setPartsVisible()`). Files in the STL library can't be hidden, so with only those found the button is off.
+  - A found part inside a hidden assembly or on a hidden plate stays out of sight until that is shown too.
 
 **Properties**, below the tree, are those of what was clicked last:
 

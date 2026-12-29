@@ -14,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 // Plates, parts and the STL library (the source for dragging parts onto a
@@ -35,6 +36,10 @@ public:
 
 private:
     void renderSplitView();
+    void renderSearch();
+    // Everything on the plates with the text in its name, and whether any of it
+    // has its tickbox on.
+    std::pair<std::vector<ports::PartChoice>, bool> foundParts();
     void renderTree();
     void renderProject(const domain::v1::Project& project);
     void renderBuildPlates(const domain::v1::Project& project, const domain::v1::BuildPlate& plate);

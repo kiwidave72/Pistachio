@@ -33,6 +33,7 @@ public:
     ports::ArrangeResult arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId) override;
     void moveParts(domain::v1::WorkspaceStore& store, const std::vector<ports::PartMove>& moves) override;
     void renamePart(domain::v1::WorkspaceStore& store, const std::string& instanceId, const std::string& name) override;
+    void setPartsVisible(domain::v1::WorkspaceStore& store, const std::vector<ports::PartChoice>& parts, bool visible) override;
     void setPartVisible(domain::v1::WorkspaceStore& store, const std::string& instanceId, bool visible) override;
     void setNestedPartVisible(domain::v1::WorkspaceStore& store, const std::string& instanceId, int nestedPart,
         bool visible) override;

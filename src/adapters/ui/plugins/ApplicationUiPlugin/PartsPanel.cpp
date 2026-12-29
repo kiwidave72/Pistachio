@@ -116,7 +116,7 @@ void PartsPanel::renderSplitView()
     const float minPreview = 60.0f;
 
     // Not in the tree's own window, so that it stays in place when that scrolls.
-    m_search.renderBox();
+    renderSearch();
 
     const float avail = ImGui::GetContentRegionAvail().y - splitterH * 2;
     const float propsHeight = std::max(minProps, std::min(m_propsHeight, avail - minTree - minPreview));
@@ -186,6 +186,40 @@ void PartsPanel::renderSplitView()
     ImGui::BeginChild("##slicer_preview", ImVec2(0, previewHeight), false);
     renderPreview();
     ImGui::EndChild();
+}
+
+void PartsPanel::renderSearch()
+{
+    auto [found, anyVisible] = foundParts();
+    if (m_search.renderBox(found.empty() ? std::nullopt : std::optional<bool>(anyVisible)))
+        m_pendingChange = [this, parts = std::move(found), visible = !anyVisible]()
+            { m_actions.setPartsVisible(parts, visible); };
+}
+
+std::pair<std::vector<ports::PartChoice>, bool> PartsPanel::foundParts()
+{
+    std::vector<ports::PartChoice> found;
+    bool anyVisible = false;
+    if (!m_search.isActive()) return { found, anyVisible };
+
+    forEachPlate(*m_ctx.workspace, [&](const domain::v1::BuildPlate& plate)
+        {
+            for (const auto& instance : plate.modelInstances)
+            {
+                if (!instance) continue;
+                ports::PartChoice choice{ instance->id, m_search.matches(instance->name) };
+                const auto model = m_ctx.modelCache->getModel(instance->modelHash);
+                if (const auto* finds = model ? m_search.nestedFinds(model->mesh) : nullptr)
+                    choice.nestedParts = finds->found;
+                if (!choice.isWhole && choice.nestedParts.empty()) continue;
+
+                anyVisible = anyVisible || (choice.isWhole && instance->visible)
+                    || std::any_of(choice.nestedParts.begin(), choice.nestedParts.end(),
+                        [&](int nested) { return instance->hiddenParts.count(nested) == 0; });
+                found.push_back(std::move(choice));
+            }
+        });
+    return { std::move(found), anyVisible };
 }
 
 void PartsPanel::renderTree()
@@ -333,7 +367,7 @@ const domain::v1::ModelInstance* PartsPanel::renderPlateParts(const domain::v1::
 
         const auto model = m_ctx.modelCache->getModel(instance->modelHash);
         const auto mesh = model ? model->mesh : nullptr;
-        const std::vector<bool>* finds = m_search.isActive() ? m_search.nestedFinds(mesh) : nullptr;
+        const PartSearch::NestedFinds* finds = m_search.isActive() ? m_search.nestedFinds(mesh) : nullptr;
         const bool hasParts = m_search.isActive() ? finds != nullptr : mesh && !mesh->parts.empty();
         const bool isOpen = renderArrow(hasParts, m_search.isActive());
 
@@ -350,7 +384,7 @@ const domain::v1::ModelInstance* PartsPanel::renderPlateParts(const domain::v1::
         ImGui::PopStyleColor();
 
         if (isOpen)
-            renderNestedParts(project, plate, *instance, *mesh, finds, 0, static_cast<int>(mesh->parts.size()), isShown);
+            renderNestedParts(project, plate, *instance, *mesh, finds ? &finds->shown : nullptr, 0, static_cast<int>(mesh->parts.size()), isShown);
         ImGui::PopID();
     }
     ImGui::Unindent(indent);
