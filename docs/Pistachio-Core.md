@@ -262,6 +262,14 @@ The parts panel floats over the 3D view, on the left with a margin, and the scen
 - The tree has scroll bars when it does not fit.
 - The tree shows all projects of the workspace, then **New project**, and then the STL library, which all projects share. The 3D view shows the plates of the current project.
 
+**The search box** above the tree finds parts by name (**from Dave**), and is in `PartSearch`:
+
+- The search starts at two characters. A part is found if its name has that text anywhere in it, in capitals or not.
+- It looks at the parts on all plates of all projects, the [nested parts of a STEP file](#nested-parts-of-a-step-file) and the files in the STL library.
+- The tree then only shows the parts that were found, with the projects, plates, folders and assemblies they are in. Those are not searched by name themselves, except assemblies, because they are parts too. The numbers behind plates and folders still count everything in them.
+- Everything found starts open. After the search, the tree is open and closed as it was before.
+- It only changes what the tree shows. Hidden rows keep their selection, and the 3D view and slicing are not affected.
+
 **Properties**, below the tree, are those of what was clicked last:
 
 - **A part on a plate**, clicked in the tree or in a 3D view, has **Part Properties**: its name, the plate it is on, its location and its size (**from Dave**).

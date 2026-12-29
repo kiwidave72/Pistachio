@@ -874,6 +874,7 @@ add_library(pistachio_application_ui SHARED
     src/adapters/ui/plugins/ApplicationUiPlugin/MultiPlateMinimap.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/MultiPlateSceneGLRender.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/PartMoveGizmo.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/PartSearch.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/PlateCycler.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/ProfilePanel.cpp
