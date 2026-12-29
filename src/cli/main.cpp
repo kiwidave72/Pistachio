@@ -240,6 +240,15 @@ namespace {
             throw std::runtime_error("these parts are not in the STL library:" + missing);
     }
 
+    void checkSizes(const ports::ArrangeResult& arranged)
+    {
+        if (arranged.tooBig.empty()) return;
+
+        std::string names;
+        for (const std::string& name : arranged.tooBig) names += "\n  " + name;
+        throw std::runtime_error("these parts are bigger than the build plate:" + names);
+    }
+
     void addParts(ports::IWorkspaceService& workspaces, domain::v1::WorkspaceStore& store,
         const std::string& buildPlateId, const std::vector<std::string>& files, FILE* out)
     {
@@ -247,7 +256,7 @@ namespace {
         for (const auto& file : workspaces.readParts(files)) problems += "\n  " + file.path + ": " + file.problem;
         if (!problems.empty()) throw std::runtime_error("could not add:" + problems);
 
-        workspaces.addParts(store, buildPlateId, files);
+        checkSizes(workspaces.addParts(store, buildPlateId, files));
         for (const std::string& file : files) fprintf(out, "Added %s\n", file.c_str());
     }
 
@@ -484,12 +493,7 @@ namespace {
                 throw std::runtime_error("could not load the build plate model, run this from the Pistachio folder");
 
             const ports::ArrangeResult arranged = workspaces.arrange(store, plate.Id);
-            if (!arranged.tooBig.empty())
-            {
-                std::string names;
-                for (const std::string& name : arranged.tooBig) names += "\n  " + name;
-                throw std::runtime_error("these parts are bigger than the build plate:" + names);
-            }
+            checkSizes(arranged);
 
             fprintf(out, "Arranged %s\n", plate.name.c_str());
             for (const auto& part : plate.modelInstances)

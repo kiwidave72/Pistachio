@@ -26,6 +26,8 @@ This part is built. The plugin `pistachio_step` reads the file with OpenCASCADE,
 - Dropped files are read in the background. The library does not show a preview of a STEP file over 5 MB that has not been read yet, and opening a workspace waits until its STEP parts are read.
 - The rest of the app asks for `ports::IStepReader`, or uses `adapters::loadPartMesh()`, which reads STL files too. Neither knows OpenCASCADE.
 
+As an example of a big file, the whole Voron 2.4 assembly (242 MB, 107,855 faces, 3.4 million triangles) took 2 min 21 s and 3.5 GB of memory on a laptop. It is one part, much bigger than the plate.
+
 Not built: names and colors from the file, splitting it into parts, and stopping a file that is being read.
 
 ## How a curve travels through the engine
