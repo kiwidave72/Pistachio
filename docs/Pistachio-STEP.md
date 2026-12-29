@@ -1,0 +1,140 @@
+# Pistachio STEP Files and True Curves
+
+How STEP files get into Pistachio, and how their true curves travel to the G-code. This is the plan of 29 December 2026. Everything here is **proposed**, except what is marked **from Dave**.
+
+## The plan in short
+
+Keep the triangles, and let every triangle remember which STEP face it came from. The triangles find and join the outline, as they do today. The face behind them then gives the true curve, which stays with the outline through walls and infill to the G-code.
+
+- **Why not cut the STEP shape directly?** In tests, the exact cut took 1.5 to 54 ms per layer, while Kinetica cuts a whole part made of triangles in 4 ms or less. The Z-buckets and the BVH also work on triangles.
+- **STL files keep working.** They have no faces, so their outlines stay straight lines.
+- **The biggest change is the toolpath.** It has to hold lines, arcs and splines, where today it only holds lines.
+
+## Where we are today
+
+- **The STEP reader is in our build list, but switched off.** `CMakeLists.txt` links OpenCASCADE 7.9.3 with its STEP reader (`TKDESTEP`) only when `USE_OPENCASCADE` is on, and it is off by default.
+- **The STEP loader is not connected to the app we use now.** `StepFileLoader` fills the old `domain::Model`. The workspace, the 3D view and Kinetica use `domain::v1::Mesh`, which only the STL loader fills.
+- **Every step after loading only knows straight lines**, from the cut to the toolpath.
+
+## How a curve travels through the engine
+
+1. **Load.** OpenCASCADE reads the STEP file, makes fine triangles, and lists the faces: flat, cylinder, cone, sphere, torus or free-form.
+2. **Cut.** Kinetica cuts the triangles as today. Each piece of outline keeps the number of its face.
+3. **Find the curve.** An upright cylinder, cone, sphere or torus gives an exact arc. A flat face gives a line. For any other face, the points are moved onto the true surface, and arcs or a spline are fitted through them.
+4. **Walls.** A wall next to an arc is an arc with the same centre and another radius. Splines are fitted again after the offset.
+5. **Infill.** Curved patterns and round turns use the same arcs and splines, also for STL parts.
+6. **G-code.** The writer for each printer chooses fine lines or arcs.
+
+## What changes in the data models
+
+| Data model | Today | Change |
+| --- | --- | --- |
+| `Model` and `Mesh` | Triangles only | Add a list of faces (kind, position, axis, radius). Each triangle gets a face number, and each corner its position on that face. STL has no faces. |
+| `ModelInstance` (saved in the workspace) | File, position, visible | No change for now: all bodies of a STEP file are [one part](#several-bodies-in-one-file). A later feature lets the user split them, and then it needs to store which body it is. |
+| Mesh cache | Found by file path | Add the triangle detail to the key |
+| `UnifiedGeometry` | Triangles, already moved into place | Keep the face numbers, the part, and its position on the plate |
+| `SliceSegment`, `SegmentChain` | Start and end point | Add the face number and the position on the face |
+| `Contour` | List of points | A loop of lines, arcs and splines, plus the same loop as fine points for Clipper |
+| Wall and infill results | Points and line segments | The same curve loops |
+| `ToolpathSegment` | One straight line, with a placeholder for the plastic | A path made of lines, arcs and splines. See the next section. |
+| Toolpath files | Lines (`TPB1`) | A new version that also stores curves. Old files still open. |
+
+Two rules keep this safe:
+
+- **No OpenCASCADE types in our data models.** Only the STEP plugin knows OpenCASCADE. It fills our own plain types, so the app also builds and runs without it.
+- **Every path can be turned back into short lines.** The 3D view, the A/B test and the G-code reader use that, so they don't all have to change at once.
+
+## The new toolpath in detail
+
+Today a layer is one long list of separate straight lines. The proposal is that a layer holds **paths**, and each path holds connected **pieces**. A path is one continuous move of the nozzle, such as one wall loop or one infill line.
+
+```cpp
+enum class PieceShape { Line, Arc, Spline };
+
+struct PathPiece {              // starts where the previous piece ended
+    PieceShape shape;
+    dvec3  end;
+    dvec3  center;              // Arc only
+    bool   clockwise;           // Arc only
+    dvec3  control1, control2;  // Spline only (cubic Bezier)
+    float  width;               // mm, at the end of the piece
+    float  speed;               // mm/s
+    double volume;              // mm3 of plastic, 0 = travel
+    vec3   toolDirection;       // straight down for CoreXY
+};
+
+struct ToolpathPath {
+    ToolpathMoveType kind;      // outer wall, infill, travel, ...
+    PartId part;
+    int    toolhead;
+    bool   closed;              // a loop, so the seam can move
+    dvec3  start;
+    std::vector<PathPiece> pieces;
+};
+
+struct ToolpathLayer {
+    float z;
+    float height;
+    std::vector<ToolpathPath> paths;
+};
+```
+
+| `ToolpathSegment` today | New place | Why |
+| --- | --- | --- |
+| `start`, `end` | `start` on the path, `end` on each piece | The pieces always join, with no gaps |
+| (always straight) | `shape`, `center`, `control1`, `control2` | Holds the true curve |
+| `feedRate` at both ends | `speed` on the piece | Set when the whole bed is planned |
+| `extrusionDelta`, a placeholder in Kinetica | `volume` | The G-code writer turns it into filament length, using the filament diameter |
+| `extrusionWidth` | `width` | Can change along a path |
+| `moveType` | `kind` on the path | The same for the whole loop |
+| (missing) | `closed`, `part`, `toolhead` | Needed for seams, print order and tool changes |
+| (missing) | `toolDirection` | Ready for tilting later |
+
+`ToolpathSegment` does not disappear. A function, `flatten(path, tolerance)`, turns a path into today's segments. The 3D view and the A/B test keep using those.
+
+One choice differs from the present code. A comment in `Toolpath.h` keeps the toolhead off the segments, and gives each toolhead its own toolpath. Planning the whole bed means putting the paths of all toolheads in one order, so the proposal puts the toolhead on the path.
+
+## What was tested
+
+These were small test programs outside the app. Nothing was printed.
+
+**Points moved onto the true surface.** Largest distance from the exact STEP outline, on one layer of each part:
+
+| Part | 0.1 mm triangles | 0.005 mm triangles | 0.1 mm triangles, moved onto the surface |
+| --- | --- | --- | --- |
+| Cylinder, radius 5 mm | 0.034 mm | 0.0015 mm | 0.00001 mm |
+| Free-form curve | 0.084 mm | 0.037 mm | 0.0004 mm |
+| Non-planar test part | 0.026 mm | 0.0012 mm | 0.00001 mm |
+| Caged nut | 0.064 mm | 0.0024 mm | 0.022 mm |
+| Emblem cube | 0.046 mm | 0.0026 mm | 0.046 mm |
+
+In the last two, the worst point improves little or not at all. The remaining error is probably where two faces meet, because a point there belongs to both. That is not confirmed, so step 5 has to solve it. Until then, fine triangles keep those parts within about 0.003 mm.
+
+**Arcs through the walls.** Each point of a rounded test shape was marked with its arc, and the shape was run through the same kind of Clipper steps as our walls. After three walls, 187 of 189 points still had their mark. They were within 0.0022 mm of the expected arc, so walls can stay arcs. Clipper has a build option for these marks, which we would switch on.
+
+## Steps
+
+Each step works by itself, and STL results should stay the same throughout.
+
+1. **Install OpenCASCADE and make the STEP plugin.** STEP files open in the workspace with fine triangles (0.005 mm). This already gives most of the better shape on round parts, and about half of it on the free-form curve that was tested. It includes dropping STEP files, the folder list and the command line, which only accept STL now.
+2. **Add the faces to the model**, and keep the face numbers up to the outline. Nothing changes in the result yet.
+3. **New toolpath with lines, arcs and splines**, filled with lines only at first. The viewer and the A/B test read it as short lines.
+4. **Exact arcs** from upright round faces, through the outline and the walls.
+5. **Free-form curves**: move points onto the surface, solve the edges between faces, and fit arcs or splines.
+6. **Curved infill** with gentle turns, against noise and vibration.
+7. **Arcs in the G-code** as a switch per printer, compared on a real print.
+
+Step 3 doesn't need STEP files. It is best done before the first G-code writer, so that the writer is not built twice.
+
+## Risks
+
+- **Size.** OpenCASCADE adds roughly 50 MB of libraries, measured on the Linux version. As a plugin, it can be left out.
+- **More triangles.** Fine triangles make parts heavier to draw. The simplified meshes we already have should help.
+- **Stretched parts.** Scaling a part differently in X and Y turns circles into ovals. Those parts then use the free-form method.
+- **Better curves do not always mean better prints.** The Core One firmware cuts arcs back into short lines. The gain there is a more exact outline and smoother motion from well-placed points, and arcs mainly make the file smaller.
+
+## Several bodies in one file
+
+**From Dave:** a STEP file with several bodies is a single part for now. Later, the user can split it into separate parts. That will be a feature the user starts, and never happens by itself.
+
+**Proposed:** the loader already notes which body each face belongs to, so that splitting is easier to add.

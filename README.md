@@ -12,6 +12,7 @@ The design documents are in the [docs](docs) folder. Start with [Pistachio-Desig
 | [Pistachio-Core](docs/Pistachio-Core.md) | Services, events, plugins, workspaces and the refactoring plan |
 | [Pistachio-Slicer](docs/Pistachio-Slicer.md) | The Kinetica slicing engine |
 | [Pistachio-CAD](docs/Pistachio-CAD.md) | Sketching, constraints, features and the CAD roadmap |
+| [Pistachio-STEP](docs/Pistachio-STEP.md) | Proposed: STEP files, and true curves from the model to the G-code |
 | [Pistachio-Profiles](docs/Pistachio-Profiles.md) | Printer, toolhead, filament and print profiles, and slicing with PrusaSlicer |
 | [Pistachio-Automation](docs/Pistachio-Automation.md) | Proposed: automatic tests, an MCP server and querying several running apps |
 | [Pistachio-ABTesting](docs/Pistachio-ABTesting.md) | Comparing our slicer with PrusaSlicer |
