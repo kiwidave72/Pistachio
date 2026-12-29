@@ -765,6 +765,83 @@ foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
 endforeach()
 
 # -------------------------
+# pistachio_step (StepPlugin, IServiceModule)
+# STEP files, the only target that may use OpenCASCADE. Skipped when OpenCASCADE
+# is not installed: run install-opencascade.ps1 to get it. Does not need
+# USE_OPENCASCADE, which is for the older code in pistachio_core.
+# -------------------------
+set(STEP_OCCT_DIR "C:/opencascade-7.9.3/opencascade-7.9.3-vc14-64")
+if(DEFINED ENV{OpenCASCADE_DIR})
+    file(TO_CMAKE_PATH "$ENV{OpenCASCADE_DIR}" STEP_OCCT_DIR)
+endif()
+
+if(WIN32 AND EXISTS "${STEP_OCCT_DIR}/inc/STEPControl_Reader.hxx")
+    message(STATUS "OpenCASCADE for pistachio_step: ${STEP_OCCT_DIR}")
+
+    add_library(pistachio_step SHARED
+        src/adapters/plugins/StepPlugin/StepPlugin.cpp
+    )
+
+    target_include_directories(pistachio_step PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
+    target_include_directories(pistachio_step SYSTEM PRIVATE
+        "${STEP_OCCT_DIR}/inc"
+    )
+    target_link_directories(pistachio_step PRIVATE
+        "${STEP_OCCT_DIR}/win64/vc14/lib"
+    )
+
+    target_link_libraries(pistachio_step PRIVATE
+        pistachio_core
+        TKernel
+        TKXSBase
+        TKDESTEP
+    )
+
+    foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
+        string(TOUPPER "${cfg}" CFGU)
+        set_target_properties(pistachio_step PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/services"
+            LIBRARY_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/services"
+            ARCHIVE_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/lib/${cfg}"
+        )
+    endforeach()
+
+    # The ready-made OpenCASCADE uses the release runtime, which must not be
+    # mixed with a debug build.
+    set_target_properties(pistachio_step PROPERTIES
+        EXCLUDE_FROM_DEFAULT_BUILD_DEBUG TRUE)
+
+    # The STEP reader needs these DLLs, directly or through each other. They go
+    # next to the exe, because the app loads every DLL in "services" as a plugin.
+    set(STEP_OCCT_DLLS)
+    foreach(name
+        TKBO TKBRep TKCAF TKCDF TKDE TKDESTEP TKernel TKG2d TKG3d TKGeomAlgo
+        TKGeomBase TKHLR TKLCAF TKMath TKMesh TKPrim TKService TKShHealing
+        TKTopAlgo TKV3d TKVCAF TKXCAF TKXSBase)
+        list(APPEND STEP_OCCT_DLLS "${STEP_OCCT_DIR}/win64/vc14/bin/${name}.dll")
+    endforeach()
+    foreach(file
+        ffmpeg-3.3.4-64/bin/avcodec-57.dll
+        ffmpeg-3.3.4-64/bin/avformat-57.dll
+        ffmpeg-3.3.4-64/bin/avutil-55.dll
+        ffmpeg-3.3.4-64/bin/swscale-4.dll
+        freeimage-3.18.0-x64/bin/FreeImage.dll
+        freetype-2.13.3-x64/bin/freetype.dll
+        jemalloc-vc14-64/bin/jemalloc.dll
+        openvr-1.14.15-64/bin/win64/openvr_api.dll
+        tbb-2021.13.0-x64/bin/tbb12.dll)
+        list(APPEND STEP_OCCT_DLLS "${STEP_OCCT_DIR}/../3rdparty-vc14-64/${file}")
+    endforeach()
+    add_custom_command(TARGET pistachio_step POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${STEP_OCCT_DLLS} "${CMAKE_BINARY_DIR}/bin/$<CONFIG>"
+        VERBATIM)
+else()
+    message(STATUS "OpenCASCADE not found, pistachio_step (STEP files) is not built. Run install-opencascade.ps1 to get it.")
+endif()
+
+# -------------------------
 # pistachio_application_ui (ApplicationUiPlugin, IUiModule)
 # -------------------------
 add_library(pistachio_application_ui SHARED
