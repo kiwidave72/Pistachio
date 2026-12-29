@@ -406,7 +406,7 @@ ImVec2 ToolpathRibbonGLRender::renderCheckboxes(ImVec2 topLeft)
     const float right = ImGui::GetItemRectMax().x;
 
     // Only changes how the mesh looks.
-    ImGui::SetCursorScreenPos(ImVec2(topLeft.x + 150.0f, topLeft.y + 30.0f));
+    ImGui::SetCursorScreenPos(ImVec2(topLeft.x + 150.0f, topLeft.y + 34.0f));
     ImGui::BeginDisabled(!showMesh);
     ImGui::Checkbox("Solid Shading", &m_solidShading);
     ImGui::EndDisabled();
@@ -418,7 +418,7 @@ ImVec2 ToolpathRibbonGLRender::renderCheckboxes(ImVec2 topLeft)
 ImVec2 ToolpathRibbonGLRender::renderUI(ImVec2 topLeft, ImVec2 size)
 {
     // Beside the layer sliders and below the checkboxes.
-    renderLineKindsPanel(ImVec2(topLeft.x + 72.0f, topLeft.y + 64.0f));
+    renderLineKindsPanel(ImVec2(topLeft.x + 106.0f, topLeft.y + 64.0f));
     return renderCheckboxes(topLeft);
 }
 

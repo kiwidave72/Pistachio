@@ -20,8 +20,12 @@ void BuildPlateViewport::render(bool inputEnabled)
     ImGui::SetNextWindowClass(&windowClass);
     ImGui::SetNextWindowDockID(m_host.mainDockspaceId(), ImGuiCond_Always);
 
+    // No padding: the 3D view fills the whole window.
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     // The name is only for imgui.ini.
-    if (ImGui::Begin("Build Plate"))
+    const bool visible = ImGui::Begin("Build Plate");
+    ImGui::PopStyleVar();
+    if (visible)
         renderView(inputEnabled);
     ImGui::End();
 }
@@ -332,13 +336,15 @@ ImVec2 BuildPlateViewport::renderLayerControls(ImVec2 topLeft, ImVec2 avail, flo
     int endLayer = controller.activeVisibleLayerEnd();
 
     ImVec2 scrubPos(topLeft.x + 8.0f, topLeft.y + 8.0f);
+    // Wide enough for a layer number of four digits. The line kinds panel starts
+    // beside the sliders, see ToolpathRibbonGLRender::renderUI().
     // Stop above the camera gizmo in the bottom left corner.
-    ImVec2 scrubSize(20.0f, (std::max)(avail.y - 16.0f - bottomSpace, 40.0f));
+    ImVec2 scrubSize(40.0f, (std::max)(avail.y - 16.0f - bottomSpace, 40.0f));
 
     ImGui::SetCursorScreenPos(scrubPos);
     ImGui::VSliderInt("##layerStart", scrubSize, &startLayer, 0, maxLayer, "%d");
 
-    ImGui::SetCursorScreenPos(ImVec2(scrubPos.x + 28.0f, scrubPos.y));
+    ImGui::SetCursorScreenPos(ImVec2(scrubPos.x + 46.0f, scrubPos.y));
     ImGui::VSliderInt("##layerEnd", scrubSize, &endLayer, 0, maxLayer, "%d");
 
     if (startLayer > endLayer) endLayer = startLayer;   // keep valid — start layer alone gives a single-layer view
