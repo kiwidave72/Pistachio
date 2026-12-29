@@ -232,7 +232,8 @@ ports::ArrangeResult arrangeBuildPlate(domain::v1::Project& project, domain::v1:
         if (bigEnough == spaces.end())
         {
             printf("[ARRANGE] FAILED to place \"%s\": it is bigger than the build plate.\n", name.c_str());
-            place(*part.instance, *part.mesh, spaces.front().bedSize() + k_parkingOffset);
+            const glm::vec2 bed = spaces.front().bedSize();
+            place(*part.instance, *part.mesh, parts.size() == 1 ? bed * 0.5f : bed + k_parkingOffset);
             plate.modelInstances.push_back(std::move(part.instance));
             result.tooBig.push_back(name);
             continue;

@@ -37,8 +37,6 @@ public:
     // On the current plate. What does not fit goes to other plates, see
     // IWorkspaceService::arrange().
     void arrange();
-    // The same, but not as an undo step of its own.
-    void arrangeWithoutUndo();
     void addParts(const std::vector<std::string>& paths);
     // Adds them as chosen in the dialog, then shows all plates.
     void distributeParts(const std::vector<std::string>& paths, const DistributePartsDialog::Choice& choice);

@@ -211,7 +211,7 @@ Steps 1 to 5 are done, and step 6 is parked. The app should build and work after
 
 `pistachio_application` is in `src/adapters/plugins/ApplicationPlugin`. It provides these services, which `pistachio_application_ui` calls:
 
-- `ports::IWorkspaceService`: create, load, save, add parts, arrange, and give the plates [the size in the settings](#build-plate-size-and-grid). Arranging a plate moves the parts that do not fit to the other plates of the project, and adds a plate when none has room. Adding parts arranges the plate too, and `loadAndArrange()` opens a workspace and arranges a plate. Parts can also be added with a plate for each folder, see [Dropping several models](#dropping-several-models).
+- `ports::IWorkspaceService`: create, load, save, add parts, arrange, and give the plates [the size in the settings](#build-plate-size-and-grid). Arranging a plate moves the parts that do not fit to the other plates of the project, and adds a plate when none has room. Adding parts arranges the plate too. Opening a workspace does not: `load()` leaves every part where it was saved. Parts can also be added with a plate for each folder, see [Dropping several models](#dropping-several-models).
 - `ports::ISliceService`: checks if a plate can be sliced and starts it, see [Calls and events](#calls-and-events-proposed).
 - `ports::IWorkspaceHistory`: undo and redo, with a separate history for each workspace. It publishes `workspace.history.changed` after every change.
 - `ports::INavigationService`: the current project, build plate and selected parts of each workspace.
@@ -440,7 +440,9 @@ Selected parts have handles in both 3D views: a red arrow to drag them along X, 
   - Of several selected parts, each goes to the plate that its own box enters.
   - `MultiPlateSceneLayout::updateDragTarget()` decides this. Parts never go to a hidden plate.
 
-**Current limit:** opening a workspace and adding parts both run Arrange, which replaces the positions that were set by hand.
+Opening a workspace does not run Arrange (**from Dave**), so parts stay where they were saved.
+
+**Current limit:** adding parts runs Arrange on the plate they are added to, which replaces the positions that were set by hand there.
 
 ## Hiding parts and plates
 

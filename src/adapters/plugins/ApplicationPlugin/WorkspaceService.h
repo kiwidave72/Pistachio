@@ -7,7 +7,6 @@
 #include "rootstock/core/ServiceRegistry.h"
 
 #include <memory>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -22,8 +21,6 @@ public:
     void setProjectProfile(domain::v1::WorkspaceStore& store, const std::string& projectId,
         const domain::v1::ProjectProfile& profile) override;
     bool load(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) override;
-    std::optional<ports::ArrangeResult> loadAndArrange(domain::v1::WorkspaceStore& store,
-        const std::filesystem::path& filePath, const std::string& buildPlateId) override;
     bool save(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) override;
     std::vector<ports::UnreadableFile> readParts(const std::vector<std::string>& paths) override;
     ports::ArrangeResult addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
