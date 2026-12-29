@@ -22,6 +22,10 @@ This part is built. The plugin `pistachio_step` reads the file with OpenCASCADE,
 
 - Drop a `.step` or `.stp` file on the build plate, use one from the library folder, or add it on the command line with `--add`. A workspace finds its STEP parts again when it is opened.
 - All bodies in the file become [one part](#several-bodies-in-one-file).
+- **The origin is the middle of the bounding box** (**from Dave**), wherever it is in the file, so that a big file lands in the middle of the plate. Everything in the file moves together, so nested parts keep their places. The part still rests on the plate.
+  - `loadPartMesh()` moves it after reading, so saved copies stay valid. `Mesh::originInFile` keeps how far.
+  - A workspace from before this has the place of the old origin. `load()` converts it, so the part stays where it was, and `centeredOrigin` in the file marks the parts that are done.
+  - Arrange puts a part that is bigger than the plate over the middle of the plate if it is the only part there, and beside the plate if not.
 - The parts tree shows the assembly in the file, with its names, and can [hide each part of it](Pistachio-Core.md#nested-parts-of-a-step-file).
 - A part shows the [colors saved in the file](#colors).
 - The triangles are at most 0.005 mm from the true surface. A file with more than 5,000 faces is treated as an assembly and gets 0.05 mm, so that it does not fill the memory. Above 5 million triangles it is refused, with a notice.

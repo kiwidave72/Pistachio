@@ -71,6 +71,16 @@ namespace {
         return result;
     }
 
+    // The origin of a STEP file can be far away from what is in it. Nested parts
+    // keep their places, because everything moves together.
+    void moveOriginToMiddle(domain::v1::Mesh& mesh)
+    {
+        const glm::vec3 middle = mesh.bounds.center();
+        for (auto& vertex : mesh.vertices) vertex.position -= middle;
+        domain::v1::measureMesh(mesh);
+        mesh.originInFile = middle;
+    }
+
     ports::StepReadResult readStl(const std::string& path, domain::v1::ModelCache& cache)
     {
         StlLoaderAdapter loader(cache);
@@ -112,6 +122,9 @@ std::shared_ptr<domain::v1::Mesh> adapters::loadPartMesh(const std::string& path
     if (auto cached = cache.getMesh(path)) return cached;
 
     const ports::StepReadResult result = isStepFile(path) ? readStep(path, fileHash, services) : readStl(path, cache);
+    // After the saved copy is made or read, which has the places from the file.
+    if (result.mesh && isStepFile(path)) moveOriginToMiddle(*result.mesh);
+
     if (result.mesh)
         cache.setMesh(path, result.mesh);
     else if (problem)

@@ -30,6 +30,10 @@ namespace domain::v1 {
 
         // Placement
         Transform transform;
+
+        // Is the transform for a mesh with its origin in the middle? Only for STEP
+        // files. Workspaces from before that have the place of the file's origin.
+        bool centeredOrigin = false;
      
         // A hidden part stays on its plate, but is not drawn and not sliced.
         bool visible = true;
@@ -61,6 +65,8 @@ namespace domain::v1 {
         };
         if (!instance.fileLocation.empty())
             j["fileLocation"] = instance.fileLocation;
+        if (instance.centeredOrigin)
+            j["centeredOrigin"] = true;
         if (!instance.visible)
             j["visible"] = false;
         if (!instance.hiddenParts.empty())
@@ -83,6 +89,8 @@ namespace domain::v1 {
 
         if (j.contains("transform"))
             j.at("transform").get_to(instance.transform);
+
+        instance.centeredOrigin = j.value("centeredOrigin", false);
 
         // Only saved for hidden parts.
         instance.visible = j.value("visible", true);

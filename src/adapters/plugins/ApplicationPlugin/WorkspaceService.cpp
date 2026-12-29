@@ -39,18 +39,6 @@ namespace {
         return {};
     }
 
-    // Empty if there are no plates.
-    std::string firstBuildPlateId(const domain::v1::Workspace& ws)
-    {
-        for (const auto* project : ws.projects)
-        {
-            if (!project) continue;
-            for (const auto* plate : project->buildPlates)
-                if (plate) return plate->Id;
-        }
-        return {};
-    }
-
     // Null if not found.
     domain::v1::BuildPlate* findPlateOfPart(const domain::v1::Workspace& ws, const std::string& instanceId)
     {
@@ -245,11 +233,20 @@ bool WorkspaceService::load(domain::v1::WorkspaceStore& store, const std::filesy
                 m_cache.setModel(instance->modelHash, m);
             }
 
-            // Files saved by older versions can have parts sunk into the plate.
+            // Files saved by older versions can have STEP parts placed by the origin
+            // in the file, and parts sunk into the plate.
             for (auto& instance : buildPlate->modelInstances)
             {
                 const auto model = instance ? m_cache.getModel(instance->modelHash) : nullptr;
                 if (!model || !model->mesh) continue;
+
+                // The same place as before, now for the middle of the part.
+                if (!instance->centeredOrigin && adapters::isStepFile(std::filesystem::path(model->fileLocation)))
+                {
+                    instance->transform.position =
+                        glm::vec3(instance->transform.matrix() * glm::vec4(model->mesh->originInFile, 1.0f));
+                    instance->centeredOrigin = true;
+                }
 
                 float& height = instance->transform.position.z;
                 height = std::max(height, restingHeight(*model->mesh));
@@ -267,19 +264,6 @@ bool WorkspaceService::load(domain::v1::WorkspaceStore& store, const std::filesy
 
     printf("[WorkspaceService] loaded %s (%d part(s) skipped)\n", pathText.c_str(), missing);
     return true;
-}
-
-std::optional<ports::ArrangeResult> WorkspaceService::loadAndArrange(domain::v1::WorkspaceStore& store,
-    const std::filesystem::path& filePath, const std::string& buildPlateId)
-{
-    if (!load(store, filePath)) return std::nullopt;
-
-    std::string plateId = buildPlateId;
-    store.read([&](const domain::v1::Workspace& ws)
-        {
-            if (!findBuildPlate(ws, plateId).plate) plateId = firstBuildPlateId(ws);
-        });
-    return arrange(store, plateId);
 }
 
 bool WorkspaceService::save(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath)
@@ -404,7 +388,11 @@ std::vector<std::unique_ptr<domain::v1::ModelInstance>> WorkspaceService::create
             ownLocation = std::filesystem::path(result.file.fullPath).u8string();
 
         auto instances = factory.createFromFileMeta(*asset, model->mesh.get());
-        for (auto& instance : instances) instance->fileLocation = ownLocation;
+        for (auto& instance : instances)
+        {
+            instance->fileLocation = ownLocation;
+            instance->centeredOrigin = adapters::isStepFile(std::filesystem::path(path));
+        }
         std::move(instances.begin(), instances.end(), std::back_inserter(added));
     }
     return added;

@@ -20,7 +20,6 @@
 #include <glm/glm.hpp>
 
 #include <filesystem>
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -80,13 +79,8 @@ namespace ports {
         // Returns false, and leaves the workspace as it was, if the file
         // can't be read. Parts are found in the STL library, or else where
         // their file was. Parts found in neither stay in the workspace but
-        // have no mesh.
+        // have no mesh. Nothing is arranged: parts stay where they were saved.
         virtual bool load(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) = 0;
-
-        // Loads the workspace as load() does, then arranges the given plate, or
-        // the first one if the file does not have it. Empty if load() fails.
-        virtual std::optional<ArrangeResult> loadAndArrange(domain::v1::WorkspaceStore& store,
-            const std::filesystem::path& filePath, const std::string& buildPlateId) = 0;
 
         // Creates the folder if needed. Returns false if writing fails.
         // load() and save() set Workspace::filePath, createNew() clears it.
@@ -118,8 +112,9 @@ namespace ports {
         // that does not fit moves to the first other plate of the project
         // with room for it, or else to a new plate added at the end, but never
         // to a hidden plate. The parts already on other plates stay where they
-        // are. Parts bigger than an
-        // empty plate stay with this one, placed next to it.
+        // are. A part bigger than
+        // an empty plate stays with this one: over its middle if it is the only
+        // part, or else next to it.
         virtual ArrangeResult arrange(domain::v1::WorkspaceStore& store, const std::string& buildPlateId) = 0;
 
         // Moves parts over their plate or to another one. Nothing is arranged,

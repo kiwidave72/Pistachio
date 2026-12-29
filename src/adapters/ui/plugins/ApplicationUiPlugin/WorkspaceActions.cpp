@@ -47,7 +47,7 @@ namespace {
         if (!result.tooBig.empty())
         {
             if (!text.empty()) text += "\n";
-            text += partCount(result.tooBig.size()) + " bigger than the build plate, left beside it:"
+            text += partCount(result.tooBig.size()) + " bigger than the build plate:"
                 + listed(result.tooBig);
         }
         if (!result.unreadable.empty())
@@ -107,17 +107,16 @@ bool WorkspaceActions::openWorkspace(const std::filesystem::path& filePath)
 {
     if (!viewsReady()) return false;
 
-    std::optional<ports::ArrangeResult> arranged;
-    m_ctx.history()->execute(*m_ctx.workspace, "Load Workspace", [this, &filePath, &arranged]()
+    bool loaded = false;
+    m_ctx.history()->execute(*m_ctx.workspace, "Load Workspace", [this, &filePath, &loaded]()
         {
             // Scenes are refreshed by k_workspaceHistoryChanged.
-            arranged = m_ctx.workspaces()->loadAndArrange(*m_ctx.workspace, filePath,
-                m_ctx.navigation().currentBuildPlateId());
+            loaded = m_ctx.workspaces()->load(*m_ctx.workspace, filePath);
         });
 
-    if (arranged)
+    if (loaded)
     {
-        m_notice = describe(*arranged);
+        dismissNotice();
         m_ctx.recentWorkspaces()->add(filePath.u8string());
         m_views.showAllPlates();
     }
@@ -125,7 +124,7 @@ bool WorkspaceActions::openWorkspace(const std::filesystem::path& filePath)
     {
         m_splash.setMessage("Could not load " + filePath.filename().u8string());
     }
-    return arranged.has_value();
+    return loaded;
 }
 
 void WorkspaceActions::save()
@@ -150,14 +149,12 @@ void WorkspaceActions::redo() { dismissNotice(); m_ctx.history()->redo(*m_ctx.wo
 void WorkspaceActions::arrange()
 {
     // Scenes are refreshed by k_workspaceHistoryChanged.
-    m_ctx.history()->execute(*m_ctx.workspace, "Arrange", [this]() { arrangeWithoutUndo(); });
-}
-
-void WorkspaceActions::arrangeWithoutUndo()
-{
-    dismissNotice();
-    if (auto* buildPlate = m_ctx.navigation().currentBuildPlate())
-        m_notice = describe(m_ctx.workspaces()->arrange(*m_ctx.workspace, buildPlate->Id));
+    m_ctx.history()->execute(*m_ctx.workspace, "Arrange", [this]()
+        {
+            dismissNotice();
+            if (auto* buildPlate = m_ctx.navigation().currentBuildPlate())
+                m_notice = describe(m_ctx.workspaces()->arrange(*m_ctx.workspace, buildPlate->Id));
+        });
 }
 
 void WorkspaceActions::whenRead(const std::vector<std::string>& paths,
