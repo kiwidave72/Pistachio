@@ -22,13 +22,24 @@ This part is built. The plugin `pistachio_step` reads the file with OpenCASCADE,
 
 - Drop a `.step` or `.stp` file on the build plate, use one from the library folder, or add it on the command line with `--add`. A workspace finds its STEP parts again when it is opened.
 - All bodies in the file become [one part](#several-bodies-in-one-file).
+- A part shows the [colors saved in the file](#colors).
 - The triangles are at most 0.005 mm from the true surface. A file with more than 5,000 faces is treated as an assembly and gets 0.05 mm, so that it does not fill the memory. Above 5 million triangles it is refused, with a notice.
 - Dropped files are read in the background. The library does not show a preview of a STEP file over 5 MB that has not been read yet, and opening a workspace waits until its STEP parts are read.
 - The rest of the app asks for `ports::IStepReader`, or uses `adapters::loadPartMesh()`, which reads STL files too. Neither knows OpenCASCADE.
 
 As an example of a big file, the whole Voron 2.4 assembly (242 MB, 107,855 faces, 3.4 million triangles) took 2 min 21 s and 3.5 GB of memory on a laptop. It is one part, much bigger than the plate.
 
-Not built: names and colors from the file, splitting it into parts, and stopping a file that is being read.
+### Colors
+
+A STEP file can store a color for a face, a body, a part or a whole assembly. The most specific one counts, so a face with its own color keeps it on a body with another color. The colors show in the 3D view, the all-plates view, the reflection in the plate and the preview in the Parts panel.
+
+- Faces without a color, and STL files, are drawn in the normal part color.
+- A selected part is orange, as before, and shows its colors again when it is no longer selected.
+- The colors are only for looking at. They are not matched to filaments, and slicing does not use them.
+- `domain::v1::Mesh::colors` holds one color for each vertex, and is empty for files without colors. The simplified meshes for the all-plates view keep the borders between colors.
+- The log shows how many colors were found, in the lines that start with `[Step]`.
+
+Not built: names from the file, splitting it into parts, and stopping a file that is being read.
 
 ## How a curve travels through the engine
 

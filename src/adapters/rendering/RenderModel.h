@@ -16,6 +16,7 @@ class RenderModel final : public IDrawable
 public:
     std::shared_ptr<domain::v1::Model> model;
     GLuint vao = 0, vbo = 0, ebo = 0;
+    GLuint colors = 0;   // 0 if the mesh has no colors of its own
     uint32_t indexCount = 0;
     std::string instanceId;
 

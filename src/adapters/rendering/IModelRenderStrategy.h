@@ -3,7 +3,14 @@
 #include <glad/glad.h>
 #include <glm/glm.hpp>
 
-struct RenderDrawState { glm::vec3 color{ 1.0f }; float ghostFactor = 1.0f; };
+struct RenderDrawState
+{
+    glm::vec3 color{ 1.0f };
+    float ghostFactor = 1.0f;
+
+    // How much `color` covers the colors that the mesh has itself, 0 to 1.
+    float tint = 0.0f;
+};
 
 class IModelRenderStrategy
 {

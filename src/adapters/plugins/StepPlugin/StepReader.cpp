@@ -2,21 +2,36 @@
 
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepTools.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Poly_Triangulation.hxx>
-#include <STEPControl_Reader.hxx>
+#include <Quantity_ColorRGBA.hxx>
+#include <STEPCAFControl_Reader.hxx>
 #include <Standard_Failure.hxx>
+#include <TDF_LabelSequence.hxx>
+#include <TDocStd_Document.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Iterator.hxx>
 #include <TopoDS_Shape.hxx>
+#include <XCAFDoc_DocumentTool.hxx>
+#include <XCAFDoc_ShapeTool.hxx>
+#include <XCAFPrs.hxx>
+#include <XCAFPrs_IndexedDataMapOfShapeStyle.hxx>
+#include <XCAFPrs_Style.hxx>
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
 #include <new>
+#include <set>
 #include <utility>
 
 namespace {
@@ -67,7 +82,36 @@ namespace {
         return count;
     }
 
-    void addFace(const TopoDS_Face& face, domain::v1::Mesh& mesh)
+    using domain::v1::VertexColor;
+
+    VertexColor toScreenColor(const Quantity_Color& color)
+    {
+        double red = 0.0, green = 0.0, blue = 0.0;
+        color.Values(red, green, blue, Quantity_TOC_sRGB);
+        const auto byte = [](double value) { return static_cast<uint8_t>(std::lround(std::clamp(value, 0.0, 1.0) * 255.0)); };
+        return { byte(red), byte(green), byte(blue), 255 };
+    }
+
+    // Calls visit(face, color) for every face in the shape, in the same order as
+    // forEachFace(). A face has its own color, or else that of the nearest shape
+    // around it that has one: its body, or the part or assembly that is in.
+    template <typename Visit>
+    void forEachColoredFace(const TopoDS_Shape& shape, const XCAFPrs_IndexedDataMapOfShapeStyle& styles,
+        VertexColor color, Visit& visit)
+    {
+        if (const XCAFPrs_Style* style = styles.Seek(shape); style && style->IsSetColorSurf())
+            color = toScreenColor(style->GetColorSurf());
+
+        if (shape.ShapeType() == TopAbs_FACE)
+        {
+            visit(TopoDS::Face(shape), color);
+            return;
+        }
+        for (TopoDS_Iterator child(shape); child.More(); child.Next())
+            forEachColoredFace(child.Value(), styles, color, visit);
+    }
+
+    void addFace(const TopoDS_Face& face, const VertexColor& color, domain::v1::Mesh& mesh)
     {
         TopLoc_Location location;
         const auto triangles = BRep_Tool::Triangulation(face, location);
@@ -103,6 +147,7 @@ namespace {
                 vertex.normal = across / length;
                 mesh.indices.push_back(static_cast<uint32_t>(mesh.vertices.size()));
                 mesh.vertices.push_back(vertex);
+                mesh.colors.push_back(color);
             }
         }
     }
@@ -116,14 +161,35 @@ namespace {
     {
         const std::filesystem::path file(path);
 
-        STEPControl_Reader reader;
+        // This reader also gives the colors. It puts everything in a document.
+        STEPCAFControl_Reader reader;
+        reader.SetColorMode(Standard_True);
+        reader.SetNameMode(Standard_False);
+        reader.SetLayerMode(Standard_False);
+        reader.SetPropsMode(Standard_False);
         // OpenCASCADE takes UTF-8.
         if (reader.ReadFile(file.u8string().c_str()) != IFSelect_RetDone)
             return failure("this is not a STEP file, or it is damaged");
 
-        reader.TransferRoots();
-        const TopoDS_Shape shape = reader.OneShape();
-        const size_t faces = shape.IsNull() ? 0 : countFaces(shape);
+        const Handle(TDocStd_Document) document = new TDocStd_Document("BinXCAF");
+        if (!reader.Transfer(document)) return failure("there is no solid model in this STEP file");
+
+        TDF_LabelSequence roots;
+        XCAFDoc_DocumentTool::ShapeTool(document->Main())->GetFreeShapes(roots);
+
+        TopoDS_Compound shape;
+        BRep_Builder builder;
+        builder.MakeCompound(shape);
+        XCAFPrs_IndexedDataMapOfShapeStyle styles;
+        for (const TDF_Label& root : roots)
+        {
+            const TopoDS_Shape rootShape = XCAFDoc_ShapeTool::GetShape(root);
+            if (rootShape.IsNull()) continue;
+            builder.Add(shape, rootShape);
+            XCAFPrs::CollectStyleSettings(root, TopLoc_Location(), styles);
+        }
+
+        const size_t faces = countFaces(shape);
         if (faces == 0) return failure("there is no solid model in this STEP file");
 
         Detail detail = faces <= k_mostFacesForFine ? k_fine : k_coarse;
@@ -141,12 +207,25 @@ namespace {
         mesh->fileLocation = path;
         mesh->vertices.reserve(triangles * 3);
         mesh->indices.reserve(triangles * 3);
-        forEachFace(shape, [&](const TopoDS_Face& face) { addFace(face, *mesh); });
+        mesh->colors.reserve(triangles * 3);
+
+        std::set<VertexColor> colors;
+        size_t coloredFaces = 0;
+        auto visit = [&](const TopoDS_Face& face, const VertexColor& color)
+            {
+                addFace(face, color, *mesh);
+                if (color[3] == 0) return;
+                colors.insert(color);
+                ++coloredFaces;
+            };
+        forEachColoredFace(shape, styles, VertexColor{}, visit);
+        if (colors.empty()) mesh->colors = {};
         if (mesh->vertices.empty()) return failure("there is no solid model in this STEP file");
         domain::v1::measureMesh(*mesh);
 
         printf("[Step] %s: %zu faces, %zu triangles within %g mm\n", mesh->fileName.c_str(), faces,
             mesh->indices.size() / 3, detail.distance);
+        printf("[Step] %s: %zu colors, on %zu faces\n", mesh->fileName.c_str(), colors.size(), coloredFaces);
         return { mesh, {} };
     }
 

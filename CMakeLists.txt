@@ -811,6 +811,8 @@ if(WIN32 AND EXISTS "${STEP_OCCT_DIR}/inc/STEPControl_Reader.hxx")
         TKTopAlgo
         TKMesh
         TKXSBase
+        TKLCAF
+        TKXCAF
         TKDESTEP
     )
 
