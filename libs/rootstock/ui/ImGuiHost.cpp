@@ -1407,12 +1407,10 @@ namespace adapters {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
             isMax ? ImVec2(10.0f, 10.0f) : ImVec2(10.0f, 10.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 3.0f);
-        ImGui::PushStyleColor(ImGuiCol_MenuBarBg, ImVec4(0, 0, 0, 0));
 
         constexpr ImGuiWindowFlags k_flags =
             ImGuiWindowFlags_NoDocking |
             ImGuiWindowFlags_NoTitleBar |
-            ImGuiWindowFlags_MenuBar |
             ImGuiWindowFlags_NoCollapse |
             ImGuiWindowFlags_NoResize |
             ImGuiWindowFlags_NoMove |
@@ -1420,7 +1418,6 @@ namespace adapters {
             ImGuiWindowFlags_NoNavFocus;
 
         ImGui::Begin("DockSpaceWindow", nullptr, k_flags);
-        ImGui::PopStyleColor(); // MenuBarBg
         ImGui::PopStyleVar(4);
 
         m_mainDockspaceId = ImGui::GetID("MainDockspace");
