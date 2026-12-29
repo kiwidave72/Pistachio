@@ -13,6 +13,22 @@ namespace domain::v1 {
         return std::make_shared<Mesh>(source);
     }
 
+    void measureMesh(Mesh& mesh)
+    {
+        glm::vec3 min{ 1e30f }, max{ -1e30f };
+        for (const Vertex& vertex : mesh.vertices)
+        {
+            min = glm::min(min, vertex.position);
+            max = glm::max(max, vertex.position);
+        }
+        mesh.bounds.min = min;
+        mesh.bounds.max = max;
+        mesh.center = (min + max) * 0.5f;
+        mesh.radius = glm::length(max - min) * 0.5f;
+        if (mesh.radius < 1e-5f) mesh.radius = 1.0f;
+        mesh.cameradistance = mesh.radius * 3.0f;
+    }
+
     // ---- Models ----
     std::shared_ptr<Model> ModelCache::getModel(const std::string& hash) const
     {

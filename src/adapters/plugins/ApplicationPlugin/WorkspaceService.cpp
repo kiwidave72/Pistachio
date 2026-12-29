@@ -1,6 +1,6 @@
 #include "adapters/plugins/ApplicationPlugin/WorkspaceService.h"
 
-#include "adapters/loaders/StlLoaderAdapter.h"
+#include "adapters/loaders/PartMeshLoader.h"
 #include "adapters/plugins/ApplicationPlugin/BuildPlateModels.h"
 #include "adapters/plugins/ApplicationPlugin/MeshPlacement.h"
 #include "adapters/plugins/ApplicationPlugin/ModelInstanceFactory.h"
@@ -88,9 +88,11 @@ namespace {
 
 }
 
-WorkspaceService::WorkspaceService(domain::v1::ModelCache& cache, const ports::IConfigPort& config)
+WorkspaceService::WorkspaceService(domain::v1::ModelCache& cache, const ports::IConfigPort& config,
+    const core::ServiceRegistry& services)
     : m_cache(cache)
     , m_config(config)
+    , m_services(services)
 {
 }
 
@@ -224,8 +226,8 @@ bool WorkspaceService::load(domain::v1::WorkspaceStore& store, const std::filesy
                     continue;
                 }
 
-                StlLoaderAdapter loader(m_cache);
-                if (!loader.load(asset->fileLocation))
+                const auto mesh = adapters::loadPartMesh(asset->fileLocation, m_cache, m_services);
+                if (!mesh)
                 {
                     printf("[WorkspaceService] could not load %s, skipping\n",
                         asset->fileLocation.c_str());
@@ -234,7 +236,7 @@ bool WorkspaceService::load(domain::v1::WorkspaceStore& store, const std::filesy
                 }
 
                 auto m = domain::v1::createModel();
-                m->mesh = loader.getMesh();
+                m->mesh = mesh;
                 m->Id = instance->modelHash;
                 m->fileName = asset->fileName;
                 m->fileLocation = asset->fileLocation;
@@ -317,7 +319,8 @@ bool WorkspaceService::save(domain::v1::WorkspaceStore& store, const std::filesy
     }
 }
 
-std::shared_ptr<domain::v1::Model> WorkspaceService::loadModel(const adapters::scanning::ScanFile& file)
+std::shared_ptr<domain::v1::Model> WorkspaceService::loadModel(const adapters::scanning::ScanFile& file,
+    std::string* problem)
 {
     auto model = domain::v1::createModel();
 
@@ -331,9 +334,8 @@ std::shared_ptr<domain::v1::Model> WorkspaceService::loadModel(const adapters::s
         // would not fit the hash.
         m_cache.removeMesh(file.fullPath);
 
-        StlLoaderAdapter loader(m_cache);
-        if (!loader.load(file.fullPath)) return nullptr;
-        model->mesh = loader.getMesh();
+        model->mesh = adapters::loadPartMesh(file.fullPath, m_cache, m_services, problem);
+        if (!model->mesh) return nullptr;
     }
 
     model->Id = file.fileHash;
@@ -352,7 +354,7 @@ bool WorkspaceService::loadFromOwnLocation(const domain::v1::ModelInstance& inst
     const auto path = core::toSystemPath(instance.fileLocation);
     if (!path) return false;
 
-    const auto found = adapters::scanning::FolderScanner().scanFile(*path);
+    const auto found = adapters::scanning::FolderScanner().scanFile(*path, adapters::partFileOptions());
     if (!found.success || found.file.fileHash != instance.modelHash)
     {
         printf("[WorkspaceService] %s is gone or has changed\n", path->c_str());
@@ -362,17 +364,17 @@ bool WorkspaceService::loadFromOwnLocation(const domain::v1::ModelInstance& inst
 }
 
 std::vector<std::unique_ptr<domain::v1::ModelInstance>> WorkspaceService::createParts(
-    const std::vector<std::string>& stlPaths, std::vector<std::string>& unreadable)
+    const std::vector<std::string>& paths, std::vector<std::string>& unreadable)
 {
     adapters::scanning::FolderScanner scanner;
     ModelInstanceFactory factory;
     std::vector<std::unique_ptr<domain::v1::ModelInstance>> added;
 
-    for (const std::string& path : stlPaths)
+    for (const std::string& path : paths)
     {
         printf("[WorkspaceService] adding %s\n", path.c_str());
 
-        const adapters::scanning::ScanFileResult result = scanner.scanFile(path);
+        const adapters::scanning::ScanFileResult result = scanner.scanFile(path, adapters::partFileOptions());
         const std::string& hash = result.file.fileHash;   // empty if the file can't be opened
         const auto model = result.success && !hash.empty() ? loadModel(result.file) : nullptr;
         if (!model)
@@ -408,12 +410,25 @@ std::vector<std::unique_ptr<domain::v1::ModelInstance>> WorkspaceService::create
     return added;
 }
 
+std::vector<ports::UnreadableFile> WorkspaceService::readParts(const std::vector<std::string>& paths)
+{
+    std::vector<ports::UnreadableFile> unreadable;
+    for (const std::string& path : paths)
+    {
+        const auto result = adapters::scanning::FolderScanner().scanFile(path, adapters::partFileOptions());
+        std::string problem = "the file can't be opened";
+        if (!result.success || result.file.fileHash.empty() || !loadModel(result.file, &problem))
+            unreadable.push_back({ path, problem });
+    }
+    return unreadable;
+}
+
 ports::ArrangeResult WorkspaceService::addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
-    const std::vector<std::string>& stlPaths)
+    const std::vector<std::string>& paths)
 {
     ports::ArrangeResult result;
     std::vector<std::string> unreadable;
-    auto added = createParts(stlPaths, unreadable);
+    auto added = createParts(paths, unreadable);
 
     store.commit([&](domain::v1::Workspace& ws)
         {
@@ -432,7 +447,7 @@ ports::ArrangeResult WorkspaceService::addParts(domain::v1::WorkspaceStore& stor
 }
 
 ports::ArrangeResult WorkspaceService::addPartsByFolder(domain::v1::WorkspaceStore& store,
-    const std::string& buildPlateId, const std::vector<std::string>& stlPaths)
+    const std::string& buildPlateId, const std::vector<std::string>& paths)
 {
     struct Folder
     {
@@ -443,7 +458,7 @@ ports::ArrangeResult WorkspaceService::addPartsByFolder(domain::v1::WorkspaceSto
 
     // In the order the files were given.
     std::vector<Folder> folders;
-    for (const std::string& file : stlPaths)
+    for (const std::string& file : paths)
     {
         const std::filesystem::path path = std::filesystem::path(file).parent_path().make_preferred();
         auto folder = std::find_if(folders.begin(), folders.end(), [&](const Folder& f) { return f.path == path; });

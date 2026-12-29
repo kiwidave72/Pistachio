@@ -7,6 +7,7 @@
 #include "rootstock/ui/Contributions.h"
 
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -38,9 +39,9 @@ public:
     void arrange();
     // The same, but not as an undo step of its own.
     void arrangeWithoutUndo();
-    void addParts(const std::vector<std::string>& stlPaths);
+    void addParts(const std::vector<std::string>& paths);
     // Adds them as chosen in the dialog, then shows all plates.
-    void distributeParts(const std::vector<std::string>& stlPaths, const DistributePartsDialog::Choice& choice);
+    void distributeParts(const std::vector<std::string>& paths, const DistributePartsDialog::Choice& choice);
     // One undo step. If none of the parts is on the current plate any more, the
     // plate they went to becomes the current one. They stay selected.
     void moveParts(const std::vector<ports::PartMove>& moves);
@@ -71,6 +72,11 @@ public:
     void populateRecentMenu(ports::MenuContribution& menu);
 
 private:
+    // Calls add with the files that can be read. STEP files are read in the
+    // background first, and add is then called later. Shows a notice about the
+    // rest.
+    void whenRead(const std::vector<std::string>& paths,
+        const std::function<void(const std::vector<std::string>& readable)>& add);
     bool openWorkspace(const std::filesystem::path& filePath);
     bool viewsReady() const;
 

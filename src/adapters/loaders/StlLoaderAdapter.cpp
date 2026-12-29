@@ -116,8 +116,6 @@ bool StlLoaderAdapter::load(const std::string& filePath)
     m_mesh->fileName = filePath.substr(filePath.find_last_of("/\\") + 1);
     m_mesh->fileLocation = filePath;
 
-    glm::vec3 minP{ 1e30f }, maxP{ -1e30f };
-
     for (const auto& raw : rawTris)
     {
         // Recompute face normal for robustness
@@ -142,21 +140,9 @@ bool StlLoaderAdapter::load(const std::string& filePath)
         m_mesh->indices.push_back(baseIdx + 0);
         m_mesh->indices.push_back(baseIdx + 1);
         m_mesh->indices.push_back(baseIdx + 2);
-
-        minP = glm::min(minP, glm::min(raw.v[0], glm::min(raw.v[1], raw.v[2])));
-        maxP = glm::max(maxP, glm::max(raw.v[0], glm::max(raw.v[1], raw.v[2])));
     }
 
-    // Bounding box
-    m_mesh->bounds.min = minP;
-    m_mesh->bounds.max = maxP;
-
-    // Derived properties
-    glm::vec3 ext = maxP - minP;
-    m_mesh->center = (minP + maxP) * 0.5f;
-    m_mesh->radius = glm::length(ext) * 0.5f;
-    if (m_mesh->radius < 1e-5f) m_mesh->radius = 1.0f;
-    m_mesh->cameradistance = m_mesh->radius * 3.0f;
+    measureMesh(*m_mesh);
 
     //printf("[StlLoader] Loaded %zu triangles, %zu vertices from %s\n",
     //    rawTris.size(), m_mesh->vertices->size(), filePath.c_str());

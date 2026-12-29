@@ -12,9 +12,23 @@ Keep the triangles, and let every triangle remember which STEP face it came from
 
 ## Where we are today
 
-- **The STEP plugin exists, but opens no files yet.** `pistachio_step` checks at startup that OpenCASCADE 7.9.3 and its STEP reader work. The [README](../README.md#step-files) says how to install OpenCASCADE.
-- **The STEP loader is not connected to the app we use now.** `StepFileLoader` fills the old `domain::Model`. The workspace, the 3D view and Kinetica use `domain::v1::Mesh`, which only the STL loader fills.
+- **STEP files open as fine triangles.** The curves behind them are not used yet. See [Opening STEP files](#opening-step-files).
+- **The older `StepFileLoader` is not used.** It fills the old `domain::Model`, and is only built with `USE_OPENCASCADE`.
 - **Every step after loading only knows straight lines**, from the cut to the toolpath.
+
+## Opening STEP files
+
+This part is built. The plugin `pistachio_step` reads the file with OpenCASCADE, and needs it [installed](../README.md#step-files).
+
+- Drop a `.step` or `.stp` file on the build plate, use one from the library folder, or add it on the command line with `--add`. A workspace finds its STEP parts again when it is opened.
+- All bodies in the file become [one part](#several-bodies-in-one-file).
+- The triangles are at most 0.005 mm from the true surface. A file with more than 5,000 faces is treated as an assembly and gets 0.05 mm, so that it does not fill the memory. Above 5 million triangles it is refused, with a notice.
+- Dropped files are read in the background. The library does not show a preview of a STEP file over 5 MB that has not been read yet, and opening a workspace waits until its STEP parts are read.
+- The rest of the app asks for `ports::IStepReader`, or uses `adapters::loadPartMesh()`, which reads STL files too. Neither knows OpenCASCADE.
+
+As an example of a big file, the whole Voron 2.4 assembly (242 MB, 107,855 faces, 3.4 million triangles) took 2 min 21 s and 3.5 GB of memory on a laptop. It is one part, much bigger than the plate.
+
+Not built: names and colors from the file, splitting it into parts, and stopping a file that is being read.
 
 ## How a curve travels through the engine
 
@@ -116,7 +130,7 @@ In the last two, the worst point improves little or not at all. The remaining er
 
 Each step works by itself, and STL results should stay the same throughout.
 
-1. **Install OpenCASCADE and make the STEP plugin** (done), then open STEP files with it. They open in the workspace with fine triangles (0.005 mm). This already gives most of the better shape on round parts, and about half of it on the free-form curve that was tested. It includes dropping STEP files, the folder list and the command line, which only accept STL now.
+1. **Open STEP files with OpenCASCADE** (done), with fine triangles (0.005 mm). This already gives most of the better shape on round parts, and about half of it on the free-form curve that was tested. See [Opening STEP files](#opening-step-files).
 2. **Add the faces to the model**, and keep the face numbers up to the outline. Nothing changes in the result yet.
 3. **New toolpath with lines, arcs and splines**, filled with lines only at first. The viewer and the A/B test read it as short lines.
 4. **Exact arcs** from upright round faces, through the outline and the walls.

@@ -123,6 +123,10 @@ namespace domain::v1 {
     // The same for meshes, as a copy of another one.
     std::shared_ptr<Mesh> createMesh(const Mesh& source);
 
+    // Sets everything that follows from the vertices: bounds, center, radius
+    // and cameradistance. There has to be at least one vertex.
+    void measureMesh(Mesh& mesh);
+
     // 1. Convert Model instance to JSON
     inline void to_json(nlohmann::json& j, const Model& m) {
         j["Id"] = m.Id;
