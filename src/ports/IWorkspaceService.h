@@ -52,6 +52,14 @@ namespace ports {
         glm::vec2 position{ 0.0f };        // on that plate, in mm
     };
 
+    // A part on a plate, some of the parts nested in it, or both.
+    struct PartChoice
+    {
+        std::string instanceId;
+        bool isWhole = false;              // the part itself
+        std::vector<int> nestedParts;      // by their place in Mesh::parts
+    };
+
     class IWorkspaceService
     {
     public:
@@ -130,6 +138,9 @@ namespace ports {
         // in that one keep their own setting for when it is shown again.
         virtual void setNestedPartVisible(domain::v1::WorkspaceStore& store, const std::string& instanceId,
             int nestedPart, bool visible) = 0;
+
+        // The two above for any number of parts in one go.
+        virtual void setPartsVisible(domain::v1::WorkspaceStore& store, const std::vector<PartChoice>& parts, bool visible) = 0;
 
         // Shows or hides a plate with everything on it. The parts keep their own
         // setting for when the plate is shown again.

@@ -51,6 +51,8 @@ public:
     void renamePart(const std::string& instanceId, const std::string& name);
     void setPartVisible(const std::string& instanceId, bool visible);
     void setNestedPartVisible(const std::string& instanceId, int nestedPart, bool visible);
+    // All of them in one undo step.
+    void setPartsVisible(const std::vector<ports::PartChoice>& parts, bool visible);
     void setPlateVisible(const std::string& buildPlateId, bool visible);
     // Adds a project with one empty plate, and makes it the current one.
     void addProject();

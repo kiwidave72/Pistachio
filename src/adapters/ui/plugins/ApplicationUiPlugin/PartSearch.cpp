@@ -1,5 +1,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/PartSearch.h"
 
+#include "adapters/ui/IconsFontAwesome5.h"
+
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -18,15 +20,17 @@ namespace {
 
 }
 
-void PartSearch::renderBox()
+bool PartSearch::renderBox(std::optional<bool> anyVisible)
 {
     char buf[128] = {};
     std::snprintf(buf, sizeof(buf), "%s", m_text.c_str());
 
     bool isChanged = false;
-    const float clearWidth = ImGui::GetFrameHeight();
+    bool isToggled = false;
+    const ImVec2 buttonSize(ImGui::GetFrameHeight(), 0.0f);
+    const float eyeWidth = buttonSize.x * 1.4f;   // the icon is wider than a letter
     const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
-    ImGui::SetNextItemWidth(m_text.empty() ? -1.0f : -(clearWidth + spacing));
+    ImGui::SetNextItemWidth(m_text.empty() ? -1.0f : -(eyeWidth + buttonSize.x + spacing * 2.0f));
     if (ImGui::InputTextWithHint("##search", "Search parts", buf, sizeof(buf)))
     {
         m_text = buf;
@@ -35,19 +39,30 @@ void PartSearch::renderBox()
     else if (!m_text.empty())
     {
         ImGui::SameLine(0.0f, spacing);
-        if (ImGui::Button("X##clear_search", ImVec2(clearWidth, 0.0f)))
+        const bool isHiding = anyVisible.value_or(true);
+        ImGui::BeginDisabled(!anyVisible);
+        isToggled = ImGui::Button(isHiding ? ICON_FA_EYE "###toggle_found" : ICON_FA_EYE_SLASH "###toggle_found",
+            ImVec2(eyeWidth, 0.0f));
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip(isHiding ? "Hide all found parts on the plates, and don't slice them"
+                : "Show all found parts on the plates");
+
+        ImGui::SameLine(0.0f, spacing);
+        if (ImGui::Button("X##clear_search", buttonSize))
         {
             m_text.clear();
             isChanged = true;
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Clear the search and show all parts");
     }
-    if (!isChanged) return;
+    if (!isChanged) return isToggled;
 
     m_nested.clear();
     m_wanted.clear();
-    if (ImTextCountCharsFromUtf8(m_text.c_str(), nullptr) < k_minCharacters) return;
+    if (ImTextCountCharsFromUtf8(m_text.c_str(), nullptr) < k_minCharacters) return false;
     std::transform(m_text.begin(), m_text.end(), std::back_inserter(m_wanted), toLower);
+    return false;
 }
 
 bool PartSearch::matches(const std::string& name) const
@@ -83,23 +98,25 @@ bool PartSearch::finds(const domain::v1::ProjectFolder& folder) const
             [&](const domain::v1::ProjectFolder& sub) { return finds(sub); });
 }
 
-const std::vector<bool>* PartSearch::nestedFinds(const std::shared_ptr<domain::v1::Mesh>& mesh)
+const PartSearch::NestedFinds* PartSearch::nestedFinds(const std::shared_ptr<domain::v1::Mesh>& mesh)
 {
     if (!mesh || mesh->parts.empty()) return nullptr;
 
-    NestedFinds& found = m_nested[mesh.get()];
-    if (found.mesh.lock() != mesh)
+    NestedFinds& finds = m_nested[mesh.get()];
+    if (finds.mesh.lock() != mesh)
     {
         const auto& parts = mesh->parts;
-        found = { mesh, std::vector<bool>(parts.size()), false };
+        finds = { mesh, {}, std::vector<bool>(parts.size()) };
         // From the end, because a part comes before the parts in it.
         for (size_t i = parts.size(); i-- > 0;)
         {
-            if (!found.shown[i] && !matches(parts[i].name)) continue;
-            found.shown[i] = true;
-            found.any = true;
-            if (parts[i].parent >= 0) found.shown[parts[i].parent] = true;
+            if (matches(parts[i].name))
+            {
+                finds.found.push_back(static_cast<int>(i));
+                finds.shown[i] = true;
+            }
+            if (finds.shown[i] && parts[i].parent >= 0) finds.shown[parts[i].parent] = true;
         }
     }
-    return found.any ? &found.shown : nullptr;
+    return finds.found.empty() ? nullptr : &finds;
 }
