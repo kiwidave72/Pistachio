@@ -2,6 +2,8 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
+#include <array>
+#include <cstdint>
 #include <vector>
 #include <string>
 #include <regex>
@@ -70,6 +72,9 @@ namespace domain::v1 {
         }
     };
 
+    // Red, green, blue as on the screen, and 255 if there is a color or 0 if not.
+    using VertexColor = std::array<uint8_t, 4>;
+
     class Mesh
     {
     public:
@@ -82,6 +87,10 @@ namespace domain::v1 {
 
         std::vector<Vertex> vertices;
         std::vector<uint32_t> indices;
+
+        // The colors saved in the file, one for each vertex. Empty if it has
+        // none, as for STL files. Only for drawing.
+        std::vector<VertexColor> colors;
 
         BoundingBox bounds;
 

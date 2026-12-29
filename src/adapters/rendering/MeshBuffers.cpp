@@ -5,6 +5,19 @@
 
 using domain::v1::Vertex;
 
+GLuint uploadMeshColors(const domain::v1::Mesh& mesh)
+{
+    if (mesh.colors.empty() || mesh.colors.size() != mesh.vertices.size()) return 0;
+
+    GLuint buffer = 0;
+    glGenBuffers(1, &buffer);
+    glBindBuffer(GL_ARRAY_BUFFER, buffer);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(mesh.colors.size() * sizeof(domain::v1::VertexColor)), mesh.colors.data(), GL_STATIC_DRAW);
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(domain::v1::VertexColor), nullptr);
+    return buffer;
+}
+
 MeshBuffers::MeshBuffers(const domain::v1::Mesh& mesh)
     : m_indexCount((GLsizei)mesh.indices.size())
 {
@@ -22,6 +35,7 @@ MeshBuffers::MeshBuffers(const domain::v1::Mesh& mesh)
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, position));
     glEnableVertexAttribArray(1);
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void*)offsetof(Vertex, normal));
+    m_colors = uploadMeshColors(mesh);
     glBindVertexArray(0);
 }
 
@@ -30,6 +44,7 @@ MeshBuffers::~MeshBuffers()
     glDeleteVertexArrays(1, &m_vao);
     glDeleteBuffers(1, &m_vbo);
     glDeleteBuffers(1, &m_ebo);
+    if (m_colors) glDeleteBuffers(1, &m_colors);
 }
 
 void MeshBuffers::draw() const

@@ -170,7 +170,8 @@ public:
                 auto anim = std::make_shared<AnimatedModel>(rm, m_standardStrategy,
                     std::make_unique<core::CubicEasedTransition>(), std::make_unique<core::CubicEasedTransition>());
                 anim->setImmediateTransform(instance->transform);
-                anim->setImmediateColor(m_selectedIds.count(instance->id) ? kSelectedPartColor : instance->color);
+                const bool selected = m_selectedIds.count(instance->id) > 0;
+                anim->setImmediateColor(selected ? kSelectedPartColor : instance->color, selected);
                 entry.parts.add(*instance, *model->mesh, anim);
             }
 
@@ -440,7 +441,10 @@ public:
 
         for (auto& p : m_plates)
             for (auto& part : p.parts)
-                part.model->animateColorTo(ids.count(part.id) ? kSelectedPartColor : part.color, 0.15f);
+            {
+                const bool selected = ids.count(part.id) > 0;
+                part.model->animateColorTo(selected ? kSelectedPartColor : part.color, 0.15f, selected);
+            }
     }
 
     // -----------------------------------------------------------------

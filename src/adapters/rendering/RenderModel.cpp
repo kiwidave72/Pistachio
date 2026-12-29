@@ -7,6 +7,7 @@
 #include "domain/DataContext.h"
 
 #include "adapters/rendering/RenderModel.h"
+#include "adapters/rendering/MeshBuffers.h"
 #include "domain/AxisConvention.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -81,6 +82,7 @@ RenderModel::~RenderModel()
     if (vao) glDeleteVertexArrays(1, &vao);
     if (vbo) glDeleteBuffers(1, &vbo);
     if (ebo) glDeleteBuffers(1, &ebo);
+    if (colors) glDeleteBuffers(1, &colors);
 }
 
 bool RenderModel::raycastBoundsOnly(const glm::vec3& rayOrigin, const glm::vec3& rayDirection, glm::mat4 modelMatrix, bool debug) const
@@ -142,6 +144,8 @@ void RenderModel::createVertixBuffer()
 
     glEnableVertexAttribArray(1);
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(domain::v1::Vertex), (void*)offsetof(domain::v1::Vertex, normal));
+
+    colors = uploadMeshColors(*mesh);
 
     glBindVertexArray(0);
 
@@ -282,6 +286,7 @@ void RenderModel::draw(const IModelRenderStrategy& strategy, const RenderDrawSta
     glUniform3f(glGetUniformLocation(shader, "uLightDir"), lightDir.x, lightDir.y, lightDir.z);
 
     strategy.applyShaderUniforms(shader, drawState.color, drawState.ghostFactor);
+    glUniform1f(glGetUniformLocation(shader, "uMeshColors"), colors ? 1.0f - drawState.tint : 0.0f);
 
     if (simplified)
     {

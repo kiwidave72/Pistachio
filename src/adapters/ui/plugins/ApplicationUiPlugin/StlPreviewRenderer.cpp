@@ -29,10 +29,14 @@ namespace slicer {
     // Shaders
     // -----------------------------------------------------------------------
 
+    // For parts without colors of their own.
+    static const glm::vec3 k_partColor{ 0.65f, 0.35f, 0.85f };
+
     static const char* k_meshVS = R"GLSL(
 #version 330 core
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNrm;
+layout(location=2) in vec3 aColor;
 
 uniform mat4 uModel;
 uniform mat4 uView;
@@ -41,11 +45,13 @@ uniform vec3 uCamPos;
 
 out vec3 vPosW;
 out vec3 vNrmW;
+out vec3 vColor;
 
 void main()
 {
     vec4 posW  = uModel * vec4(aPos, 1.0);
     vPosW      = posW.xyz;
+    vColor     = aColor;
     vNrmW      = normalize(mat3(transpose(inverse(uModel))) * aNrm);
     gl_Position = uProj * uView * posW;
 }
@@ -55,10 +61,10 @@ void main()
 #version 330 core
 in vec3 vPosW;
 in vec3 vNrmW;
+in vec3 vColor;
 
 uniform vec3 uCamPos;
 uniform vec3 uLightDir;
-uniform vec3 uBaseColor;
 
 out vec4 FragColor;
 
@@ -73,11 +79,11 @@ void main()
     float spec    = pow(max(dot(N, H), 0.0), 32.0) * 0.4;
     float ambient = 0.15;
 
-    vec3 color = uBaseColor * (ambient + diff) + vec3(spec);
+    vec3 color = vColor * (ambient + diff) + vec3(spec);
 
     // Subtle back-face fill so all sides are visible
     if (!gl_FrontFacing)
-        color = uBaseColor * 0.25;
+        color = vColor * 0.25;
 
     // Simple tonemap + gamma
     color = color / (color + vec3(1.0));
@@ -128,12 +134,22 @@ void main() { FragColor = uColor; }
 
         // Build flat float buffer from indexed mesh
         std::vector<float> verts;
-        verts.reserve(mesh->indices.size() * 6);
+        verts.reserve(mesh->indices.size() * 9);
+        const bool hasColors = mesh->colors.size() == mesh->vertices.size();
         for (uint32_t idx : mesh->indices)
         {
             const Vertex& v = mesh->vertices[idx];
             verts.push_back(v.position.x); verts.push_back(v.position.y); verts.push_back(v.position.z);
             verts.push_back(v.normal.x);   verts.push_back(v.normal.y);   verts.push_back(v.normal.z);
+
+            // The colors in the file are as on the screen, the shader wants linear ones.
+            glm::vec3 color = k_partColor;
+            if (hasColors && mesh->colors[idx][3] != 0)
+            {
+                const auto& c = mesh->colors[idx];
+                color = glm::pow(glm::vec3(c[0], c[1], c[2]) / 255.0f, glm::vec3(2.2f));
+            }
+            verts.push_back(color.x); verts.push_back(color.y); verts.push_back(color.z);
         }
 
         m_meshCenter = mesh->center;
@@ -151,11 +167,13 @@ void main() { FragColor = uColor; }
             (GLsizeiptr)(verts.size() * sizeof(float)),
             verts.data(), GL_STATIC_DRAW);
 
-        const int stride = 6 * sizeof(float);
+        const int stride = 9 * sizeof(float);
         glEnableVertexAttribArray(0);
         glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, (void*)0);
         glEnableVertexAttribArray(1);
         glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, (void*)(3 * sizeof(float)));
+        glEnableVertexAttribArray(2);
+        glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride, (void*)(6 * sizeof(float)));
         glBindVertexArray(0);
 
         m_meshLoaded = true;
@@ -410,8 +428,6 @@ void main() { FragColor = uColor; }
             m_camPos.x, m_camPos.y, m_camPos.z);
         glUniform3f(glGetUniformLocation(m_meshProgram, "uLightDir"),
             -0.4f, -0.8f, -0.4f);
-        glUniform3f(glGetUniformLocation(m_meshProgram, "uBaseColor"),
-            0.65f, 0.35f, 0.85f);
 
         glBindVertexArray(m_meshVao);
         glDrawArrays(GL_TRIANGLES, 0, m_meshIndexCount);
