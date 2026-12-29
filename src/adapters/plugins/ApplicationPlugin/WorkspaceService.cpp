@@ -226,7 +226,7 @@ bool WorkspaceService::load(domain::v1::WorkspaceStore& store, const std::filesy
                     continue;
                 }
 
-                const auto mesh = adapters::loadPartMesh(asset->fileLocation, m_cache, m_services);
+                const auto mesh = adapters::loadPartMesh(asset->fileLocation, asset->Id, m_cache, m_services);
                 if (!mesh)
                 {
                     printf("[WorkspaceService] could not load %s, skipping\n",
@@ -334,7 +334,7 @@ std::shared_ptr<domain::v1::Model> WorkspaceService::loadModel(const adapters::s
         // would not fit the hash.
         m_cache.removeMesh(file.fullPath);
 
-        model->mesh = adapters::loadPartMesh(file.fullPath, m_cache, m_services, problem);
+        model->mesh = adapters::loadPartMesh(file.fullPath, file.fileHash, m_cache, m_services, problem);
         if (!model->mesh) return nullptr;
     }
 

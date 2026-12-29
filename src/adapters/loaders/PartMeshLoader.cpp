@@ -1,10 +1,14 @@
 #include "adapters/loaders/PartMeshLoader.h"
 
+#include "adapters/loaders/StepFileCache.h"
 #include "adapters/loaders/StlLoaderAdapter.h"
 #include "ports/IStepReader.h"
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <cstdio>
+#include <system_error>
 
 namespace {
 
@@ -16,10 +20,55 @@ namespace {
         return extension;
     }
 
-    ports::StepReadResult readStep(const std::string& path, const core::ServiceRegistry& services)
+    constexpr const char* k_optimizationsNamespace = "pistachio.Optimizations";
+    constexpr const char* k_savedCopiesKey = "stepFiles.savedCopies";
+
+    bool usesSavedCopies(const core::ServiceRegistry& services)
     {
-        if (auto* reader = services.resolve<ports::IStepReader>()) return reader->read(path);
-        return { nullptr, "this build of Pistachio can't open STEP files, see \"STEP files\" in README.md" };
+        const auto* config = services.resolve<ports::IConfigPort>();
+        if (!config) return false;
+        const nlohmann::json value = config->get(k_optimizationsNamespace, k_savedCopiesKey);
+        return value.is_boolean() && value.get<bool>();
+    }
+
+    // Minutes can pass between the hash and the end of reading. A copy of a file
+    // that was changed meanwhile would be wrong every time after that.
+    bool isUnchanged(const std::string& path, const std::string& fileHash)
+    {
+        return adapters::scanning::FolderScanner().scanFile(path, adapters::partFileOptions()).file.fileHash == fileHash;
+    }
+
+    std::shared_ptr<domain::v1::Mesh> readSavedCopy(const std::string& path, const adapters::StepFileCache::Key& key)
+    {
+        const auto start = std::chrono::steady_clock::now();
+        const auto mesh = adapters::StepFileCache().load(key);
+        if (!mesh) return nullptr;
+
+        mesh->fileName = std::filesystem::path(path).filename().string();
+        mesh->fileLocation = path;
+        const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
+        printf("[StepCache] read the saved copy of %s in %.2f s: %zu triangles, %zu nested parts\n",
+            mesh->fileName.c_str(), seconds.count(), mesh->indices.size() / 3, mesh->parts.size());
+        return mesh;
+    }
+
+    ports::StepReadResult readStep(const std::string& path, const std::string& fileHash,
+        const core::ServiceRegistry& services)
+    {
+        auto* reader = services.resolve<ports::IStepReader>();
+        if (!reader)
+            return { nullptr, "this build of Pistachio can't open STEP files, see \"STEP files\" in README.md" };
+        if (fileHash.empty() || !usesSavedCopies(services)) return reader->read(path);
+
+        std::error_code error;
+        adapters::StepFileCache::Key key{ fileHash, std::filesystem::file_size(path, error), reader->version() };
+        if (error) return reader->read(path);   // says what is wrong
+        if (auto mesh = readSavedCopy(path, key)) return { mesh, {} };
+
+        ports::StepReadResult result = reader->read(path);
+        if (result.mesh && isUnchanged(path, fileHash) && adapters::StepFileCache().save(key, *result.mesh))
+            printf("[StepCache] saved a copy of %s\n", result.mesh->fileName.c_str());
+        return result;
     }
 
     ports::StepReadResult readStl(const std::string& path, domain::v1::ModelCache& cache)
@@ -49,12 +98,20 @@ adapters::scanning::ScanOptions adapters::partFileOptions()
     return options;
 }
 
-std::shared_ptr<domain::v1::Mesh> adapters::loadPartMesh(const std::string& path, domain::v1::ModelCache& cache,
-    const core::ServiceRegistry& services, std::string* problem)
+void adapters::registerPartFileSettings(ports::IConfigPort& config)
+{
+    config.registerSetting(ports::SettingInfo(k_optimizationsNamespace, k_savedCopiesKey, "Keep opened STEP files ready",
+        "Much faster from the second time on: saves the triangles, colors and nested parts of every STEP file that is opened. "
+        "Takes up to 5 GB of disk space, in %LOCALAPPDATA%\\Pistachio\\StepCache. That folder can be deleted at any time.",
+        "STEP files", ports::SettingType::Bool, true, "", false));
+}
+
+std::shared_ptr<domain::v1::Mesh> adapters::loadPartMesh(const std::string& path, const std::string& fileHash,
+    domain::v1::ModelCache& cache, const core::ServiceRegistry& services, std::string* problem)
 {
     if (auto cached = cache.getMesh(path)) return cached;
 
-    const ports::StepReadResult result = isStepFile(path) ? readStep(path, services) : readStl(path, cache);
+    const ports::StepReadResult result = isStepFile(path) ? readStep(path, fileHash, services) : readStl(path, cache);
     if (result.mesh)
         cache.setMesh(path, result.mesh);
     else if (problem)

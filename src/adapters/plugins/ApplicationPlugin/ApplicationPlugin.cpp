@@ -7,6 +7,7 @@
 #include "adapters/plugins/ApplicationPlugin/StlLibrary.h"
 #include "adapters/plugins/ApplicationPlugin/WorkspaceHistory.h"
 #include "adapters/plugins/ApplicationPlugin/WorkspaceService.h"
+#include "adapters/loaders/PartMeshLoader.h"
 #include "rootstock/core/ServiceRegistry.h"
 #include "rootstock/core/TaskRunner.h"
 #include "domain/ModelCache.h"
@@ -46,6 +47,7 @@ public:
         }
 
         registerPrinterSettings(*config);
+        adapters::registerPartFileSettings(*config);
 
         m_workspaces = std::make_unique<WorkspaceService>(*cache, *config, services);
         m_history = std::make_unique<WorkspaceHistory>(*cache, *config, eventBus);

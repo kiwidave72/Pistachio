@@ -33,6 +33,10 @@ namespace ports {
         // the system encoding, like in the STL loaders. Can take minutes for a
         // big assembly. Can be called on any thread, but reads one file at a time.
         virtual StepReadResult read(const std::string& path) = 0;
+
+        // Different whenever the same file could give another mesh than before,
+        // so that saved copies are not used any more. See adapters::StepFileCache.
+        virtual std::string version() const = 0;
     };
 
 } // namespace ports

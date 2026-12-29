@@ -10,6 +10,7 @@ class StepReader final : public ports::IStepReader
 {
 public:
     ports::StepReadResult read(const std::string& path) override;
+    std::string version() const override;
 
 private:
     std::mutex m_mutex;   // OpenCASCADE's STEP reader keeps its settings in globals

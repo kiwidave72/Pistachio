@@ -535,7 +535,7 @@ void PartsPanel::handleAssetClick(const ImportedAsset& asset)
         m_preview.clear();
         return;
     }
-    if (const auto mesh = adapters::loadPartMesh(asset.fileLocation, *m_ctx.modelCache, m_ctx.app.services()))
+    if (const auto mesh = adapters::loadPartMesh(asset.fileLocation, asset.Id, *m_ctx.modelCache, m_ctx.app.services()))
         m_preview.loadMesh(mesh);
 }
 
