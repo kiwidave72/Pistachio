@@ -126,6 +126,11 @@ namespace ports {
         // keeps its place on the plate, also when arranging.
         virtual void setPartVisible(domain::v1::WorkspaceStore& store, const std::string& instanceId, bool visible) = 0;
 
+        // The same for a part nested in it, by its place in Mesh::parts. The parts
+        // in that one keep their own setting for when it is shown again.
+        virtual void setNestedPartVisible(domain::v1::WorkspaceStore& store, const std::string& instanceId,
+            int nestedPart, bool visible) = 0;
+
         // Shows or hides a plate with everything on it. The parts keep their own
         // setting for when the plate is shown again.
         virtual void setPlateVisible(domain::v1::WorkspaceStore& store, const std::string& buildPlateId, bool visible) = 0;

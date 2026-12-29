@@ -75,6 +75,21 @@ namespace domain::v1 {
     // Red, green, blue as on the screen, and 255 if there is a color or 0 if not.
     using VertexColor = std::array<uint8_t, 4>;
 
+    // A part inside a mesh, from the assembly in a STEP file. They have no place
+    // of their own: the triangles are already where the assembly puts them.
+    struct MeshPart
+    {
+        std::string name;    // UTF-8
+        int parent = -1;     // in Mesh::parts, -1 for the outermost ones
+        int nested = 0;      // how many parts are in it, at any depth
+    };
+
+    struct IndexRange
+    {
+        uint32_t first = 0;
+        uint32_t count = 0;
+    };
+
     class Mesh
     {
     public:
@@ -91,6 +106,12 @@ namespace domain::v1 {
         // The colors saved in the file, one for each vertex. Empty if it has
         // none, as for STL files. Only for drawing.
         std::vector<VertexColor> colors;
+
+        // The parts nested in this one, each directly followed by those in it.
+        // Empty for STL files. See also domain/MeshParts.h.
+        std::vector<MeshPart> parts;
+        // Which indices belong to each of them, including the parts in it.
+        std::vector<IndexRange> partRanges;
 
         BoundingBox bounds;
 

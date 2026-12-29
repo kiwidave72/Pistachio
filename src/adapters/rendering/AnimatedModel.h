@@ -78,7 +78,7 @@ public:
     {
         auto* rm = dynamic_cast<RenderModel*>(m_drawable.get());
         if (!rm || !rm->model) return;
-        edges.draw(rm->simplified ? rm->simplified->mesh : rm->model->mesh, m_strategy->computeModelMatrix(currentTransform(), center), cameraContext, m_ghostFactor);
+        edges.draw(rm->simplified ? rm->simplified->mesh : rm->model->mesh, m_strategy->computeModelMatrix(currentTransform(), center), cameraContext, m_ghostFactor, rm->hiddenParts);
     }
 
     // Raycasts against the underlying RenderModel using this animated

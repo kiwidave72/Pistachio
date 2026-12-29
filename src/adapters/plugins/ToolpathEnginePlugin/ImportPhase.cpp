@@ -1,4 +1,5 @@
 #include "adapters/plugins/ToolpathEnginePlugin/ImportPhase.h"
+#include "domain/MeshParts.h"
 #include "rootstock/core/IConfigPort.h"   
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -37,12 +38,32 @@ namespace kinetica {
 
             domain::v1::UnifiedGeometry geom;
             geom.modelInstanceId = instance->id;
-            geom.vertices.reserve(model->mesh->vertices.size());
+
+            // Without the parts nested in it that are hidden.
+            const auto& mesh = *model->mesh;
+            std::vector<domain::v1::Vertex> visibleVertices;
+            const bool hasHidden = !instance->hiddenParts.empty();
+            if (hasHidden)
+            {
+                for (const auto& range : domain::v1::visibleRanges(mesh, instance->hiddenParts))
+                    for (uint32_t i = range.first; i < range.first + range.count; ++i)
+                    {
+                        geom.indices.push_back(static_cast<uint32_t>(visibleVertices.size()));
+                        visibleVertices.push_back(mesh.vertices[mesh.indices[i]]);
+                    }
+                if (visibleVertices.empty()) continue;
+            }
+            else
+            {
+                geom.indices = mesh.indices;
+            }
+            const auto& vertices = hasHidden ? visibleVertices : mesh.vertices;
+            geom.vertices.reserve(vertices.size());
 
             domain::v1::BoundingBox bounds;
             bool first = true;
 
-            for (const auto& v : model->mesh->vertices)
+            for (const auto& v : vertices)
             {
                 glm::vec3 bedSpacePos = glm::vec3(combined * glm::vec4(v.position, 1.0f));
 
@@ -59,7 +80,6 @@ namespace kinetica {
                 }
             }
 
-            geom.indices = model->mesh->indices;
             geom.bounds = bounds;
 
             printf("[ImportPhase] instance %s: %zu vertices, bounds min=(%.2f,%.2f,%.2f) max=(%.2f,%.2f,%.2f)\n",
@@ -85,7 +105,7 @@ namespace kinetica {
             if (!instance || !instance->visible) continue;
 
             auto model = m_modelCache.getModel(instance->modelHash);
-            if (model && model->mesh) result.push_back({ model, instance->transform, instance->color });
+            if (model && model->mesh) result.push_back({ model, instance->transform, instance->color, instance->hiddenParts });
         }
         return result;
     }

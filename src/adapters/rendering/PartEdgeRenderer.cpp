@@ -6,6 +6,7 @@
 
 #include "adapters/rendering/PartEdgeRenderer.h"
 #include "adapters/rendering/MeshEdges.h"
+#include "domain/MeshParts.h"
 
 #include <glm/gtc/type_ptr.hpp>
 
@@ -185,7 +186,7 @@ void PartEdgeRenderer::begin(uint32_t width, uint32_t height)
 }
 
 void PartEdgeRenderer::draw(const std::shared_ptr<domain::v1::Mesh>& mesh, const glm::mat4& modelMatrix,
-    const domain::v1::RenderCameraContext& cameraContext, float opacity)
+    const domain::v1::RenderCameraContext& cameraContext, float opacity, const std::set<int>& hiddenParts)
 {
     if (!m_program || !mesh || opacity <= 0.0f) return;
 
@@ -199,7 +200,27 @@ void PartEdgeRenderer::draw(const std::shared_ptr<domain::v1::Mesh>& mesh, const
     glUniform4f(m_uColor, kEdgeColor.r, kEdgeColor.g, kEdgeColor.b, opacity);
 
     glBindVertexArray(buffer.vao);
-    glDrawArraysInstanced(GL_TRIANGLES, 0, 6, buffer.edgeCount);
+    if (hiddenParts.empty())
+    {
+        glDrawArraysInstanced(GL_TRIANGLES, 0, 6, buffer.edgeCount);
+        return;
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, buffer.vbo);
+    for (const auto& range : domain::v1::visibleRanges(mesh->parts, buffer.partRanges, (uint32_t)buffer.edgeCount, hiddenParts))
+    {
+        startAtEdge(range.first);
+        glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (GLsizei)range.count);
+    }
+    startAtEdge(0);
+}
+
+void PartEdgeRenderer::startAtEdge(size_t edge)
+{
+    // OpenGL 3.3 has no draw call that starts at another instance than the first.
+    const size_t offsets[] = { offsetof(MeshEdge, a), offsetof(MeshEdge, b),
+        offsetof(MeshEdge, normalA), offsetof(MeshEdge, normalB) };
+    for (GLuint i = 0; i < (GLuint)std::size(offsets); ++i)
+        glVertexAttribPointer(i, 3, GL_FLOAT, GL_FALSE, sizeof(MeshEdge), (void*)(edge * sizeof(MeshEdge) + offsets[i]));
 }
 
 void PartEdgeRenderer::end()
@@ -215,22 +236,22 @@ const PartEdgeRenderer::EdgeBuffer& PartEdgeRenderer::bufferFor(const std::share
     auto found = m_buffers.find(mesh);
     if (found != m_buffers.end()) return found->second;
 
-    const std::vector<MeshEdge> edges = buildMeshEdges(*mesh);
+    std::vector<uint32_t> boundaries;
+    const std::vector<MeshEdge> edges = buildMeshEdges(*mesh, boundaries);
 
     EdgeBuffer buffer;
     buffer.edgeCount = (GLsizei)edges.size();
+    buffer.partRanges = domain::v1::movedPartRanges(*mesh, domain::v1::partBoundaries(*mesh), boundaries);
     glGenVertexArrays(1, &buffer.vao);
     glGenBuffers(1, &buffer.vbo);
     glBindVertexArray(buffer.vao);
     glBindBuffer(GL_ARRAY_BUFFER, buffer.vbo);
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(edges.size() * sizeof(MeshEdge)), edges.data(), GL_STATIC_DRAW);
 
-    const size_t offsets[] = { offsetof(MeshEdge, a), offsetof(MeshEdge, b),
-        offsetof(MeshEdge, normalA), offsetof(MeshEdge, normalB) };
-    for (GLuint i = 0; i < (GLuint)std::size(offsets); ++i)
+    startAtEdge(0);
+    for (GLuint i = 0; i < 4; ++i)
     {
         glEnableVertexAttribArray(i);
-        glVertexAttribPointer(i, 3, GL_FLOAT, GL_FALSE, sizeof(MeshEdge), (void*)offsets[i]);
         glVertexAttribDivisor(i, 1);
     }
     glBindVertexArray(0);

@@ -25,6 +25,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -37,6 +38,7 @@ namespace domain::v1 {
         std::shared_ptr<Model> model;
         Transform transform;
         glm::vec3 color;
+        std::set<int> hiddenParts;   // as in ModelInstance
     };
 
     class ToolpathStore

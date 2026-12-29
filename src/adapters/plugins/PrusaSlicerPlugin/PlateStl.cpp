@@ -1,9 +1,12 @@
 #include "adapters/plugins/PrusaSlicerPlugin/PlateStl.h"
 
+#include "domain/MeshParts.h"
+
 #include <array>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <set>
 #include <vector>
 
 namespace prusa {
@@ -14,9 +17,11 @@ namespace prusa {
         // The normal is left at 0, readers then work it out from the corners.
         constexpr size_t k_triangleBytes = 50;
 
-        void addPart(std::vector<char>& triangles, const domain::v1::Mesh& mesh, const glm::mat4& toBed)
+        void addPart(std::vector<char>& triangles, const domain::v1::Mesh& mesh,
+            const std::set<int>& hiddenParts, const glm::mat4& toBed)
         {
-            for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3)
+            for (const auto& range : domain::v1::visibleRanges(mesh, hiddenParts))
+            for (size_t i = range.first; i + 2 < size_t(range.first) + range.count; i += 3)
             {
                 std::array<float, 12> numbers{};
                 for (size_t corner = 0; corner < 3; ++corner)
@@ -50,7 +55,7 @@ namespace prusa {
                         {
                             if (!part || !part->visible) continue;
                             const auto model = cache.getModel(part->modelHash);
-                            if (model && model->mesh) addPart(triangles, *model->mesh, part->transform.matrix());
+                            if (model && model->mesh) addPart(triangles, *model->mesh, part->hiddenParts, part->transform.matrix());
                             else missing += "\n  " + part->name;
                         }
                     }

@@ -443,6 +443,19 @@ Every build plate and every part on it has a tickbox in the tree of the parts wi
 - **Arrange** never moves parts to a hidden plate. Hidden parts are arranged with the others and keep their room on the plate.
 - **Adding parts** to a hidden plate shows it again.
 
+### Nested parts of a STEP file
+
+A STEP file can be an assembly: a tree of parts, with a name and a place for each. That tree shows under the part, with a tickbox for every part in it. It starts collapsed. STL files have no nested parts, and no arrow.
+
+- **They stay together.** On the plate it is still one part, so nested parts can't be moved or selected on their own. Clicking one selects the whole part. Hiding one never moves the others: each keeps its place in the assembly, even if nothing is left under it.
+- **Hiding a nested part** also hides the parts in it. Those keep their own tickboxes, as on a hidden plate.
+- **Names** are the part names from the CAD program. A part with several bodies lists them as Body 1, Body 2 and so on. If the whole file is one assembly, the part on the plate stands for it.
+- **State:** `ModelInstance::hiddenParts` has the places of the hidden ones in `Mesh::parts`, and is changed through `setNestedPartVisible()`. In the workspace file it is `"hiddenParts"`, and only there if something is hidden. The places stay right because a workspace only accepts the exact file it was saved with.
+- **In the mesh,** `Mesh::parts` lists every nested part directly followed by the parts in it, and the triangles are in that same order. So a part with all that is in it is one range, in `Mesh::partRanges`. `visibleRanges()` in `domain/MeshParts.h` turns the hidden parts into the ranges that are left, for drawing, edge lines, clicking and slicing. The simplified meshes have the same list with their own ranges.
+- **The size, Arrange and the plate check** still use the whole part, as if nothing is hidden.
+
+**Current limit:** Kinetica starts the first layer at the lowest point that is still visible. If only parts higher up are left, there is nothing under them, and no support is made.
+
 ## Command line
 
 `pistachio_cli` runs Pistachio without a window. It uses `pistachio_core` and the service plugins, and loads no UI plugins, ImGui or OpenGL. It opens a workspace, arranges and slices one plate, and saves the workspace or the toolpath. It can also slice the plate with PrusaSlicer, and [compare the two slicers](Pistachio-ABTesting.md#running-a-test) for one plate or a folder of models. The code is in `src/cli/main.cpp`.

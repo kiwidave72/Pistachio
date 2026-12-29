@@ -1,5 +1,6 @@
 #include "adapters/plugins/ApplicationPlugin/SliceService.h"
 
+#include "domain/MeshParts.h"
 #include "ports/ISlicingEngine.h"
 #include "ports/ProjectProfiles.h"
 
@@ -8,6 +9,14 @@
 
 std::string SliceService::whyNot(const domain::v1::WorkspaceStore& store, const std::string& buildPlateId) const
 {
+    const auto* cache = m_services.resolve<domain::v1::ModelCache>();
+    const auto showsSomething = [&](const auto& part)
+        {
+            if (!part || !part->visible) return false;
+            const auto model = cache && !part->hiddenParts.empty() ? cache->getModel(part->modelHash) : nullptr;
+            return !model || !model->mesh || !domain::v1::visibleRanges(*model->mesh, part->hiddenParts).empty();
+        };
+
     std::string reason = "Nothing to slice, because the build plate does not exist";
     store.read([&](const domain::v1::Workspace& ws)
         {
@@ -21,8 +30,7 @@ std::string SliceService::whyNot(const domain::v1::WorkspaceStore& store, const 
                     const auto& parts = plate->modelInstances;
                     if (!plate->visible)
                         reason = "Nothing to slice, because " + plate->name + " is hidden";
-                    else if (!parts.empty() && std::none_of(parts.begin(), parts.end(),
-                        [](const auto& part) { return part && part->visible; }))
+                    else if (!parts.empty() && std::none_of(parts.begin(), parts.end(), showsSomething))
                         reason = "Nothing to slice, because every part on " + plate->name + " is hidden";
                     else
                         reason.clear();

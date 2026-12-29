@@ -1,4 +1,5 @@
 #pragma once
+#include <utility>
 #include <string>
 #include <unordered_set>
 #include "adapters/rendering/AnimatedModel.h"
@@ -77,7 +78,9 @@ public:
 
     void createLayout(std::vector<domain::v1::BuildPlate*> buildPlates, domain::v1::ModelCache& cache)
     {
-        m_plates.clear();
+        // Until the end, so that parts that are still there keep their buffers on
+        // the graphics card, see MeshBuffers::shared().
+        const auto previous = std::exchange(m_plates, {});
 
         // The others are laid out as if the hidden plates were not there.
         buildPlates.erase(std::remove_if(buildPlates.begin(), buildPlates.end(),
@@ -166,6 +169,7 @@ public:
                 auto rm = std::make_shared<RenderModel>();
                 if (!rm->create(model, entry.instanceRenderCenter)) continue;
                 rm->instanceId = instance->id;
+                rm->hiddenParts = instance->hiddenParts;
 
                 auto anim = std::make_shared<AnimatedModel>(rm, m_standardStrategy,
                     std::make_unique<core::CubicEasedTransition>(), std::make_unique<core::CubicEasedTransition>());

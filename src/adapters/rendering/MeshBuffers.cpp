@@ -2,9 +2,15 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
+#include <map>
 
 using domain::v1::Vertex;
 
+namespace {
+
+// Puts the colors of the mesh in the vertex array that is bound now. Returns the
+// buffer, or 0 if the mesh has no colors.
 GLuint uploadMeshColors(const domain::v1::Mesh& mesh)
 {
     if (mesh.colors.empty() || mesh.colors.size() != mesh.vertices.size()) return 0;
@@ -16,6 +22,21 @@ GLuint uploadMeshColors(const domain::v1::Mesh& mesh)
     glEnableVertexAttribArray(2);
     glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(domain::v1::VertexColor), nullptr);
     return buffer;
+}
+
+}
+
+std::shared_ptr<const MeshBuffers> MeshBuffers::shared(const std::shared_ptr<domain::v1::Mesh>& mesh)
+{
+    static std::map<std::weak_ptr<domain::v1::Mesh>, std::weak_ptr<const MeshBuffers>, std::owner_less<>> inUse;
+
+    for (auto it = inUse.begin(); it != inUse.end();)
+        it = it->second.expired() ? inUse.erase(it) : std::next(it);
+
+    if (const auto found = inUse.find(mesh); found != inUse.end()) return found->second.lock();
+    auto buffers = std::make_shared<const MeshBuffers>(*mesh);
+    inUse.emplace(mesh, buffers);
+    return buffers;
 }
 
 MeshBuffers::MeshBuffers(const domain::v1::Mesh& mesh)
@@ -45,6 +66,14 @@ MeshBuffers::~MeshBuffers()
     glDeleteBuffers(1, &m_vbo);
     glDeleteBuffers(1, &m_ebo);
     if (m_colors) glDeleteBuffers(1, &m_colors);
+}
+
+void MeshBuffers::draw(const std::vector<domain::v1::IndexRange>& ranges) const
+{
+    glBindVertexArray(m_vao);
+    for (const auto& range : ranges)
+        glDrawElements(GL_TRIANGLES, (GLsizei)range.count, GL_UNSIGNED_INT, (void*)(range.first * sizeof(uint32_t)));
+    glBindVertexArray(0);
 }
 
 void MeshBuffers::draw() const

@@ -289,6 +289,14 @@ void WorkspaceActions::setPartVisible(const std::string& instanceId, bool visibl
         [&]() { m_ctx.workspaces()->setPartVisible(*m_ctx.workspace, instanceId, visible); });
 }
 
+void WorkspaceActions::setNestedPartVisible(const std::string& instanceId, int nestedPart, bool visible)
+{
+    dismissNotice();
+    // Scenes are refreshed by k_workspaceHistoryChanged.
+    m_ctx.history()->execute(*m_ctx.workspace, visible ? "Show Part" : "Hide Part",
+        [&]() { m_ctx.workspaces()->setNestedPartVisible(*m_ctx.workspace, instanceId, nestedPart, visible); });
+}
+
 void WorkspaceActions::setPlateVisible(const std::string& buildPlateId, bool visible)
 {
     dismissNotice();
