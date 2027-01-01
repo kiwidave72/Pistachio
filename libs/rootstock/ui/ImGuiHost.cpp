@@ -488,20 +488,23 @@ namespace adapters {
 
 
 
-        io.FontDefault = io.Fonts->AddFontFromMemoryTTF((void*)g_RobotoRegular, sizeof(g_RobotoRegular), 14.0f, &fontConfig);
+        constexpr float k_textSize = 17.0f;
+        constexpr float k_iconSize = 19.0f;   // a little larger than the text beside them
+
+        io.FontDefault = io.Fonts->AddFontFromMemoryTTF((void*)g_RobotoRegular, sizeof(g_RobotoRegular), k_textSize, &fontConfig);
 
         static const ImWchar iconRanges[] = { ICON_MIN_FA, ICON_MAX_FA, 0 };
 
         ImFontConfig iconConfig;
         iconConfig.MergeMode = true;          // merge into previous font instead of replacing it
         iconConfig.PixelSnapH = true;
-        iconConfig.GlyphMinAdvanceX = 16.0f;  // keep icons monospaced-ish so they don't jitter
-        io.Fonts->AddFontFromFileTTF("assets/fonts/fa-regular-400.ttf", 16.0f, &iconConfig, iconRanges);
+        iconConfig.GlyphMinAdvanceX = k_iconSize;  // keep icons monospaced-ish so they don't jitter
+        io.Fonts->AddFontFromFileTTF("assets/fonts/fa-regular-400.ttf", k_iconSize, &iconConfig, iconRanges);
 
         ImFontConfig icons_config_solid;
         icons_config_solid.MergeMode = true;      // <-- key: merges into previous font instead of replacing
         icons_config_solid.PixelSnapH = true;
-        io.Fonts->AddFontFromFileTTF("assets/fonts/fa-solid-900.ttf", 16.0f, &icons_config_solid, iconRanges);
+        io.Fonts->AddFontFromFileTTF("assets/fonts/fa-solid-900.ttf", k_iconSize, &icons_config_solid, iconRanges);
 
 
         io.Fonts->Build();
@@ -687,6 +690,7 @@ namespace adapters {
         if (m_diagStdout)
             std::printf("[ImGuiHost] >>> shutdown()\n");
 
+        freeWindowIcons();
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplGlfw_Shutdown();
         ImGui::DestroyContext();
@@ -967,6 +971,41 @@ namespace adapters {
     //   bool beginFrame_HandleDragZone(const ImVec2& windowPadding, float titlebarVerticalOffset, float titlebarHeight);
     // -----------------------------------------------------------------------
 
+    void ImGuiHost::loadWindowIcons()
+    {
+        m_windowIconsLoaded = true;
+
+        ImVec2 szMin, szMax, szRes, szClose;
+
+        bool ok1 = CreateTextureFromEmbeddedPng(g_WindowMinimizeIcon, (int)sizeof(g_WindowMinimizeIcon), m_glTexMinimize, m_iconMinimize, szMin);
+        bool ok2 = CreateTextureFromEmbeddedPng(g_WindowMaximizeIcon, (int)sizeof(g_WindowMaximizeIcon), m_glTexMaximize, m_iconMaximize, szMax);
+        bool ok3 = CreateTextureFromEmbeddedPng(g_WindowRestoreIcon, (int)sizeof(g_WindowRestoreIcon), m_glTexRestore, m_iconRestore, szRes);
+        bool ok4 = CreateTextureFromEmbeddedPng(g_WindowCloseIcon, (int)sizeof(g_WindowCloseIcon), m_glTexClose, m_iconClose, szClose);
+
+        if (!(ok1 && ok2 && ok3 && ok4))
+            return;
+
+        // Pick a consistent button icon size (you can scale in draw code too)
+        const ImVec2 iconSize(16, 16);
+
+        setWindowControlIcons(
+            m_iconMinimize,
+            m_iconMaximize,
+            m_iconRestore,
+            m_iconClose,
+            iconSize
+        );
+    }
+
+    void ImGuiHost::freeWindowIcons()
+    {
+        const GLuint textures[] = { m_glTexMinimize, m_glTexMaximize, m_glTexRestore, m_glTexClose };
+        glDeleteTextures(4, textures);   // skips the ones that are 0
+        m_glTexMinimize = m_glTexMaximize = m_glTexRestore = m_glTexClose = 0;
+        m_iconMinimize = m_iconMaximize = m_iconRestore = m_iconClose = nullptr;
+        m_windowIconsLoaded = false;
+    }
+
     void ImGuiHost::beginFrame_PollAndNewFrame()
     {
         glfwMakeContextCurrent(m_window);
@@ -1005,28 +1044,7 @@ namespace adapters {
         ImGui::NewFrame();
 
 
-        ImVec2 szMin, szMax, szRes, szClose;
-
-        bool ok1 = CreateTextureFromEmbeddedPng(g_WindowMinimizeIcon, (int)sizeof(g_WindowMinimizeIcon), m_glTexMinimize, m_iconMinimize, szMin);
-        bool ok2 = CreateTextureFromEmbeddedPng(g_WindowMaximizeIcon, (int)sizeof(g_WindowMaximizeIcon), m_glTexMaximize, m_iconMaximize, szMax);
-        bool ok3 = CreateTextureFromEmbeddedPng(g_WindowRestoreIcon, (int)sizeof(g_WindowRestoreIcon), m_glTexRestore, m_iconRestore, szRes);
-        bool ok4 = CreateTextureFromEmbeddedPng(g_WindowCloseIcon, (int)sizeof(g_WindowCloseIcon), m_glTexClose, m_iconClose, szClose);
-
-        if (!(ok1 && ok2 && ok3 && ok4))
-            return;
-
-        // Pick a consistent button icon size (you can scale in draw code too)
-        ImVec2 m_iconSize = ImVec2(16, 16);
-
-        // Push to host
-
-        setWindowControlIcons(
-            m_iconMinimize,
-            m_iconMaximize,
-            m_iconRestore,
-            m_iconClose,
-            m_iconSize
-        );
+        if (!m_windowIconsLoaded) loadWindowIcons();
     }
 
     void ImGuiHost::beginFrame_RenderTitlebar()
@@ -1388,16 +1406,14 @@ namespace adapters {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2.0f);
 
-        const bool isMax = IsMaximized();
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
-            isMax ? ImVec2(10.0f, 10.0f) : ImVec2(10.0f, 10.0f));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 3.0f);
-        ImGui::PushStyleColor(ImGuiCol_MenuBarBg, ImVec4(0, 0, 0, 0));
+        // Only as wide as the border, so docked windows start right beside it.
+        constexpr float k_borderSize = 3.0f;
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(k_borderSize, k_borderSize));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, k_borderSize);
 
         constexpr ImGuiWindowFlags k_flags =
             ImGuiWindowFlags_NoDocking |
             ImGuiWindowFlags_NoTitleBar |
-            ImGuiWindowFlags_MenuBar |
             ImGuiWindowFlags_NoCollapse |
             ImGuiWindowFlags_NoResize |
             ImGuiWindowFlags_NoMove |
@@ -1405,7 +1421,6 @@ namespace adapters {
             ImGuiWindowFlags_NoNavFocus;
 
         ImGui::Begin("DockSpaceWindow", nullptr, k_flags);
-        ImGui::PopStyleColor(); // MenuBarBg
         ImGui::PopStyleVar(4);
 
         m_mainDockspaceId = ImGui::GetID("MainDockspace");

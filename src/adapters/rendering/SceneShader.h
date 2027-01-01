@@ -30,13 +30,16 @@ inline constexpr const char* k_sceneVS = R"GLSL(
 #version 330 core
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNrm;
+layout(location=2) in vec4 aColor;   // alpha 0 for no color
 uniform mat4 uModel, uView, uProj;
 uniform bool uMirrored;       // draws the reflection, upside down below the plate
 out vec3 vNormal;
+out vec4 vColor;
 out vec3 vMeshPos;
 out vec3 vWorldPos;           // never mirrored
 void main() {
     vNormal = mat3(uModel) * aNrm;
+    vColor = aColor;
     vMeshPos = aPos;
     vec4 world = uModel * vec4(aPos, 1.0);
     vWorldPos = world.xyz;
@@ -94,8 +97,10 @@ vec3 addReflections(vec3 color, vec3 normal) {
 
 inline const std::string k_sceneFS = "#version 330 core\n" + k_plateSurfaceGLSL + R"GLSL(
 in vec3 vNormal;
+in vec4 vColor;
 in vec3 vMeshPos;
 uniform vec3 uLightDir, uBaseColor;
+uniform float uMeshColors;    // how much the colors of the mesh itself show, 0 if it has none
 uniform float uGhostFactor;
 uniform float uOpacity = 1.0;
 uniform float uGridSpacing;   // mm, 0 for no grid
@@ -125,7 +130,7 @@ void main() {
     // mostly-horizontal plate seen at a typical orbit angle) were regularly
     // landing at or near the old floor, whatever their color was.
     float diff = max(dot(normalize(vNormal), -normalize(uLightDir)), k_minLight);
-    vec3 color = uBaseColor * diff;
+    vec3 color = mix(uBaseColor, vColor.rgb, vColor.a * uMeshColors) * diff;
     if (uMirrored) {
         float alpha = uGhostFactor * exp(-vWorldPos.y / k_reflectionHeight);
         FragColor = vec4(color * alpha, alpha);

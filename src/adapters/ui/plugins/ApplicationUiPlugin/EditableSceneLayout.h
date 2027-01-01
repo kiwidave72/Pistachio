@@ -1,4 +1,5 @@
 #pragma once
+#include <utility>
 #include <string>
 #include <unordered_set>
 #include "adapters/rendering/AnimatedModel.h"
@@ -43,7 +44,9 @@ public:
 
     void setActiveBuildPlate(domain::v1::BuildPlate* plate, domain::v1::ModelCache& cache)
     {
-        m_parts.clear();
+        // Until the end, so that parts that are still there keep their buffers on
+        // the graphics card, see MeshBuffers::shared().
+        const PlacedParts previous = std::exchange(m_parts, {});
         m_plateModel.reset();
         m_activePlate = plate;
         m_plateOffset = glm::vec2(0.0f);
@@ -170,11 +173,13 @@ public:
                 continue;
             }
             rm->instanceId = instance->id;
+            rm->hiddenParts = instance->hiddenParts;
 
             auto anim = std::make_shared<AnimatedModel>(rm, m_standardStrategy,
                 std::make_unique<core::CubicEasedTransition>(), std::make_unique<core::CubicEasedTransition>());
             anim->setImmediateTransform(instance->transform);
-            anim->setImmediateColor(m_selectedIds.count(instance->id) ? kSelectedPartColor : instance->color);
+            const bool selected = m_selectedIds.count(instance->id) > 0;
+            anim->setImmediateColor(selected ? kSelectedPartColor : instance->color, selected);
             m_parts.add(*instance, *model->mesh, anim);
             added++;
 
@@ -195,7 +200,10 @@ public:
         m_selectedIds = ids;
 
         for (auto& part : m_parts)
-            part.model->animateColorTo(ids.count(part.id) ? kSelectedPartColor : part.color, 0.15f);
+        {
+            const bool selected = ids.count(part.id) > 0;
+            part.model->animateColorTo(selected ? kSelectedPartColor : part.color, 0.15f, selected);
+        }
     }
 
     const PlacedParts& parts() const { return m_parts; }

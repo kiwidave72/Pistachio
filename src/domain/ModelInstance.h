@@ -1,5 +1,6 @@
 #pragma once
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -29,9 +30,17 @@ namespace domain::v1 {
 
         // Placement
         Transform transform;
+
+        // Is the transform for a mesh with its origin in the middle? Only for STEP
+        // files. Workspaces from before that have the place of the file's origin.
+        bool centeredOrigin = false;
      
         // A hidden part stays on its plate, but is not drawn and not sliced.
         bool visible = true;
+
+        // The same for parts nested in it, by their place in Mesh::parts. Hiding
+        // one also hides those in it, whatever is in here for them.
+        std::set<int> hiddenParts;
 
         glm::vec3 color{ 0.65f, 0.35f, 0.85f }; // Default purple
 
@@ -56,8 +65,12 @@ namespace domain::v1 {
         };
         if (!instance.fileLocation.empty())
             j["fileLocation"] = instance.fileLocation;
+        if (instance.centeredOrigin)
+            j["centeredOrigin"] = true;
         if (!instance.visible)
             j["visible"] = false;
+        if (!instance.hiddenParts.empty())
+            j["hiddenParts"] = instance.hiddenParts;
     }
 
     inline void from_json(const nlohmann::json& j, ModelInstance& instance)
@@ -77,8 +90,11 @@ namespace domain::v1 {
         if (j.contains("transform"))
             j.at("transform").get_to(instance.transform);
 
+        instance.centeredOrigin = j.value("centeredOrigin", false);
+
         // Only saved for hidden parts.
         instance.visible = j.value("visible", true);
+        instance.hiddenParts = j.value("hiddenParts", std::set<int>{});
 
     }
 }

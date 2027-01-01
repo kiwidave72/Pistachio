@@ -1,6 +1,8 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
 
+#include "adapters/loaders/PartMeshLoader.h"
 #include "core/FileDialog.h"
+#include "rootstock/core/TaskRunner.h"
 
 #define GLFW_EXPOSE_NATIVE_WIN32
 #include <GLFW/glfw3.h>
@@ -8,6 +10,8 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <iterator>
+#include <memory>
 #include <system_error>
 
 namespace {
@@ -43,7 +47,7 @@ namespace {
         if (!result.tooBig.empty())
         {
             if (!text.empty()) text += "\n";
-            text += partCount(result.tooBig.size()) + " bigger than the build plate, left beside it:"
+            text += partCount(result.tooBig.size()) + " bigger than the build plate:"
                 + listed(result.tooBig);
         }
         if (!result.unreadable.empty())
@@ -103,17 +107,16 @@ bool WorkspaceActions::openWorkspace(const std::filesystem::path& filePath)
 {
     if (!viewsReady()) return false;
 
-    std::optional<ports::ArrangeResult> arranged;
-    m_ctx.history()->execute(*m_ctx.workspace, "Load Workspace", [this, &filePath, &arranged]()
+    bool loaded = false;
+    m_ctx.history()->execute(*m_ctx.workspace, "Load Workspace", [this, &filePath, &loaded]()
         {
             // Scenes are refreshed by k_workspaceHistoryChanged.
-            arranged = m_ctx.workspaces()->loadAndArrange(*m_ctx.workspace, filePath,
-                m_ctx.navigation().currentBuildPlateId());
+            loaded = m_ctx.workspaces()->load(*m_ctx.workspace, filePath);
         });
 
-    if (arranged)
+    if (loaded)
     {
-        m_notice = describe(*arranged);
+        dismissNotice();
         m_ctx.recentWorkspaces()->add(filePath.u8string());
         m_views.showAllPlates();
     }
@@ -121,7 +124,7 @@ bool WorkspaceActions::openWorkspace(const std::filesystem::path& filePath)
     {
         m_splash.setMessage("Could not load " + filePath.filename().u8string());
     }
-    return arranged.has_value();
+    return loaded;
 }
 
 void WorkspaceActions::save()
@@ -146,51 +149,99 @@ void WorkspaceActions::redo() { dismissNotice(); m_ctx.history()->redo(*m_ctx.wo
 void WorkspaceActions::arrange()
 {
     // Scenes are refreshed by k_workspaceHistoryChanged.
-    m_ctx.history()->execute(*m_ctx.workspace, "Arrange", [this]() { arrangeWithoutUndo(); });
-}
-
-void WorkspaceActions::arrangeWithoutUndo()
-{
-    dismissNotice();
-    if (auto* buildPlate = m_ctx.navigation().currentBuildPlate())
-        m_notice = describe(m_ctx.workspaces()->arrange(*m_ctx.workspace, buildPlate->Id));
-}
-
-void WorkspaceActions::addParts(const std::vector<std::string>& stlPaths)
-{
-    if (!viewsReady()) return;
-
-    m_ctx.history()->execute(*m_ctx.workspace, "Drop Models", [this, &stlPaths]()
+    m_ctx.history()->execute(*m_ctx.workspace, "Arrange", [this]()
         {
-            auto* buildPlate = m_ctx.navigation().currentBuildPlate();
-            if (!buildPlate) return;
-
-            // Scenes are refreshed by k_workspaceHistoryChanged.
-            m_notice = describe(m_ctx.workspaces()->addParts(*m_ctx.workspace, buildPlate->Id, stlPaths));
+            dismissNotice();
+            if (auto* buildPlate = m_ctx.navigation().currentBuildPlate())
+                m_notice = describe(m_ctx.workspaces()->arrange(*m_ctx.workspace, buildPlate->Id));
         });
 }
 
-void WorkspaceActions::distributeParts(const std::vector<std::string>& stlPaths,
+void WorkspaceActions::whenRead(const std::vector<std::string>& paths,
+    const std::function<void(const std::vector<std::string>& readable)>& add)
+{
+    std::vector<std::string> stepPaths;
+    std::copy_if(paths.begin(), paths.end(), std::back_inserter(stepPaths),
+        [](const std::string& path) { return adapters::isStepFile(path); });
+
+    auto* taskRunner = m_ctx.app.services().resolve<TaskRunner>();
+    if (stepPaths.empty() || !taskRunner)
+    {
+        add(paths);
+        return;
+    }
+
+    dismissNotice();
+    auto unreadable = std::make_shared<std::vector<ports::UnreadableFile>>();
+    const std::string label = stepPaths.size() == 1
+        ? "Reading " + std::filesystem::path(stepPaths.front()).filename().u8string()
+        : "Reading " + std::to_string(stepPaths.size()) + " STEP files";
+    taskRunner->group("STEP files")
+        .sequential()
+        .step(label, [workspaces = m_ctx.workspaces(), stepPaths, unreadable](std::shared_ptr<TaskProgress>)
+            {
+                *unreadable = workspaces->readParts(stepPaths);
+            })
+        .completed([this, paths, unreadable, add](bool)
+            {
+                std::vector<std::string> readable;
+                std::copy_if(paths.begin(), paths.end(), std::back_inserter(readable), [&](const std::string& path)
+                    {
+                        return std::none_of(unreadable->begin(), unreadable->end(),
+                            [&](const ports::UnreadableFile& file) { return file.path == path; });
+                    });
+                if (!readable.empty()) add(readable);
+                if (unreadable->empty()) return;
+
+                std::vector<std::string> problems;
+                for (const ports::UnreadableFile& file : *unreadable)
+                    problems.push_back(std::filesystem::path(file.path).filename().u8string() + ": " + file.problem);
+                m_notice += (m_notice.empty() ? "Not added:" : "\nNot added:") + listed(problems);
+            })
+        .submit();
+}
+
+void WorkspaceActions::addParts(const std::vector<std::string>& paths)
+{
+    if (!viewsReady()) return;
+
+    whenRead(paths, [this](const std::vector<std::string>& readable)
+        {
+            m_ctx.history()->execute(*m_ctx.workspace, "Drop Models", [this, &readable]()
+                {
+                    auto* buildPlate = m_ctx.navigation().currentBuildPlate();
+                    if (!buildPlate) return;
+
+                    // Scenes are refreshed by k_workspaceHistoryChanged.
+                    m_notice = describe(m_ctx.workspaces()->addParts(*m_ctx.workspace, buildPlate->Id, readable));
+                });
+        });
+}
+
+void WorkspaceActions::distributeParts(const std::vector<std::string>& paths,
     const DistributePartsDialog::Choice& choice)
 {
     if (!viewsReady()) return;
 
-    // One undo step, which also brings back a replaced workspace.
-    m_ctx.history()->execute(*m_ctx.workspace, "Drop Models", [this, &stlPaths, &choice]()
+    whenRead(paths, [this, choice](const std::vector<std::string>& readable)
         {
-            if (choice.newWorkspace) m_ctx.workspaces()->createNew(*m_ctx.workspace);
+            // One undo step, which also brings back a replaced workspace.
+            m_ctx.history()->execute(*m_ctx.workspace, "Drop Models", [this, &readable, &choice]()
+                {
+                    if (choice.newWorkspace) m_ctx.workspaces()->createNew(*m_ctx.workspace);
 
-            auto* buildPlate = m_ctx.navigation().currentBuildPlate();
-            if (!buildPlate) return;
+                    auto* buildPlate = m_ctx.navigation().currentBuildPlate();
+                    if (!buildPlate) return;
 
-            // Scenes are refreshed by k_workspaceHistoryChanged.
-            auto* workspaces = m_ctx.workspaces();
-            m_notice = describe(choice.platePerFolder
-                ? workspaces->addPartsByFolder(*m_ctx.workspace, buildPlate->Id, stlPaths)
-                : workspaces->addParts(*m_ctx.workspace, buildPlate->Id, stlPaths));
+                    // Scenes are refreshed by k_workspaceHistoryChanged.
+                    auto* workspaces = m_ctx.workspaces();
+                    m_notice = describe(choice.platePerFolder
+                        ? workspaces->addPartsByFolder(*m_ctx.workspace, buildPlate->Id, readable)
+                        : workspaces->addParts(*m_ctx.workspace, buildPlate->Id, readable));
+                });
+
+            m_views.showAllPlates();
         });
-
-    m_views.showAllPlates();
 }
 
 void WorkspaceActions::moveParts(const std::vector<ports::PartMove>& moves)
@@ -233,6 +284,22 @@ void WorkspaceActions::setPartVisible(const std::string& instanceId, bool visibl
     // Scenes are refreshed by k_workspaceHistoryChanged.
     m_ctx.history()->execute(*m_ctx.workspace, visible ? "Show Part" : "Hide Part",
         [&]() { m_ctx.workspaces()->setPartVisible(*m_ctx.workspace, instanceId, visible); });
+}
+
+void WorkspaceActions::setNestedPartVisible(const std::string& instanceId, int nestedPart, bool visible)
+{
+    dismissNotice();
+    // Scenes are refreshed by k_workspaceHistoryChanged.
+    m_ctx.history()->execute(*m_ctx.workspace, visible ? "Show Part" : "Hide Part",
+        [&]() { m_ctx.workspaces()->setNestedPartVisible(*m_ctx.workspace, instanceId, nestedPart, visible); });
+}
+
+void WorkspaceActions::setPartsVisible(const std::vector<ports::PartChoice>& parts, bool visible)
+{
+    dismissNotice();
+    // Scenes are refreshed by k_workspaceHistoryChanged.
+    m_ctx.history()->execute(*m_ctx.workspace, visible ? "Show Found Parts" : "Hide Found Parts",
+        [&]() { m_ctx.workspaces()->setPartsVisible(*m_ctx.workspace, parts, visible); });
 }
 
 void WorkspaceActions::setPlateVisible(const std::string& buildPlateId, bool visible)

@@ -1,5 +1,6 @@
 #include "adapters/plugins/ApplicationPlugin/StlLibrary.h"
 
+#include "adapters/loaders/PartMeshLoader.h"
 #include "adapters/scanning/CachedFolderScanner.h"
 #include "rootstock/core/TaskRunner.h"
 
@@ -22,7 +23,7 @@ StlLibrary::StlLibrary(domain::v1::ModelCache& cache, ports::IConfigPort& config
     m_config.registerNamespace(ports::NamespaceInfo(k_ns, "slicer", "STL Library"));
     m_config.registerSetting(ports::SettingInfo(
         k_ns, k_key, "STL Folder",
-        "Folder scanned for STL files at startup (restart to apply, or scan it from the splash screen)",
+        "Folder scanned for STL and STEP files at startup (restart to apply, or scan it from the splash screen)",
         "Library", ports::SettingType::String, k_defaultFolder, "", false));
 }
 
@@ -75,7 +76,7 @@ void StlLibrary::scan()
                 progress->setMessage("Scanning " + path);
 
                 CachedFolderScanner scanner;
-                ScanOptions opts;
+                ScanOptions opts = adapters::partFileOptions();
                 opts.recursive = true;
                 opts.includeHidden = false;
                 opts.maxDepth = 10;

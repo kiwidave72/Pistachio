@@ -12,6 +12,7 @@ The design documents are in the [docs](docs) folder. Start with [Pistachio-Desig
 | [Pistachio-Core](docs/Pistachio-Core.md) | Services, events, plugins, workspaces and the refactoring plan |
 | [Pistachio-Slicer](docs/Pistachio-Slicer.md) | Kinetica, which makes the toolpaths, and the steps from there to G-code |
 | [Pistachio-CAD](docs/Pistachio-CAD.md) | Sketching, constraints, features and the CAD roadmap |
+| [Pistachio-STEP](docs/Pistachio-STEP.md) | Opening STEP files. Proposed: true curves from the model to the G-code |
 | [Pistachio-Profiles](docs/Pistachio-Profiles.md) | Printer, toolhead, filament and print profiles, and slicing with PrusaSlicer |
 | [Pistachio-Settings](docs/Pistachio-Settings.md) | Which slicing settings we support, next to PrusaSlicer's |
 | [Pistachio-Automation](docs/Pistachio-Automation.md) | Proposed: automatic tests, an MCP server and querying several running apps |
@@ -82,4 +83,14 @@ Libraries are git submodules under `external`. Three exceptions:
 
 In a clone from before FreeType was used, `external/freetype` is still skipped. `build.ps1` takes care of that. Without the script, run `git submodule update --init --depth 1 --checkout external/freetype` once.
 
-STEP import needs OpenCASCADE 7.9.3 and is off by default. To enable it, set the `OpenCASCADE_DIR` environment variable and add `-DUSE_OPENCASCADE=ON` when configuring.
+### STEP files
+
+The STEP plugin, `pistachio_step`, needs OpenCASCADE 7.9.3. Without it, the plugin is skipped and the rest builds as usual. To install the ready-made package (260 MB download) into `C:\opencascade-7.9.3`, run this once and build again:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install-opencascade.ps1
+```
+
+Then drag a `.step` or `.stp` file from Windows Explorer onto the build plate, as with STL files. What works and what doesn't is in [Pistachio-STEP](docs/Pistachio-STEP.md#opening-step-files).
+
+The plugin is not part of the Debug build, because the package has only release libraries. To debug with STEP files, use the **RelWithDebInfo** configuration, and build the whole solution before pressing F5. It is not optimized, so slicing is slower than in Release. The `USE_OPENCASCADE` option belongs to older code and can stay off.

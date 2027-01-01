@@ -32,19 +32,25 @@ public:
     {
         m_transformFrom = currentTransform(); m_transformTarget = target; m_transformTransition->start(durationSeconds);
     }
-    void animateColorTo(glm::vec3 target, float durationSeconds)
+    // A mesh with its own colors keeps showing them, unless `coversMesh` is true.
+    void animateColorTo(glm::vec3 target, float durationSeconds, bool coversMesh = false)
     {
+        m_tintFrom = currentTint(); m_tintTarget = coversMesh ? 1.0f : 0.0f;
         m_colorFrom = currentColor(); m_colorTarget = target; m_colorTransition->start(durationSeconds);
     }
     void setImmediateTransform(const Transform& t) { m_transformFrom = m_transformTarget = t; }
-    void setImmediateColor(glm::vec3 c) { m_colorFrom = m_colorTarget = c; }
+    void setImmediateColor(glm::vec3 c, bool coversMesh = false)
+    {
+        m_colorFrom = m_colorTarget = c;
+        m_tintFrom = m_tintTarget = coversMesh ? 1.0f : 0.0f;
+    }
     glm::vec3 currentColor() const { return lerpColor(m_colorFrom, m_colorTarget, m_colorTransition->progress()); }
     void setGhostFactor(float g) { m_ghostFactor = g; }
 
     void render(GLuint shader, const domain::v1::RenderCameraContext& cameraContext, glm::vec2 center)
     {
         Transform t = lerpTransform(m_transformFrom, m_transformTarget, m_transformTransition->progress());
-        RenderDrawState ds{ lerpColor(m_colorFrom, m_colorTarget, m_colorTransition->progress()), m_ghostFactor };
+        RenderDrawState ds{ currentColor(), m_ghostFactor, currentTint() };
         m_drawable->draw(*m_strategy, ds, cameraContext, t, shader, center);
     }
 
@@ -72,7 +78,7 @@ public:
     {
         auto* rm = dynamic_cast<RenderModel*>(m_drawable.get());
         if (!rm || !rm->model) return;
-        edges.draw(rm->simplified ? rm->simplified->mesh : rm->model->mesh, m_strategy->computeModelMatrix(currentTransform(), center), cameraContext, m_ghostFactor);
+        edges.draw(rm->simplified ? rm->simplified->mesh : rm->model->mesh, m_strategy->computeModelMatrix(currentTransform(), center), cameraContext, m_ghostFactor, rm->hiddenParts);
     }
 
     // Raycasts against the underlying RenderModel using this animated
@@ -107,12 +113,14 @@ public:
 
 private:
     Transform currentTransform() const { return lerpTransform(m_transformFrom, m_transformTarget, m_transformTransition->progress()); }
+    float currentTint() const { return glm::mix(m_tintFrom, m_tintTarget, m_colorTransition->progress()); }
 
     std::shared_ptr<IDrawable> m_drawable;
     std::shared_ptr<IModelRenderStrategy> m_strategy;
     Transform m_transformFrom, m_transformTarget;
     std::unique_ptr<core::IEasedTransition> m_transformTransition;
     glm::vec3 m_colorFrom{ 1.0f }, m_colorTarget{ 1.0f };
+    float m_tintFrom = 0.0f, m_tintTarget = 0.0f;
     std::unique_ptr<core::IEasedTransition> m_colorTransition;
     float m_ghostFactor = 1.0f;
 };

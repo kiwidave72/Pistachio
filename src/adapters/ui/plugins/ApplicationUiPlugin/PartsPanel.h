@@ -3,6 +3,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/FloatingPanel.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/PartSearch.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/StlPreviewRenderer.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
 
@@ -13,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 // Plates, parts and the STL library (the source for dragging parts onto a
@@ -34,11 +36,22 @@ public:
 
 private:
     void renderSplitView();
+    void renderSearch();
+    // Everything on the plates with the text in its name, and whether any of it
+    // has its tickbox on.
+    std::pair<std::vector<ports::PartChoice>, bool> foundParts();
     void renderTree();
     void renderProject(const domain::v1::Project& project);
     void renderBuildPlates(const domain::v1::Project& project, const domain::v1::BuildPlate& plate);
     const domain::v1::ModelInstance* renderPlateParts(const domain::v1::Project& project,
         const domain::v1::BuildPlate& plate);
+    // The parts from `first` up to `end` in the mesh of an instance, with those in them.
+    // `finds` is from PartSearch, or null to show all of them.
+    void renderNestedParts(const domain::v1::Project& project, const domain::v1::BuildPlate& plate,
+        const domain::v1::ModelInstance& instance, const domain::v1::Mesh& mesh, const std::vector<bool>* finds,
+        int first, int end, bool isShown);
+    void selectPart(const domain::v1::Project& project, const domain::v1::BuildPlate& plate,
+        const domain::v1::ModelInstance& instance);
     // Switching projects or plates clears the selection, so do that before
     // selecting a part.
     void goToPlate(const domain::v1::Project& project, const domain::v1::BuildPlate& plate);
@@ -69,6 +82,7 @@ private:
     WorkspaceActions& m_actions;
     const BuildPlateViews& m_views;
     FloatingPanel m_panel;
+    PartSearch m_search;
 
     // By file path, because identical files in two folders share an asset Id.
     std::unordered_set<std::string> m_selectedAssets;

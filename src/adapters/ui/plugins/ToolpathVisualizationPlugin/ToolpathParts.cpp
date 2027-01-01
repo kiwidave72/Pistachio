@@ -38,6 +38,7 @@ void ToolpathParts::draw(GLuint shader, const domain::v1::RenderCameraContext& c
             model = std::make_unique<RenderModel>();
             model->create(part.model, frontLeft);
         }
+        model->hiddenParts = part.hiddenParts;
         model->draw(m_strategy, { part.color, 1.0f }, cameraContext, part.transform, shader, frontLeft);
     }
     glDisable(GL_POLYGON_OFFSET_FILL);

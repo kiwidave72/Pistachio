@@ -34,6 +34,10 @@ How it works now:
 
 The old menu code in `Application::setupToolbarMenus()` is commented out.
 
+The menus are in the title bar. The window below it has no menu bar of its own.
+
+**Text size:** text is 17 pixels and icons are 19, set by `k_textSize` and `k_iconSize` in `ImGuiHost`. There is no setting for it. A control with a fixed width has to leave room for text of that size.
+
 ### The host remembers which windows are open
 
 ImGui saves the position and size of a window in `imgui.ini`, but not whether it is open. The host adds that, in the same file:
@@ -172,7 +176,8 @@ The printer, toolhead, filament and print settings are saved as profiles in thei
 | --- | --- |
 | The profile files, bed size, toolheads, filaments, STL folder | `pistachio_application`, because they describe the printer and not one slicing plugin (`PrinterSettings.cpp`) |
 | Layers, walls, speed, infill | `pistachio_kinetica` (`SlicerSettings.cpp`) |
-| Editor > Optimizations | `pistachio_application_ui` (`BuildPlateViews.cpp`) |
+| Editor > Optimizations, 3D view | `pistachio_application_ui` (`BuildPlateViews.cpp`) |
+| Editor > Optimizations, STEP files | `pistachio_application` (`PartMeshLoader.cpp`) |
 | Theme, sketch, rendering | `core::Application` |
 
 ## Splitting SlicerCorePlugin
@@ -211,7 +216,7 @@ Steps 1 to 5 are done, and step 6 is parked. The app should build and work after
 
 `pistachio_application` is in `src/adapters/plugins/ApplicationPlugin`. It provides these services, which `pistachio_application_ui` calls:
 
-- `ports::IWorkspaceService`: create, load, save, add projects and set [their profile](Pistachio-Profiles.md#the-profile-of-a-project), add, move, rename and hide parts, arrange, and give the plates [the size in the settings](#build-plate-size-and-grid). Arranging a plate moves the parts that do not fit to the other plates of the project, and adds a plate when none has room. Adding parts arranges the plate too, and `loadAndArrange()` opens a workspace and arranges a plate. Parts can also be added with a plate for each folder, see [Dropping several models](#dropping-several-models).
+- `ports::IWorkspaceService`: create, load, save, add projects and set [their profile](Pistachio-Profiles.md#the-profile-of-a-project), add, move, rename and hide parts, arrange, and give the plates [the size in the settings](#build-plate-size-and-grid). Arranging a plate moves the parts that do not fit to the other plates of the project, and adds a plate when none has room. Adding parts arranges the plate too. Opening a workspace does not: `load()` leaves every part where it was saved. Parts can also be added with a plate for each folder, see [Dropping several models](#dropping-several-models).
 - `ports::ISliceService`: checks if a plate can be sliced and starts it, see [Calls and events](#calls-and-events-proposed).
 - `ports::IWorkspaceHistory`: undo and redo, with a separate history for each workspace. It publishes `workspace.history.changed` after every change.
 - `ports::INavigationService`: the current project, build plate and selected parts of each workspace.
@@ -229,6 +234,7 @@ The first four take the workspace to work on, and build plates are passed by id.
 | `ApplicationContext` | The services and stores that the parts share |
 | `WorkspaceActions` | What the menus and buttons do: new, open, save, undo, arrange, add and move parts, slice |
 | `PartMoveGizmo` | Handles to drag the selected parts over the plate |
+| `PartSearch` | Finds parts by name for the search box of the parts panel |
 | `PartsPanel` | The panel over the left side of the 3D view: the tree, the properties and the part preview |
 | `ProfilePanel` | The panel next to it: the profile of the current project, its overrides and the Slice button |
 | `FloatingPanel` | What these two panels share |
@@ -264,6 +270,16 @@ The parts panel floats over the 3D view, on the left with a margin, and the scen
 - The tree has scroll bars when it does not fit.
 - The tree shows all projects of the workspace, then **New project**, and then the STL library, which all projects share. The 3D view shows the plates of the current project.
 
+**The search box** above the tree finds parts by name (**from Dave**), and is in `PartSearch`:
+
+- The search starts at two characters. A part is found if its name has that text anywhere in it, in capitals or not.
+- It looks at the parts on all plates of all projects, the [nested parts of a STEP file](#nested-parts-of-a-step-file) and the files in the STL library.
+- The tree then only shows the parts that were found, with the projects, plates, folders and assemblies they are in. Those are not searched by name themselves, except assemblies, because they are parts too. The numbers behind plates and folders still count everything in them.
+- Everything found starts open. After the search, the tree is open and closed as it was before.
+- Searching only changes what the tree shows. Rows that are left out keep their selection, and the 3D view and slicing are not affected.
+- **The eye button**, to the left of the X, hides all found parts, or shows them if they are all hidden (**from Dave**). It does the same as their [tickboxes](#hiding-parts-and-plates), for every part with the text in its name, on all plates of all projects, also where the tree is closed. Each press is one undo step (`setPartsVisible()`). Files in the STL library can't be hidden, so with only those found the button is off.
+  - A found part inside a hidden assembly or on a hidden plate stays out of sight until that is shown too.
+
 **Properties**, below the tree, are those of what was clicked last:
 
 - **A part on a plate**, clicked in the tree or in a 3D view, has **Part Properties**: its name, the plate it is on, its location and its size (**from Dave**).
@@ -276,7 +292,7 @@ The parts panel floats over the 3D view, on the left with a margin, and the scen
 
 The preview at the bottom is always of the library file that was clicked last.
 
-"Build Plate" has no tab bar, title or close button. It docks itself in the host's main area (`IGuiHost::mainDockspaceId()`) every frame, so it always fills the space below the ribbon, whatever `imgui.ini` says. Nothing can be docked over it, because without tabs there would be no way back to the 3D view.
+"Build Plate" has no tab bar, title or close button. It docks itself in the host's main area (`IGuiHost::mainDockspaceId()`) every frame, so it always fills the space below the ribbon, whatever `imgui.ini` says. The 3D view starts right at the border line of the app window, without a gap. Nothing can be docked over it, because without tabs there would be no way back to the 3D view.
 
 ## Profile panel
 
@@ -289,7 +305,7 @@ The profile panel floats over the 3D view like the parts panel, to the right of 
 
 ## Dropping several models
 
-Models can be dragged onto the build plate from the parts panel or from Windows Explorer, see [Files from Windows Explorer](#files-from-windows-explorer). Dropping one STL file adds it to the current plate. Dropping more than one opens a dialog first (`DistributePartsDialog`), which asks how to spread them over the build plates:
+Models can be dragged onto the build plate from the parts panel or from Windows Explorer, see [Files from Windows Explorer](#files-from-windows-explorer). Dropping one STL or STEP file adds it to the current plate. Dropping more than one opens a dialog first (`DistributePartsDialog`), which asks how to spread them over the build plates:
 
 - **Fit to any plate** (the default) adds them to the current plate and arranges it. What does not fit goes to the other plates, and a new plate is added when none has room.
 - **One plate for each folder** makes a plate for every folder that directly holds some of the dropped files, nested folders included. A plate only gets parts from its own folder.
@@ -306,10 +322,10 @@ The dialog only asks. `WorkspaceActions::distributeParts()` acts on the answer, 
 
 ### Files from Windows Explorer
 
-STL files can be dragged from Windows Explorer onto the build plate. They do not have to be in the STL library folder. One file is added to the current plate, and more than one opens the dialog above.
+STL and [STEP](Pistachio-STEP.md#opening-step-files) files can be dragged from Windows Explorer onto the build plate. They do not have to be in the STL library folder. One file is added to the current plate, and more than one opens the dialog above.
 
-- `ImGuiHost` gets the files from GLFW and hands them to `ContributionRegistry` for one frame. `BuildPlateViewport` takes them if the mouse is over the 3D view, and `ApplicationUiPlugin::dropFiles()` keeps the STL files. A drop anywhere else, or while the splash screen or the dialog is open, does nothing.
-- Dropped folders and other kinds of files are ignored. If nothing else was dropped, a notice says that only STL files work. Files that no model can be read from are listed in the notice too.
+- `ImGuiHost` gets the files from GLFW and hands them to `ContributionRegistry` for one frame. `BuildPlateViewport` takes them if the mouse is over the 3D view, and `ApplicationUiPlugin::dropFiles()` keeps the STL and STEP files. A drop anywhere else, or while the splash screen or the dialog is open, does nothing.
+- Dropped folders and other kinds of files are ignored. If nothing else was dropped, a notice says that only STL and STEP files work. Files that no model can be read from are listed in the notice too.
 - A part whose file is not in the STL library keeps the path of the file in the workspace, as `fileLocation`. Opening the workspace looks in the library first and then at that path. The file has to be unchanged, because a part is identified by the hash of its file. If it was moved or changed, the part stays in the workspace but is not shown.
 - The number of copies comes from the file name, as for library files: `clip_x2.stl` adds two. A number after a digit is a size, so `bracket_20x40.stl` adds one.
 
@@ -432,19 +448,34 @@ Selected parts have handles in both 3D views: a red arrow to drag them along X, 
   - Of several selected parts, each goes to the plate that its own box enters.
   - `MultiPlateSceneLayout::updateDragTarget()` decides this. Parts never go to a hidden plate.
 
-**Current limit:** opening a workspace and adding parts both run Arrange, on the current plate or the one that gets the parts. This replaces the positions that were set there by hand, dragged or [typed](#parts-panel). Arrange also ignores the rotation and scale of a part.
+Opening a workspace does not run Arrange (**from Dave**), so parts stay where they were saved.
+
+**Current limit:** adding parts runs Arrange on the plate they are added to, which replaces the positions that were set there by hand, dragged or [typed](#parts-panel). Arrange also ignores the rotation and scale of a part.
 
 ## Hiding parts and plates
 
 Every build plate and every part on it has a tickbox in the tree of the parts window. Unticking it hides the plate or part and leaves it out of slicing. It stays in the workspace, and its name turns grey. The arrow in front of a plate's tickbox only expands or collapses its list of parts. Plates start expanded, and this is not saved.
 
-- **State:** `BuildPlate::visible` and `ModelInstance::visible`, changed through `setPlateVisible()` and `setPartVisible()` of `ports::IWorkspaceService`. Each change is one undo step. The workspace file has `"visible": false` for what is hidden, and nothing for the rest.
+- **State:** `BuildPlate::visible` and `ModelInstance::visible`, changed through `setPlateVisible()` and `setPartVisible()` of `ports::IWorkspaceService`. Each change is one undo step. `setPartsVisible()` changes any number of parts and nested parts in one step, for the eye button of the [search box](#parts-panel). The workspace file has `"visible": false` for what is hidden, and nothing for the rest.
 - **A hidden plate hides everything on it.** The parts keep their own tickboxes, so they come back as they were when the plate is shown again.
 - **All-plates view:** the plates are laid out as if the hidden ones were not there, also in the mini-map. The camera zooms to fit whenever a plate comes or goes, also by undo.
 - **One-plate view:** if the current plate is hidden, the view is empty except for a message and a **Show plate** button. Ctrl+Q skips hidden plates.
 - **Slicing** a hidden plate, or one with only hidden parts, shows a notice instead. `pistachio_cli --slice` stops with an error.
 - **Arrange** never moves parts to a hidden plate. Hidden parts are arranged with the others and keep their room on the plate.
 - **Adding parts** to a hidden plate shows it again.
+
+### Nested parts of a STEP file
+
+A STEP file can be an assembly: a tree of parts, with a name and a place for each. That tree shows under the part, with a tickbox for every part in it. It starts collapsed. STL files have no nested parts, and no arrow.
+
+- **They stay together.** On the plate it is still one part, so nested parts can't be moved or selected on their own. Clicking one selects the whole part. Hiding one never moves the others: each keeps its place in the assembly, even if nothing is left under it.
+- **Hiding a nested part** also hides the parts in it. Those keep their own tickboxes, as on a hidden plate.
+- **Names** are the part names from the CAD program. A part with several bodies lists them as Body 1, Body 2 and so on. If the whole file is one assembly, the part on the plate stands for it.
+- **State:** `ModelInstance::hiddenParts` has the places of the hidden ones in `Mesh::parts`, and is changed through `setNestedPartVisible()`. In the workspace file it is `"hiddenParts"`, and only there if something is hidden. The places stay right because a workspace only accepts the exact file it was saved with.
+- **In the mesh,** `Mesh::parts` lists every nested part directly followed by the parts in it, and the triangles are in that same order. So a part with all that is in it is one range, in `Mesh::partRanges`. `visibleRanges()` in `domain/MeshParts.h` turns the hidden parts into the ranges that are left, for drawing, edge lines, clicking and slicing. The simplified meshes have the same list with their own ranges.
+- **The size, Arrange and the plate check** still use the whole part, as if nothing is hidden.
+
+**Current limit:** Kinetica starts the first layer at the lowest point that is still visible. If only parts higher up are left, there is nothing under them, and no support is made.
 
 ## Command line
 
@@ -456,6 +487,7 @@ build\bin\Release\pistachio_cli.exe example-workspace.json --plate "Plate 1" --a
 
 - Run it from the repository folder, like the app. The settings and the build plate model are found there. `--help` lists the options.
 - It scans the STL library first, because a workspace finds its parts there by file hash. Parts from elsewhere are found by the path saved with them. `--library` uses another folder for that run.
+- `--add part.step` adds an STL or [STEP](Pistachio-STEP.md#opening-step-files) file to the plate and arranges it. Use it once for each file.
 - It never changes `pistachio.config.json`. It creates the [profile files](Pistachio-Profiles.md#how-profiles-are-stored) if they are missing, and does update the scan results in `.cache`.
 - Results go to stdout and errors to stderr. The exit code is 0 if everything worked, 1 if something failed, and 2 for a wrong command line. It stops with an error if a part is missing or is bigger than the plate.
 - The toolpath is saved in Pistachio's own binary format, or as JSON if the file name ends in `.json`. JSON is only practical for small parts: plate 1 of the example workspace gives a 572 MB file.
@@ -499,7 +531,7 @@ A workspace manager tracks the open workspaces and which one is active. New inte
 
 These exist to make STL files fast to load, and to let a build plate show many copies of a model while only one is held in memory.
 
-- **Folder scanner:** finds the STL files in a folder and hashes them. `CachedFolderScanner` saves the results in `.cache` and only hashes a file again if its size or modified time has changed.
+- **Folder scanner:** finds the STL and STEP files in a folder and hashes them. `CachedFolderScanner` saves the results in `.cache` and only hashes a file again if its size or modified time has changed.
 - **`ModelCache`:** holds the library's file list and the loaded models and meshes. Each part on a plate refers to its model by file hash.
 
 The cache is shared by the whole app today. It has some limits:

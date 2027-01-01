@@ -6,7 +6,7 @@ namespace {
 
     constexpr float k_margin = 12.0f;            // around the panel
     constexpr float k_minWidth = 200.0f;
-    constexpr float k_minHeight = 260.0f;        // what the contents need at their smallest
+    constexpr float k_minHeight = 290.0f;        // what the contents need at their smallest
     constexpr float k_backgroundAlpha = 0.65f;
 
 }

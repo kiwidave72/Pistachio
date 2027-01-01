@@ -1,5 +1,6 @@
 #include "rootstock/ui/ContributionRegistry.h"
 #include "rootstock/ui/IconsFontAwesomeRegular.h"
+#include "adapters/loaders/PartMeshLoader.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViewport.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
@@ -169,7 +170,6 @@ private:
             {
                 if (m_ui->views.ready()) return;
                 m_ui->views.create();
-                m_ui->actions.arrangeWithoutUndo();
                 m_ui->views.refresh();
                 m_ui->views.showPlateNow(m_ui->ctx.navigation().currentBuildPlate());
             });
@@ -257,49 +257,45 @@ private:
         return result;
     }
 
-    void dropParts(const std::vector<std::string>& stlPaths)
+    void dropParts(const std::vector<std::string>& partPaths)
     {
-        if (stlPaths.size() > 1)
-            m_ui->distributeDialog.open(stlPaths);
-        else if (!stlPaths.empty())
-            m_ui->actions.addParts(stlPaths);
+        if (partPaths.size() > 1)
+            m_ui->distributeDialog.open(partPaths);
+        else if (!partPaths.empty())
+            m_ui->actions.addParts(partPaths);
     }
 
-    // Any files, as UTF-8 paths. Files that are not STL files are ignored.
+    // Any files, as UTF-8 paths. Files that are not STL or STEP files are ignored.
     void dropFiles(const std::vector<std::string>& paths)
     {
-        std::vector<std::string> stlPaths;
+        std::vector<std::string> partPaths;
         for (const std::string& path : paths)
         {
-            const std::filesystem::path filePath = std::filesystem::u8path(path);
-            std::string extension = filePath.extension().u8string();
-            std::transform(extension.begin(), extension.end(), extension.begin(),
-                [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            if (extension != ".stl") continue;
+            if (!adapters::isPartFile(std::filesystem::u8path(path))) continue;
 
-            const auto stlPath = core::toSystemPath(path);
-            if (!stlPath)
+            const auto partPath = core::toSystemPath(path);
+            if (!partPath)
             {
                 m_ui->actions.showNotice("Nothing was added, because Pistachio can't read the characters in this path:\n  "
                     + path + "\nRename it and drop the files again");
                 return;
             }
-            stlPaths.push_back(*stlPath);
+            partPaths.push_back(*partPath);
         }
 
-        if (stlPaths.empty())
-            m_ui->actions.showNotice("Only STL files can be dropped here");
+        if (partPaths.empty())
+            m_ui->actions.showNotice("Only STL and STEP files can be dropped here");
         else
-            dropParts(stlPaths);
+            dropParts(partPaths);
     }
 
     std::string libraryStatusText() const
     {
         const ports::IStlLibrary::Status status = m_ui->ctx.library()->status();
-        if (status.scanning) return "Scanning for STL files...";
+        if (status.scanning) return "Scanning for STL and STEP files...";
         if (status.failed) return "Could not scan this folder, check that it exists";
-        if (status.fileCount == 0) return "No STL files in this folder";
-        return std::to_string(status.fileCount) + (status.fileCount == 1 ? " STL file found" : " STL files found");
+        if (status.fileCount == 0) return "No STL or STEP files in this folder";
+        return std::to_string(status.fileCount) + (status.fileCount == 1 ? " file found" : " files found");
     }
 
     void renderSplash()

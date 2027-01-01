@@ -64,7 +64,7 @@ STL (STEP later)
 **Also from Dave, about Kinetica:**
 
 - It is the Spatial Motion Engine, and only comes up with the toolpath. That needs all the details of a printed object, including supports and the interfaces of the supports if they are needed.
-- Its input is STL files, and STEP files in the future.
+- Its input is STL files and STEP files. Both reach it as triangles today.
 - It might need to look at how stable an object is while it is printed, and if it needs extra supports so that it does not fall over. Purge towers are a great example of structures that can fall over and fail a print.
 - One part of it does not need to know much about the printer's profile, and the other does: how many toolheads there are, and how they are docked or changed. Steps 1 and 2 follow the same line.
 
@@ -188,7 +188,7 @@ The phase numbers match the ones in the code (`src/adapters/plugins/ToolpathEngi
 
 | Phase | What it does | Status |
 | --- | --- | --- |
-| 0 Import | Collects the geometry of every part on the plate | Built for STL. **Needed soon (from Dave): STEP files** |
+| 0 Import | Collects the geometry of every part on the plate | Built for STL, and for STEP files as fine triangles. **Needed soon (from Dave):** the true curves of a STEP file |
 | 1 Validation | Counts mesh errors. Does not fix them | Built |
 | 2 Acceleration | Sorts triangles by height, so each layer only checks nearby ones | Built with Z-buckets. **Needed soon (from Dave): a BVH as well** |
 | 3 Slicing | Cuts the mesh into line segments at each layer | Built, planar only |
@@ -204,7 +204,7 @@ The phase numbers match the ones in the code (`src/adapters/plugins/ToolpathEngi
 | 8 Motion validation | Checks that the machine can follow the paths | Planned |
 | 9 Backend compilation | Writes G-code or other machine output | Planned |
 
-**Needed soon:** STEP files and a BVH, for better curves. See [Better curves](#better-curves-needed-soon).
+**Needed soon:** the true curves of STEP files and a BVH, for better curves. See [Better curves](#better-curves-needed-soon).
 
 So phases 0 to 6c run today, all for step 1. Phases 7 and 8 are step 2 and phase 9 is step 3, see [What each step does](#what-each-step-does-proposed). The order of 6d and 6e is **proposed**.
 
@@ -248,13 +248,13 @@ Phases 0 to 5R never look at the nozzle. 6c runs inside the same step as 6b in t
 | What | Status |
 | --- | --- |
 | [Z-buckets](#built-z-buckets) and a [BVH](#planned-bvh), both | Z-buckets are built, the BVH is not |
-| [STEP files](#planned-step-files) | There is a loader, but it is not in the normal build |
+| [STEP files](#planned-step-files) | They open as fine triangles. Their true curves are [planned](Pistachio-STEP.md#steps), not built |
 
 **Also from Dave:** a STEP file holds a true mathematical object, and curves can be derived from it.
 
 **What the research found** ([Smoother curves from STEP files](https://claude.ai/artifact/Ua2ZsZqZuCdKMGchXe8NEj), calculated and run through Kinetica's own code, nothing was printed):
 
-- **STEP files help most, already with finer triangles.** Our loader allows triangles that are 0.1 mm off the real curve, and PrusaSlicer 0.005 mm. With 0.005 mm, the wall of a cylinder with a radius of 5 mm went from 0.036 mm off to 0.006 mm.
+- **STEP files help most, already with finer triangles.** Our first loader allowed triangles that are 0.1 mm off the real curve, and PrusaSlicer 0.005 mm. The STEP plugin now uses 0.005 mm too, and 0.05 mm for very large files. With 0.005 mm, the wall of a cylinder with a radius of 5 mm went from 0.036 mm off to 0.006 mm.
 - **A BVH does not make flat layers smoother.** It finds the same triangles as the Z-buckets. It is needed for tilted and curved layers, and for collisions.
 - **Arcs in the G-code** mostly make the file smaller on the CORE One, see [Curves in the G-code](#curves-in-the-g-code).
 
@@ -262,9 +262,9 @@ Phases 0 to 5R never look at the nozzle. 6c runs inside the same step as 6b in t
 
 1. **The toolpath can hold lines, arcs and splines** from the start, so that curves are not lost on the way. Today it only holds straight lines, and so do the walls.
 2. **The G-code writer turns them into what the printer handles best:** fine lines or arcs today, and splines if a printer has them.
-3. **Fine triangles come first.** Cutting the exact surfaces of a STEP file, and keeping each cut as an arc or spline, comes later. It is more work, because every kind of surface has special cases, and it was much slower in the tests. The toolpath format does not have to change again for it.
+3. **Keep the triangles, and add the curves.** Fine triangles are built. Next, each triangle remembers its STEP face, and the true curve comes from that face. Cutting the exact surfaces directly was much slower in the tests. The plan is in [Pistachio-STEP](Pistachio-STEP.md#the-plan-in-short).
 
-**Proposed order of work:** STEP files with fine triangles, the first print with fine lines, arcs as an option, then the BVH. This puts the BVH later than the "soon" Dave asked for, and Dave has not answered yet. The first print does not need any of this.
+**Proposed order of work:** STEP files with fine triangles (done), the first print with fine lines, arcs as an option, then the BVH. The steps for the true curves are in [Pistachio-STEP](Pistachio-STEP.md#steps), and the new toolpath is best done before the first G-code writer. This puts the BVH later than the "soon" Dave asked for, and Dave has not answered yet. The first print does not need any of this.
 
 Curves also matter for [smooth and quiet motion](#smooth-and-quiet-motion), and for [infill](#infill-made-from-curves).
 
@@ -371,11 +371,11 @@ The STL files themselves are loaded earlier, by the STL library. See [Pistachio-
 
 ## Planned: STEP files
 
-**Needed soon (from Dave)**, to get [better curves](#better-curves-needed-soon).
+**Needed soon (from Dave)**, to get [better curves](#better-curves-needed-soon). The first step is built.
 
 **From Dave:** we also need to look at STEP files, because they have better resolution than STL files. A STEP file holds the exact curves, so we can choose how finely to turn it into triangles, or later derive curves from it without triangles.
 
-There is a STEP loader (`StepFileLoader`, with OpenCASCADE), but it is not in the normal build. The STL library and dropped files only accept STL. The [test parts](../Assets/TestParts/README.md) come in both formats, for trying this out.
+**Built so far:** STEP files open as fine triangles, from the library folder or dropped, when the STEP plugin is installed. See [Opening STEP files](Pistachio-STEP.md#opening-step-files). Keeping the exact curves is planned in [Pistachio-STEP](Pistachio-STEP.md#steps). The [test parts](../Assets/TestParts/README.md) come in both formats, for trying this out.
 
 ## Deliverables
 
