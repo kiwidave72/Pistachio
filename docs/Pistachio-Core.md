@@ -284,7 +284,7 @@ The parts panel floats over the 3D view, on the left with a margin, and the scen
 **The search box** above the tree finds parts by name (**from Dave**), and is in `PartSearch`:
 
 - The search starts at two characters. A part is found if its name has that text anywhere in it, in capitals or not.
-- It looks at the parts on all plates of all projects, the [nested parts of a STEP file](#nested-parts-of-a-step-file) and the files in the STL library.
+- It looks at the parts on all plates of all projects, the [nested parts of a STEP or 3MF file](#nested-parts-of-a-step-or-3mf-file) and the files in the STL library.
 - The tree then only shows the parts that were found, with the projects, plates, folders and assemblies they are in. Those are not searched by name themselves, except assemblies, because they are parts too. The numbers behind plates and folders still count everything in them.
 - Everything found starts open. After the search, the tree is open and closed as it was before.
 - Searching only changes what the tree shows. Rows that are left out keep their selection, and the 3D view and slicing are not affected.
@@ -333,10 +333,10 @@ The dialog only asks. `WorkspaceActions::distributeParts()` acts on the answer, 
 
 ### Files from Windows Explorer
 
-STL and [STEP](Pistachio-STEP.md#opening-step-files) files can be dragged from Windows Explorer onto the build plate. They do not have to be in the STL library folder. One file is added to the current plate, and more than one opens the dialog above.
+STL, [STEP](Pistachio-STEP.md#opening-step-files) and [3MF](Pistachio-3MF.md#opening-3mf-files) files can be dragged from Windows Explorer onto the build plate. They do not have to be in the STL library folder. One file is added to the current plate, and more than one opens the dialog above.
 
-- `ImGuiHost` gets the files from GLFW and hands them to `ContributionRegistry` for one frame. `BuildPlateViewport` takes them if the mouse is over the 3D view, and `ApplicationUiPlugin::dropFiles()` keeps the STL and STEP files. A drop anywhere else, or while the splash screen or the dialog is open, does nothing.
-- Dropped folders and other kinds of files are ignored. If nothing else was dropped, a notice says that only STL and STEP files work. Files that no model can be read from are listed in the notice too.
+- `ImGuiHost` gets the files from GLFW and hands them to `ContributionRegistry` for one frame. `BuildPlateViewport` takes them if the mouse is over the 3D view, and `ApplicationUiPlugin::dropFiles()` keeps the STL, STEP and 3MF files. A drop anywhere else, or while the splash screen or the dialog is open, does nothing.
+- Dropped folders and other kinds of files are ignored. If nothing else was dropped, a notice says that only STL, STEP and 3MF files work. Files that no model can be read from are listed in the notice too.
 - A part whose file is not in the STL library keeps the path of the file in the workspace, as `fileLocation`. Opening the workspace looks in the library first and then at that path. The file has to be unchanged, because a part is identified by the hash of its file. If it was moved or changed, the part stays in the workspace but is not shown.
 - The number of copies comes from the file name, as for library files: `clip_x2.stl` adds two. A number after a digit is a size, so `bracket_20x40.stl` adds one.
 
@@ -475,13 +475,13 @@ Every build plate and every part on it has a tickbox in the tree of the parts wi
 - **Arrange** never moves parts to a hidden plate. Hidden parts are arranged with the others and keep their room on the plate.
 - **Adding parts** to a hidden plate shows it again.
 
-### Nested parts of a STEP file
+### Nested parts of a STEP or 3MF file
 
-A STEP file can be an assembly: a tree of parts, with a name and a place for each. That tree shows under the part, with a tickbox for every part in it. It starts collapsed. STL files have no nested parts, and no arrow.
+A STEP file can be an assembly: a tree of parts, with a name and a place for each. A 3MF file can hold several objects in the same way. That tree shows under the part, with a tickbox for every part in it. It starts collapsed. STL files have no nested parts, and no arrow.
 
 - **They stay together.** On the plate it is still one part, so nested parts can't be moved or selected on their own. Clicking one selects the whole part. Hiding one never moves the others: each keeps its place in the assembly, even if nothing is left under it.
 - **Hiding a nested part** also hides the parts in it. Those keep their own tickboxes, as on a hidden plate.
-- **Names** are the part names from the CAD program. A part with several bodies lists them as Body 1, Body 2 and so on. If the whole file is one assembly, the part on the plate stands for it.
+- **Names** are the part names from the CAD program, or the object names from the slicer. A part with several bodies lists them as Body 1, Body 2 and so on. If the whole file is one assembly, the part on the plate stands for it.
 - **State:** `ModelInstance::hiddenParts` has the places of the hidden ones in `Mesh::parts`, and is changed through `setNestedPartVisible()`. In the workspace file it is `"hiddenParts"`, and only there if something is hidden. The places stay right because a workspace only accepts the exact file it was saved with.
 - **In the mesh,** `Mesh::parts` lists every nested part directly followed by the parts in it, and the triangles are in that same order. So a part with all that is in it is one range, in `Mesh::partRanges`. `visibleRanges()` in `domain/MeshParts.h` turns the hidden parts into the ranges that are left, for drawing, edge lines, clicking and slicing. The simplified meshes have the same list with their own ranges.
 - **The size, Arrange and the plate check** still use the whole part, as if nothing is hidden.
@@ -498,7 +498,7 @@ build\bin\Release\pistachio_cli.exe example-workspace.json --plate "Plate 1" --a
 
 - Run it from the repository folder, like the app. The settings and the build plate model are found there. `--help` lists the options.
 - It scans the STL library first, because a workspace finds its parts there by file hash. Parts from elsewhere are found by the path saved with them. `--library` uses another folder for that run.
-- `--add part.step` adds an STL or [STEP](Pistachio-STEP.md#opening-step-files) file to the plate and arranges it. Use it once for each file.
+- `--add part.step` adds an STL, [STEP](Pistachio-STEP.md#opening-step-files) or [3MF](Pistachio-3MF.md#opening-3mf-files) file to the plate and arranges it. Use it once for each file.
 - It never changes `pistachio.config.json`. It creates the [profile files](Pistachio-Profiles.md#how-profiles-are-stored) if they are missing, and does update the scan results in `.cache`.
 - Results go to stdout and errors to stderr. The exit code is 0 if everything worked, 1 if something failed, and 2 for a wrong command line. It stops with an error if a part is missing or is bigger than the plate.
 - The toolpath is saved in Pistachio's own binary format, or as JSON if the file name ends in `.json`. JSON is only practical for small parts: plate 1 of the example workspace gives a 572 MB file.

@@ -391,7 +391,7 @@ std::vector<std::unique_ptr<domain::v1::ModelInstance>> WorkspaceService::create
         for (auto& instance : instances)
         {
             instance->fileLocation = ownLocation;
-            instance->centeredOrigin = adapters::isStepFile(std::filesystem::path(path));
+            instance->centeredOrigin = adapters::hasCenteredOrigin(std::filesystem::path(path));
         }
         std::move(instances.begin(), instances.end(), std::back_inserter(added));
     }

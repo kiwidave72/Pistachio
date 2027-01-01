@@ -6,7 +6,7 @@
 // Reads STEP files, which hold exact surfaces, into meshes. Implemented by the
 // pistachio_step plugin, which is missing in builds without OpenCASCADE.
 // Resolve it from core::ServiceRegistry at the point of use. Most code wants
-// adapters::loadPartMesh(), which also reads STL files and uses the cache.
+// adapters::loadPartMesh(), which also reads STL and 3MF files and uses the cache.
 // -----------------------------------------------------------------------
 
 #include "domain/ModelCache.h"

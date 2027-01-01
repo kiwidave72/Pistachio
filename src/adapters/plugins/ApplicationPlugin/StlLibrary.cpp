@@ -23,7 +23,7 @@ StlLibrary::StlLibrary(domain::v1::ModelCache& cache, ports::IConfigPort& config
     m_config.registerNamespace(ports::NamespaceInfo(k_ns, "slicer", "STL Library"));
     m_config.registerSetting(ports::SettingInfo(
         k_ns, k_key, "STL Folder",
-        "Folder scanned for STL and STEP files at startup (restart to apply, or scan it from the splash screen)",
+        "Folder scanned for STL, STEP and 3MF files at startup (restart to apply, or scan it from the splash screen)",
         "Library", ports::SettingType::String, k_defaultFolder, "", false));
 }
 

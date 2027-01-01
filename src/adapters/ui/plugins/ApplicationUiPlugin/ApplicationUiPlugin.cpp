@@ -269,7 +269,7 @@ private:
             m_ui->actions.addParts(partPaths);
     }
 
-    // Any files, as UTF-8 paths. Files that are not STL or STEP files are ignored.
+    // Any files, as UTF-8 paths. Files that are not STL, STEP or 3MF files are ignored.
     void dropFiles(const std::vector<std::string>& paths)
     {
         std::vector<std::string> partPaths;
@@ -288,7 +288,7 @@ private:
         }
 
         if (partPaths.empty())
-            m_ui->actions.showNotice("Only STL and STEP files can be dropped here");
+            m_ui->actions.showNotice("Only STL, STEP and 3MF files can be dropped here");
         else
             dropParts(partPaths);
     }
@@ -296,9 +296,9 @@ private:
     std::string libraryStatusText() const
     {
         const ports::IStlLibrary::Status status = m_ui->ctx.library()->status();
-        if (status.scanning) return "Scanning for STL and STEP files...";
+        if (status.scanning) return "Scanning for STL, STEP and 3MF files...";
         if (status.failed) return "Could not scan this folder, check that it exists";
-        if (status.fileCount == 0) return "No STL or STEP files in this folder";
+        if (status.fileCount == 0) return "No STL, STEP or 3MF files in this folder";
         return std::to_string(status.fileCount) + (status.fileCount == 1 ? " file found" : " files found");
     }
 

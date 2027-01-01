@@ -2,6 +2,7 @@
 
 #include "adapters/loaders/StepFileCache.h"
 #include "adapters/loaders/StlLoaderAdapter.h"
+#include "adapters/loaders/ThreeMfReader.h"
 #include "ports/IStepReader.h"
 
 #include <algorithm>
@@ -71,7 +72,7 @@ namespace {
         return result;
     }
 
-    // The origin of a STEP file can be far away from what is in it. Nested parts
+    // The origin of a STEP or 3MF file can be far away from what is in it. Nested parts
     // keep their places, because everything moves together.
     void moveOriginToMiddle(domain::v1::Mesh& mesh)
     {
@@ -96,15 +97,25 @@ bool adapters::isStepFile(const std::filesystem::path& path)
     return extension == ".step" || extension == ".stp";
 }
 
+bool adapters::is3mfFile(const std::filesystem::path& path)
+{
+    return lowerCaseExtension(path) == ".3mf";
+}
+
 bool adapters::isPartFile(const std::filesystem::path& path)
 {
-    return isStepFile(path) || lowerCaseExtension(path) == ".stl";
+    return isStepFile(path) || is3mfFile(path) || lowerCaseExtension(path) == ".stl";
+}
+
+bool adapters::hasCenteredOrigin(const std::filesystem::path& path)
+{
+    return isStepFile(path) || is3mfFile(path);
 }
 
 adapters::scanning::ScanOptions adapters::partFileOptions()
 {
     scanning::ScanOptions options;
-    options.extraExtensions = { ".step", ".stp" };
+    options.extraExtensions = { ".step", ".stp", ".3mf" };
     return options;
 }
 
@@ -121,9 +132,11 @@ std::shared_ptr<domain::v1::Mesh> adapters::loadPartMesh(const std::string& path
 {
     if (auto cached = cache.getMesh(path)) return cached;
 
-    const ports::StepReadResult result = isStepFile(path) ? readStep(path, fileHash, services) : readStl(path, cache);
+    const ports::StepReadResult result = isStepFile(path) ? readStep(path, fileHash, services)
+        : is3mfFile(path) ? read3mf(path)
+        : readStl(path, cache);
     // After the saved copy is made or read, which has the places from the file.
-    if (result.mesh && isStepFile(path)) moveOriginToMiddle(*result.mesh);
+    if (result.mesh && hasCenteredOrigin(path)) moveOriginToMiddle(*result.mesh);
 
     if (result.mesh)
         cache.setMesh(path, result.mesh);

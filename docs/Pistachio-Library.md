@@ -106,7 +106,7 @@ A repository often has the same part twice: in a STEP assembly and as an STL. Da
 | Part | Change |
 | --- | --- |
 | `ports::IStlLibrary` | Becomes a library with several sources. `folder()` and `setFolder()` go away |
-| `FolderScanner` | Also find `.step`, `.stp` and `.3mf`. It has a place for extra file types. Don't show `.git` |
+| `FolderScanner` | It already finds STL, STEP and 3MF files. Don't show `.git` |
 | `ModelInstance` | Add the source, the path in it and the commit. Older workspaces don't have them, and still find parts by hash and path |
 | `ProcessRunner` | Move out of the PrusaSlicer plugin, so that git and [Manifold](Pistachio-Manifold.md) can use it. Add progress and Cancel |
 | Scan cache | One for each source and commit |

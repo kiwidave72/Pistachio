@@ -27,6 +27,7 @@ The first goal is small on purpose: a simple planar 3D slicer inside a solid cor
 | [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica and the three steps of slicing, phases 0 to 9, from importing a mesh to machine output: what is built, what is left to do, and the settings each phase uses. Not built: preparing parts as soon as they are placed, and sharing the result between copies. Also which phases carry over to non-planar and multi-axis printing |
 | [Pistachio-CAD](Pistachio-CAD.md) | Sketching, constraints, features and the original CAD roadmap |
 | [Pistachio-STEP](Pistachio-STEP.md) | Opening STEP files with OpenCASCADE, with their colors, nested parts and saved copies. Proposed: keeping their true curves up to the G-code, and what changes in the data models |
+| [Pistachio-3MF](Pistachio-3MF.md) | Opening 3MF files: what is used from them, what is ignored, and the reader |
 | [Pistachio-Automation](Pistachio-Automation.md) | Proposed: automatic tests with the command line program, an MCP server in the app, and querying several running apps |
 | [Pistachio-Profiles](Pistachio-Profiles.md) | The printer, toolhead, filament and print profiles, the profile of each project, and the adapter that slices with a Prusa profile and our settings as overrides. Proposed: the full profile model, starting with a single toolhead |
 | [Pistachio-ABTesting](Pistachio-ABTesting.md) | The plugin that slices a plate with Pistachio and with PrusaSlicer and compares the two. Proposed: showing the results in the app |
@@ -126,7 +127,7 @@ Preparing parts early, tighter arranging and the extra build plate views also ha
 | What | Why | State | Where |
 | --- | --- | --- | --- |
 | **New Workspace** in the File menu | To start an empty workspace from the menu | To build | [Pistachio-Core](Pistachio-Core.md) |
-| **3MF files**, opened like STL and STEP files | The third format that CAD projects come in | To build | [Pistachio-Core](Pistachio-Core.md) |
+| **3MF files**, opened like STL and STEP files | The third format that CAD projects come in | Built | [Pistachio-3MF](Pistachio-3MF.md) |
 | **Git repositories** | Projects can be cloned quickly, with their STEP, 3MF and STL files. Several repositories and their folders replace the **STL Files** setting, which was a short cut | Design only | [Pistachio-Library](Pistachio-Library.md) |
 | **Digital twin** with OpenUSD | Large STEP files hold a whole printer or toolhead, and are the source of truth for its STL files. The twin is the user's actual printer with its mods, such as a StealthChanger shuttle, toolhead docks or an AMS, and the printer profile follows from it | Design only | [Pistachio-Twin](Pistachio-Twin.md) |
 | **Manifold** plugin | [Manifold](https://github.com/andrewmcgr/manifold) is a slicer for planar, non-planar and 5-axis printing. A plugin calls its command line tool, `manifold-frontend`, and its settings are mapped to our profiles | Design only | [Pistachio-Manifold](Pistachio-Manifold.md) |

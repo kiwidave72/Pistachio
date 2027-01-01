@@ -67,7 +67,7 @@ manifold-frontend slice
 | `ports::IExternalSlicer` | Only one can be registered: the last one wins. Needs a list, with a name for each, so that PrusaSlicer and Manifold are both there |
 | `ExternalSliceResult` | Has a problem and a settings file. Add print time, filament and warnings |
 | `ProcessRunner` | Move out of the PrusaSlicer plugin. Add progress from the program's messages, and Cancel |
-| 3MF writer | Write a plate with the parts in place. Opening 3MF files is separate work that has started |
+| 3MF writer | Write a plate with the parts in place. [Opening 3MF files](Pistachio-3MF.md) is built, writing them is not |
 | Slice button | Choose the slicer: Kinetica, PrusaSlicer or Manifold. Today external slicers only run from the command line |
 | G-code reader | Understand Manifold's file, see [Pistachio-Toolpath](Pistachio-Toolpath.md) |
 | Profiles | The settings below |

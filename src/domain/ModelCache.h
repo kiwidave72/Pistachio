@@ -75,7 +75,7 @@ namespace domain::v1 {
     // Red, green, blue as on the screen, and 255 if there is a color or 0 if not.
     using VertexColor = std::array<uint8_t, 4>;
 
-    // A part inside a mesh, from the assembly in a STEP file. They have no place
+    // A part inside a mesh, from the assembly in a STEP or 3MF file. They have no place
     // of their own: the triangles are already where the assembly puts them.
     struct MeshPart
     {
@@ -118,7 +118,7 @@ namespace domain::v1 {
         glm::vec3 center;
 
         // Where the origin of this mesh is in the coordinates of its file. Not 0
-        // if it was moved: for STEP files it goes to the middle of the bounds.
+        // if it was moved: for STEP and 3MF files it goes to the middle of the bounds.
         glm::vec3 originInFile{ 0.0f };
 
         float cameradistance = 0.0f;

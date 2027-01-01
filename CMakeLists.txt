@@ -214,6 +214,25 @@ endif()
 set(MESHOPT_INSTALL OFF CACHE BOOL "" FORCE)
 add_subdirectory("${EXTERNAL_DIR}/meshoptimizer" "${CMAKE_BINARY_DIR}/meshoptimizer" EXCLUDE_FROM_ALL)
 
+# ---- miniz (ZIP archives) and Expat (XML) from submodules ----
+# Static, only pistachio_core uses them, for 3MF files.
+foreach(lib miniz libexpat)
+    if(NOT EXISTS "${EXTERNAL_DIR}/${lib}/.git")
+        message(FATAL_ERROR
+            "${lib} not found under: ${EXTERNAL_DIR}/${lib}
+"
+            "Run build.ps1, or fetch it with:
+"
+            "  git submodule update --init --depth 1 external/miniz external/libexpat
+")
+    endif()
+endforeach()
+add_subdirectory("${EXTERNAL_DIR}/miniz" "${CMAKE_BINARY_DIR}/miniz" EXCLUDE_FROM_ALL)
+foreach(option BUILD_TOOLS BUILD_EXAMPLES BUILD_TESTS BUILD_DOCS BUILD_PKGCONFIG SHARED_LIBS ENABLE_INSTALL)
+    set(EXPAT_${option} OFF CACHE BOOL "" FORCE)
+endforeach()
+add_subdirectory("${EXTERNAL_DIR}/libexpat/expat" "${CMAKE_BINARY_DIR}/expat" EXCLUDE_FROM_ALL)
+
 # ---- nlohmann-json (header-only) ----
 add_library(nlohmann_json INTERFACE)
 target_include_directories(nlohmann_json INTERFACE
@@ -339,6 +358,7 @@ add_library(pistachio_core SHARED
     src/adapters/loaders/StepFileCache.cpp
     src/adapters/loaders/StlMeshLoader.cpp
     src/adapters/loaders/StlLoaderAdapter.cpp
+    src/adapters/loaders/ThreeMfReader.cpp
 
     src/adapters/scanning/FolderScanner.cpp
 
@@ -377,6 +397,10 @@ target_link_libraries(pistachio_core PUBLIC
     rootstock_core
     nlohmann_json
     Threads::Threads
+)
+target_link_libraries(pistachio_core PRIVATE
+    miniz
+    expat
 )
 
 if(USE_OPENCASCADE)

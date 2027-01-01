@@ -74,7 +74,7 @@ public:
     void populateRecentMenu(ports::MenuContribution& menu);
 
 private:
-    // Calls add with the files that can be read. STEP files are read in the
+    // Calls add with the files that can be read. STEP and 3MF files are read in the
     // background first, and add is then called later. Shows a notice about the
     // rest.
     void whenRead(const std::vector<std::string>& paths,
