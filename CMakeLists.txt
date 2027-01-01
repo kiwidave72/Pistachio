@@ -846,6 +846,8 @@ if(WIN32 AND EXISTS "${STEP_OCCT_DIR}/inc/STEPControl_Reader.hxx")
     message(STATUS "OpenCASCADE for pistachio_step: ${STEP_OCCT_DIR}")
 
     add_library(pistachio_step SHARED
+        src/adapters/plugins/StepPlugin/StepDocument.cpp
+        src/adapters/plugins/StepPlugin/StepPartWriter.cpp
         src/adapters/plugins/StepPlugin/StepPlugin.cpp
         src/adapters/plugins/StepPlugin/StepReader.cpp
     )

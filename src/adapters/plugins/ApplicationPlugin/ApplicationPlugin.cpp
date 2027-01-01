@@ -64,7 +64,7 @@ public:
         m_recent = std::make_unique<RecentWorkspaces>(*config);
         m_slicing = std::make_unique<SliceService>(services);
         m_meshLod = std::make_unique<MeshLodService>();
-        m_partFiles = std::make_unique<PartFileCache>(*cache);
+        m_partFiles = std::make_unique<PartFileCache>(*cache, services);
 
         services.registerService<ports::IWorkspaceService>(m_workspaces.get());
         services.registerService<ports::IWorkspaceHistory>(m_history.get());

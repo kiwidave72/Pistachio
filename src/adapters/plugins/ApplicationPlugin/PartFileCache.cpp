@@ -1,8 +1,10 @@
 #include "adapters/plugins/ApplicationPlugin/PartFileCache.h"
 
+#include "adapters/loaders/PartMeshLoader.h"
 #include "adapters/scanning/FileHash.h"
 #include "core/GuidUtils.h"
 #include "domain/MeshParts.h"
+#include "ports/IStepReader.h"
 
 #include <nlohmann/json.hpp>
 
@@ -15,6 +17,7 @@
 #include <exception>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -231,24 +234,65 @@ namespace {
         return bytes;
     }
 
-    // Under another name until it is complete, so that a crash never leaves half a file.
-    void writeFile(const fs::path& path, const char* bytes, size_t size)
+    // A file under another name until it is complete, so that a crash never leaves half
+    // a file. Deleted again if it is not kept.
+    class UnfinishedFile
     {
-        const fs::path unfinished = path.parent_path() / (utils::generateGuid() + ".tmp");
-        try
+    public:
+        explicit UnfinishedFile(const fs::path& folder) : m_path(folder / (utils::generateGuid() + ".tmp")) {}
+        UnfinishedFile(const UnfinishedFile&) = delete;
+        UnfinishedFile& operator=(const UnfinishedFile&) = delete;
+        ~UnfinishedFile()
         {
-            std::ofstream file(unfinished, std::ios::binary);
+            std::error_code ignored;
+            fs::remove(m_path, ignored);
+        }
+
+        const fs::path& path() const { return m_path; }
+
+        void write(const char* bytes, size_t size) const
+        {
+            std::ofstream file(m_path, std::ios::binary);
             file.write(bytes, static_cast<std::streamsize>(size));
             file.close();
             if (!file) throw std::runtime_error("can't write to the folder, the disk may be full");
-            fs::rename(unfinished, path);
         }
-        catch (...)
+
+        void keepAs(const fs::path& path) const { fs::rename(m_path, path); }
+
+    private:
+        fs::path m_path;
+    };
+
+    // Empty if it can't be read.
+    std::string hashOf(const fs::path& path)
+    {
+        std::ifstream file(path, std::ios::binary);
+        if (!file) return {};
+        adapters::scanning::FileHash hash;
+        std::vector<char> buffer(1 << 16);
+        while (file.read(buffer.data(), static_cast<std::streamsize>(buffer.size())) || file.gcount() > 0)
+            hash.add(buffer.data(), static_cast<size_t>(file.gcount()));
+        return hash.text();
+    }
+
+    // Is it there, and not damaged?
+    bool isComplete(const fs::path& file)
+    {
+        return hashOf(file) == file.stem().u8string();
+    }
+
+    // Gives it the name that goes with its contents, unless that file is there already.
+    std::string keep(const UnfinishedFile& unfinished, const char* extension, ports::ExtractResult& result)
+    {
+        const std::string name = hashOf(unfinished.path()) + extension;
+        const fs::path path = unfinished.path().parent_path() / name;
+        if (!isComplete(path))
         {
-            std::error_code ignored;
-            fs::remove(unfinished, ignored);
-            throw;
+            unfinished.keepAs(path);
+            ++result.newFiles;
         }
+        return name;
     }
 
     nlohmann::json toJson(const glm::dvec4& vector)
@@ -256,7 +300,8 @@ namespace {
         return { vector.x, vector.y, vector.z };
     }
 
-    nlohmann::json describe(const Mesh& mesh, const Shape& shape, const std::string& objectName, const std::string& fileName)
+    // Without the name of its file.
+    nlohmann::json describe(const Mesh& mesh, const Shape& shape, const std::string& objectName)
     {
         const bool isWhole = shape.part == ports::IPartFileCache::k_wholeObject;
         std::vector<std::string> around;   // from the outside in
@@ -265,30 +310,38 @@ namespace {
 
         const glm::dmat4& placement = shape.placement;
         return { { "name", isWhole ? objectName : mesh.parts[shape.part].name }, { "in", around },
-            { "nestedParts", shape.nested }, { "file", fileName }, { "position", toJson(placement[3]) },
+            { "nestedParts", shape.nested }, { "position", toJson(placement[3]) },
             { "axes", { toJson(placement[0]), toJson(placement[1]), toJson(placement[2]) } } };
+    }
+
+    // The list of the parts that were extracted from an object. Empty if there is none,
+    // or if it is damaged.
+    nlohmann::json readList(const fs::path& path)
+    {
+        nlohmann::json list;
+        if (std::ifstream file(path); file) list = nlohmann::json::parse(file, nullptr, false);
+        if (list.is_object() && list.contains("parts") && list["parts"].is_array()) return list["parts"];
+        return nlohmann::json::array();
     }
 
     // Adds these parts to the ones extracted from the same object before.
     void updateList(const fs::path& path, const domain::v1::Model& model, const std::string& objectName,
         const std::vector<nlohmann::json>& extracted)
     {
-        nlohmann::json list;
-        if (std::ifstream file(path); file) list = nlohmann::json::parse(file, nullptr, false);
-
-        nlohmann::json parts = nlohmann::json::array();
-        if (list.is_object() && list.contains("parts") && list["parts"].is_array()) parts = list["parts"];
+        nlohmann::json parts = readList(path);
         std::set<nlohmann::json> known(parts.begin(), parts.end());
         for (const auto& part : extracted)
             if (known.insert(part).second) parts.push_back(part);
 
         const glm::vec3& origin = model.mesh->originInFile;
-        list = { { "header", { { "type", "extractedParts" }, { "version", 1 } } },
+        const nlohmann::json list = { { "header", { { "type", "extractedParts" }, { "version", 1 } } },
             { "object", { { "name", objectName }, { "file", fs::path(model.fileLocation).u8string() }, { "hash", model.Id },
                 { "originInFile", { origin.x, origin.y, origin.z } } } },
             { "parts", std::move(parts) } };
         const std::string text = list.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
-        writeFile(path, text.data(), text.size());
+        const UnfinishedFile file(path.parent_path());
+        file.write(text.data(), text.size());
+        file.keepAs(path);
     }
 
 }
@@ -328,33 +381,82 @@ ports::ExtractResult PartFileCache::extract(const std::string& modelHash, int ne
         for (size_t i = 0; i < shapes.size(); ++i)
             if (isWanted(*mesh, shapes[i], nestedPart, as)) wanted.push_back(i);
 
-        std::map<size_t, std::string> files;   // by the shape that is in it
-        std::set<std::string> fileNames;
         std::vector<nlohmann::json> extracted;
+        std::map<size_t, std::string> files;   // by the shape that is in it
+        std::map<size_t, size_t> originals;
         for (const size_t i : wanted)
         {
-            const size_t original = firstSame(shapes, i);
-            std::string& fileName = files[original];
-            if (fileName.empty())
-            {
-                const std::vector<char> stl = binaryStl(shapes[original]);
-                adapters::scanning::FileHash hash;
-                hash.add(stl.data(), stl.size());
-                fileName = hash.text() + ".stl";
-
-                std::error_code notThere;
-                if (fs::file_size(m_folder / fileName, notThere) != stl.size() || notThere)
-                {
-                    writeFile(m_folder / fileName, stl.data(), stl.size());
-                    ++result.newFiles;
-                }
-                fileNames.insert(fileName);
-            }
-            extracted.push_back(describe(*mesh, shapes[i], objectName, fileName));
-            result.parts = static_cast<int>(extracted.size());
-            result.files = static_cast<int>(fileNames.size());
-            if (progress) progress(static_cast<float>(extracted.size()) / static_cast<float>(wanted.size()));
+            extracted.push_back(describe(*mesh, shapes[i], objectName));
+            originals[i] = firstSame(shapes, i);
+            files[originals[i]];
         }
+
+        const fs::path source(model->fileLocation);
+        if (adapters::isStepFile(source))
+        {
+            // Reading the STEP file can take minutes, so not for what is there already.
+            const nlohmann::json known = readList(m_folder / (modelHash + ".json"));
+            std::map<nlohmann::json, std::string> knownFiles;
+            for (nlohmann::json part : known)
+            {
+                const std::string name = part.is_object() ? part.value("file", std::string()) : std::string();
+                if (fs::path(name).extension() != ".step") continue;
+                part.erase("file");
+                knownFiles[part] = name;
+            }
+            for (size_t k = 0; k < wanted.size(); ++k)
+            {
+                std::string& file = files[originals[wanted[k]]];
+                const auto found = knownFiles.find(extracted[k]);
+                if (file.empty() && found != knownFiles.end() && isComplete(m_folder / found->second)) file = found->second;
+            }
+
+            std::vector<size_t> missing;
+            std::vector<ports::StepPart> parts;
+            std::vector<std::unique_ptr<UnfinishedFile>> unfinished;
+            for (const auto& [shape, file] : files)
+            {
+                if (!file.empty()) continue;
+                missing.push_back(shape);
+                unfinished.push_back(std::make_unique<UnfinishedFile>(m_folder));
+                parts.push_back({ shapes[shape].part, shapes[shape].nested > 0, unfinished.back()->path() });
+            }
+            if (!missing.empty())
+            {
+                auto* reader = m_services.resolve<ports::IStepReader>();
+                if (!reader) throw std::runtime_error("this build of Pistachio can't read STEP files");
+                if (hashOf(source) != modelHash)
+                    throw std::runtime_error(source.filename().u8string() + " is gone or has changed since it was opened");
+
+                const std::string problem = reader->saveParts(model->fileLocation, *mesh, parts, [&](size_t i)
+                    {
+                        files[missing[i]] = keep(*unfinished[i], ".step", result);
+                        if (progress) progress(static_cast<float>(i + 1) / static_cast<float>(missing.size()));
+                    });
+                if (!problem.empty()) throw std::runtime_error(problem);
+            }
+        }
+        else
+        {
+            size_t done = 0;
+            for (auto& [shape, file] : files)
+            {
+                const std::vector<char> stl = binaryStl(shapes[shape]);
+                const UnfinishedFile unfinished(m_folder);
+                unfinished.write(stl.data(), stl.size());
+                file = keep(unfinished, ".stl", result);
+                if (progress) progress(static_cast<float>(++done) / static_cast<float>(files.size()));
+            }
+        }
+
+        std::set<std::string> fileNames;
+        for (size_t k = 0; k < wanted.size(); ++k)
+        {
+            extracted[k]["file"] = files[originals[wanted[k]]];
+            fileNames.insert(files[originals[wanted[k]]]);
+        }
+        result.parts = static_cast<int>(wanted.size());
+        result.files = static_cast<int>(fileNames.size());
         updateList(m_folder / (modelHash + ".json"), *model, objectName, extracted);
         printf("[PartFileCache] %s: %d part(s) in %d file(s), %d new\n", objectName.c_str(), result.parts, result.files,
             result.newFiles);

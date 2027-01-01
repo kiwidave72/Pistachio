@@ -57,7 +57,7 @@ namespace {
         "  --add <file>         Add this STL, STEP or 3MF file to the plate, which also arranges\n"
         "                       it. Can be given more than once\n"
         "  --extract            Save every part nested in the STEP and 3MF files on the plate\n"
-        "                       as an STL file in the file cache\n"
+        "                       as a file of its own in the file cache\n"
         "  --arrange            Arrange the plate. Parts that do not fit move to the other\n"
         "                       plates, or to new ones\n"
         "  --save <file>        Save the workspace, for example after arranging\n"

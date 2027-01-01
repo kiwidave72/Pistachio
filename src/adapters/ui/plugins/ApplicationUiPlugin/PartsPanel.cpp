@@ -456,9 +456,9 @@ void PartsPanel::renderExtractMenu(const domain::v1::ModelInstance& instance, co
             };
         const bool isWhole = nestedPart == ports::IPartFileCache::k_wholeObject;
         if (isWhole || mesh.parts[nestedPart].nested > 0)
-            item("Extract the parts in it", "Save each of them as an STL file in the file cache", ports::ExtractAs::SeparateFiles);
+            item("Extract the parts in it", "Save each of them as a file of its own in the file cache", ports::ExtractAs::SeparateFiles);
         if (!isWhole)
-            item("Extract this part", "Save it with everything in it as one STL file in the file cache", ports::ExtractAs::OneFile);
+            item("Extract this part", "Save it with everything in it as one file in the file cache", ports::ExtractAs::OneFile);
         ImGui::EndPopup();
     }
     ImGui::PopStyleVar(2);

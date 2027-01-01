@@ -11,6 +11,8 @@ class StepReader final : public ports::IStepReader
 public:
     ports::StepReadResult read(const std::string& path) override;
     std::string version() const override;
+    std::string saveParts(const std::string& path, const domain::v1::Mesh& mesh,
+        const std::vector<ports::StepPart>& wanted, const std::function<void(std::size_t)>& saved) override;
 
 private:
     std::mutex m_mutex;   // OpenCASCADE's STEP reader keeps its settings in globals
