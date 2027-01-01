@@ -264,20 +264,14 @@ namespace {
         const domain::v1::WorkspaceStore& store, const std::string& buildPlateId)
     {
         auto& services = app.services();
-        auto& eventBus = require<ports::IEventBus>(services, "event bus");
 
-        // Only sent when slicing worked.
-        bool sliced = false;
-        ports::EventSubscriptions subscriptions;
-        subscriptions.add(eventBus, "toolpathStore.updated", [&](const std::string&) { sliced = true; });
-
-        const std::string problem = require<ports::ISliceService>(services, "slice service").start(store, buildPlateId);
+        ports::SliceResult result{ "slicing failed, use --verbose to see why", {} };
+        const std::string problem = require<ports::ISliceService>(services, "slice service").start(store, buildPlateId,
+            [&](ports::SliceResult finished) { result = std::move(finished); });
         if (!problem.empty()) throw std::runtime_error(problem);
         finishTasks(app.taskRunner(), reporter);
-
-        auto toolpath = require<domain::v1::ToolpathStore>(services, "toolpath store").get();
-        if (!sliced || !toolpath) throw std::runtime_error("slicing failed, use --verbose to see why");
-        return std::move(*toolpath);
+        if (!result.problem.empty()) throw std::runtime_error("can't slice: " + result.problem);
+        return std::move(result.toolpath);
     }
 
     void printAbTest(const ports::AbTestResult& result, FILE* out)
@@ -315,9 +309,27 @@ namespace {
         length("Skirt and brim", &ports::AbLengths::skirt);
         length("Other", &ports::AbLengths::other);
         length("Travel", &ports::AbLengths::travel);
+        auto speed = [&](const char* label, double ports::AbLengths::* part)
+            {
+                const auto average = [&](const ports::AbSide& side)
+                    {
+                        return side.printSeconds.*part > 0.0 ? side.lengths.*part / (side.printSeconds.*part) : 0.0;
+                    };
+                if (average(a) > 0.0 || average(b) > 0.0) number(label, average(a), average(b), 1, " mm/s");
+            };
+        speed("Outer wall speed", &ports::AbLengths::outerWall);
+        speed("Inner wall speed", &ports::AbLengths::innerWall);
+        speed("Infill speed", &ports::AbLengths::infill);
+        speed("Solid layer speed", &ports::AbLengths::skin);
+        const auto pushed = [](const ports::AbSide& side)
+            {
+                const ports::AbLengths& p = side.pushed;
+                return p.outerWall + p.innerWall + p.overhangWall + p.infill + p.skin + p.support + p.skirt + p.other;
+            };
+        number("Filament in the lines", pushed(a), pushed(b), 1, " mm");
         if (b.seconds > 0.0) number("Time to slice", a.seconds, b.seconds, 1, " s");
         if (!b.printTime.empty()) text("Print time", "-", b.printTime);
-        if (!b.filament.empty()) text("Filament", "-", b.filament);
+        if (!b.filament.empty()) text("Filament, all", "-", b.filament);
 
         fprintf(out, "Layers only in %s: %d, only in %s: %d\n", a.name.c_str(), result.layersOnlyInA,
             b.name.c_str(), result.layersOnlyInB);
@@ -522,10 +534,17 @@ namespace {
             const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - start;
 
             size_t segments = 0;
-            for (const auto& layer : toolpath.layers) segments += layer.segments.size();
+            double filament = 0.0, minutes = 0.0;
+            for (const auto& layer : toolpath.layers)
+            {
+                segments += layer.segments.size();
+                for (const auto& segment : layer.segments) filament += segment.extrusionDelta;
+                minutes += layer.conditions.printSeconds / 60.0;
+            }
             if (segments == 0) throw std::runtime_error("slicing gave an empty toolpath");
             fprintf(out, "Sliced %s in %.1f s: %d layers, %zu segments\n", plate.name.c_str(), seconds.count(),
                 toolpath.layerCount(), segments);
+            fprintf(out, "Needs %.2f m of filament, and %.1f min without travel and speeding up\n", filament / 1000.0, minutes);
 
             if (!options.toolpath.empty())
             {

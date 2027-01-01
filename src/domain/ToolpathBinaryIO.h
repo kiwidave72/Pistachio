@@ -7,6 +7,9 @@
 // overhead at all (not even msgpack's type-tagging). Same producer and
 // consumer (this app, same build), so no cross-platform/version
 // portability concerns to design around.
+//
+// Holds the lines only, not the temperatures, fan and time of a layer. Those
+// are in the JSON format.
 // -----------------------------------------------------------------------
 
 #include "domain/Toolpath.h"

@@ -389,7 +389,7 @@ namespace kinetica {
                     domain::v1::ToolpathSegment seg;
                     seg.start.position = glm::vec3(currentRun[p], z);
                     seg.end.position = glm::vec3(currentRun[p + 1], z);
-                    seg.extrusionDelta = 1.0f;
+                    seg.extrusionDelta = 1.0f;   // FlowAndSpeedPhase sets the amount
                     seg.extrusionWidth = extrusionWidth;
                     seg.moveType = moveType;
                     result.push_back(seg);

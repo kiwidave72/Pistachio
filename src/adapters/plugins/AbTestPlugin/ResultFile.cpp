@@ -68,6 +68,8 @@ namespace abtest {
                 { "height", side.height },
                 { "outerWallWidth", side.outerWallWidth },
                 { "lengths", toJson(side.lengths) },
+                { "printSeconds", toJson(side.printSeconds) },
+                { "pushed", toJson(side.pushed) },
                 { "printTime", side.printTime },
                 { "filament", side.filament },
             };

@@ -23,7 +23,8 @@
 
 namespace ports {
 
-    // How far the nozzle moves, in mm.
+    // One number for each kind of line, such as how far the nozzle moves for it
+    // in mm.
     struct AbLengths
     {
         double outerWall = 0.0;
@@ -49,6 +50,8 @@ namespace ports {
         float height = 0.0f;                                 // of the top layer, mm
         float outerWallWidth = 0.0f;                         // average line width, mm
         AbLengths lengths;
+        AbLengths printSeconds;                              // at the speed of each line, without speeding up and slowing down
+        AbLengths pushed;                                    // mm of filament, without what the start G-code uses
 
         // What the slicer itself says about the print. Empty if it does not.
         std::string printTime;

@@ -50,8 +50,9 @@ namespace prusa {
         registerPreset(config, k_printSettings, "Name of the Prusa print profile",
             "0.20mm BALANCED @COREONE 0.4HF");
         registerPreset(config, ports::k_filamentSettings, "Name of the Prusa filament", "Generic ABS@COREONE HF0.4@COREONE 0.4");
-        config.registerProfileDefault("pla", ports::k_filamentSettings, k_presetKey,
-            "Generic PLA@COREONE HF0.4@COREONE 0.4");
+        for (const char* pla : { "pla", "generic-pla" })
+            config.registerProfileDefault(pla, ports::k_filamentSettings, k_presetKey,
+                "Generic PLA@COREONE HF0.4@COREONE 0.4");
     }
 
     std::string executable(const ports::IConfigPort& config)
@@ -82,6 +83,7 @@ namespace prusa {
     {
         constexpr const char* k_infillSettings = "slicer.infill.rectilinear.settings";
         constexpr const char* toolhead = "slicer.toolheads.0.generalSettings";
+        constexpr const char* filament = "filament.Settings.0.generalSettings";
         const float layerHeight = ports::getConfig<float>(config, k_printSettings, "slicer.layerHeight");
         const float firstLayerHeight = ports::getConfig<float>(config, k_printSettings, "slicer.firstLayerHeight");
         const int wallCount = ports::getConfig<int>(config, k_printSettings, "slicer.wallCount");
@@ -91,6 +93,20 @@ namespace prusa {
         const float angle = ports::getConfig<float>(config, k_infillSettings, "angle");
         const float lineWidth = ports::getConfig<float>(config, toolhead, "nozzle.size")
             * ports::getConfig<float>(config, toolhead, "extrusionWidth.percent") / 100.0f;
+
+        const float maxSpeed = ports::getConfig<float>(config, k_printSettings, "slicer.maxSpeed");
+        const auto speed = [&](const char* key)
+            {
+                return number(maxSpeed * ports::getConfig<float>(config, toolhead, key) / 100.0f);
+            };
+        const std::string wallSpeed = speed("speeds.perimeter.percent");
+        const std::string infillSpeed = speed("speeds.infill.percent");
+        const std::string firstLayerSpeed = number(ports::getConfig<float>(config, k_printSettings, "slicer.firstLayerSpeed"));
+
+        const auto whole = [&](const char* key) { return std::to_string(ports::getConfig<int>(config, filament, key)); };
+        const std::string temperature = whole("temp");
+        const std::string firstTemperature = whole("first.layer.temp") == "0" ? temperature : whole("first.layer.temp");
+        const std::string fan = whole("fan.speed");
 
         std::vector<std::string> overrides = {
             "--layer-height=" + number(layerHeight),
@@ -129,6 +145,34 @@ namespace prusa {
             "--raft-layers=0",
             "--skirts=0",
             "--brim-type=no_brim",
+
+            // How much filament, and how fast.
+            "--filament-diameter=" + number(ports::getConfig<float>(config, filament, "diameter")),
+            "--extrusion-multiplier=" + number(ports::getConfig<float>(config, filament, "flow.multiplier")),
+            "--filament-max-volumetric-speed=" + number(ports::getConfig<float>(config, toolhead, "toolHead.ExtrusionMaxSpeed")),
+            "--perimeter-speed=" + wallSpeed,
+            "--external-perimeter-speed=" + wallSpeed,
+            "--small-perimeter-speed=" + wallSpeed,
+            "--top-solid-infill-speed=" + wallSpeed,
+            "--bridge-speed=" + wallSpeed,
+            "--over-bridge-speed=" + infillSpeed,
+            "--infill-speed=" + infillSpeed,
+            "--solid-infill-speed=" + infillSpeed,
+            "--first-layer-speed=" + firstLayerSpeed,
+            "--first-layer-infill-speed=" + firstLayerSpeed,
+            "--enable-dynamic-overhang-speeds=0",
+            "--slowdown-below-layer-time=" + number(ports::getConfig<float>(config, filament, "min.layer.time")),
+            "--min-print-speed=20",
+
+            "--temperature=" + temperature,
+            "--first-layer-temperature=" + firstTemperature,
+            "--bed-temperature=" + whole("bed.temp"),
+            "--first-layer-bed-temperature=" + whole("bed.temp"),
+            "--max-fan-speed=" + fan,
+            "--min-fan-speed=" + fan,
+            "--bridge-fan-speed=" + fan,
+            "--enable-dynamic-fan-speeds=0",
+            "--disable-fan-first-layers=1",
         };
         // In mm, because PrusaSlicer does not mean a percentage of the nozzle.
         for (const char* key : { "extrusion-width", "first-layer-extrusion-width", "perimeter-extrusion-width",
