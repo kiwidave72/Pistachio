@@ -65,6 +65,9 @@ void WorkspaceActions::newWorkspace()
     dismissNotice();
     m_ctx.history()->execute(*m_ctx.workspace, "New Workspace",
         [this]() { m_ctx.workspaces()->createNew(*m_ctx.workspace); });
+
+    // The other views follow the workspace, but a toolpath would stay on screen.
+    if (!m_views.isEditableActive() && !m_views.isMultiPlateActive()) m_views.showAllPlates();
 }
 
 bool WorkspaceActions::openWorkspaceDialog()
