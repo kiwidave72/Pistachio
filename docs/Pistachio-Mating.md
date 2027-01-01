@@ -273,7 +273,7 @@ When a repository is updated, only mates whose file changed are checked again. I
 
 | Part | Today | Needed |
 | --- | --- | --- |
-| [STEP reader](Pistachio-STEP.md#opening-step-files) | One mesh, with the nested parts already moved into place | The transform of each nested part, and which ones are the same shape |
+| [STEP reader](Pistachio-STEP.md#opening-step-files) | The place of each nested part is built, as `MeshPart::placement`. [Extracting](Pistachio-Library.md#extracting-nested-parts) also finds the same shape in one file | The same shape in two different files, where rounding can differ |
 | Faces | Only triangles are kept | Flat faces and cylinders with position, axis and radius. This is [step 2 of the curves plan](Pistachio-STEP.md#steps), so it is needed twice |
 | Nested parts | Can be hidden, not moved | Move a group of them together. Can stay inside the assembly view |
 | `Transform` | Three angles in degrees, and floats | A quaternion in double precision for mates |
@@ -287,7 +287,7 @@ When a repository is updated, only mates whose file changed are checked again. I
 
 ## Order of work
 
-1. **Features and transforms from the STEP reader**, saved with the copy. Also needed for better curves.
+1. **Holes, pins and flat faces from the STEP reader**, saved with the copy. Also needed for better curves. The place of each nested part is there already.
 2. **Resolver without a window:** `pistachio_cli --mate <file> --to <file>` prints every combination. Starts with the same part, rail blocks and hole patterns.
 3. **Solved examples:** the mates in this document first, then StealthChanger's other backplates, which each name the toolhead they fit, and pairs that must **not** match. Counting right and wrong answers gives the first honest number for how often it is right.
 4. **Descriptions** for Voron 2.4, StealthChanger and AntHead, with roles, variants and what is replaced.
