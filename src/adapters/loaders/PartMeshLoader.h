@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------
 // PartMeshLoader.h
 //
-// Every kind of file that a part can come from, STL and STEP, behind one
+// Every kind of file that a part can come from, STL, STEP and 3MF, behind one
 // function.
 // -----------------------------------------------------------------------
 
@@ -20,10 +20,16 @@ namespace adapters {
 
     bool isStepFile(const std::filesystem::path& path);
 
-    // STL or STEP, by the end of the name.
+    bool is3mfFile(const std::filesystem::path& path);
+
+    // STL, STEP or 3MF, by the end of the name.
     bool isPartFile(const std::filesystem::path& path);
 
-    // Makes the scanner find STEP files as well as STL files.
+    // Does loadPartMesh() move the origin to the middle? Not for STL files, which
+    // keep the origin they have.
+    bool hasCenteredOrigin(const std::filesystem::path& path);
+
+    // Makes the scanner find STEP and 3MF files as well as STL files.
     scanning::ScanOptions partFileOptions();
 
     // From the cache, or else from the file, and then it is put in the cache.

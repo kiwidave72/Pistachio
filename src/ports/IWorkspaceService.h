@@ -87,11 +87,11 @@ namespace ports {
         virtual bool save(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) = 0;
 
         // Reads these files ahead of addParts(), which is then quick. Meant for
-        // STEP files, which can take long: this can run on a worker thread.
+        // STEP and 3MF files, which can take long: this can run on a worker thread.
         // Returns the files that can't be read. addParts() would try them again.
         virtual std::vector<UnreadableFile> readParts(const std::vector<std::string>& paths) = 0;
 
-        // Adds the parts in these STL or STEP files, as many of each as the file name
+        // Adds the parts in these STL, STEP or 3MF files, as many of each as the file name
         // asks for (_x2), and arranges the plate as arrange() does. The files
         // do not have to be in the STL library: a part from elsewhere keeps the
         // location of its file, so that load() finds it again. A hidden plate is

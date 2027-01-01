@@ -27,6 +27,7 @@ The first goal is small on purpose: a simple planar 3D slicer inside a solid cor
 | [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica, phases 0 to 9, from importing a mesh to machine output: what is built, what is left to do, and the settings each phase uses. Not built: preparing parts as soon as they are placed, and sharing the result between copies. Also which phases carry over to non-planar and multi-axis printing |
 | [Pistachio-CAD](Pistachio-CAD.md) | Sketching, constraints, features and the original CAD roadmap |
 | [Pistachio-STEP](Pistachio-STEP.md) | Proposed: loading STEP files with OpenCASCADE, keeping their true curves up to the G-code, and what changes in the data models |
+| [Pistachio-3MF](Pistachio-3MF.md) | Opening 3MF files: what is used from them, what is ignored, and the reader |
 | [Pistachio-Automation](Pistachio-Automation.md) | Proposed: automatic tests with the command line program, an MCP server in the app, and querying several running apps |
 | [Pistachio-Profiles](Pistachio-Profiles.md) | The printer, toolhead, filament and print profiles, the profile of each project, and the adapter that slices with a Prusa profile and our settings as overrides. Proposed: the full profile model, starting with a single toolhead |
 | [Pistachio-ABTesting](Pistachio-ABTesting.md) | The plugin that slices a plate with Pistachio and with PrusaSlicer and compares the two. Proposed: showing the results in the app |

@@ -160,12 +160,12 @@ void WorkspaceActions::arrange()
 void WorkspaceActions::whenRead(const std::vector<std::string>& paths,
     const std::function<void(const std::vector<std::string>& readable)>& add)
 {
-    std::vector<std::string> stepPaths;
-    std::copy_if(paths.begin(), paths.end(), std::back_inserter(stepPaths),
-        [](const std::string& path) { return adapters::isStepFile(path); });
+    std::vector<std::string> slowPaths;
+    std::copy_if(paths.begin(), paths.end(), std::back_inserter(slowPaths),
+        [](const std::string& path) { return adapters::isStepFile(path) || adapters::is3mfFile(path); });
 
     auto* taskRunner = m_ctx.app.services().resolve<TaskRunner>();
-    if (stepPaths.empty() || !taskRunner)
+    if (slowPaths.empty() || !taskRunner)
     {
         add(paths);
         return;
@@ -173,14 +173,14 @@ void WorkspaceActions::whenRead(const std::vector<std::string>& paths,
 
     dismissNotice();
     auto unreadable = std::make_shared<std::vector<ports::UnreadableFile>>();
-    const std::string label = stepPaths.size() == 1
-        ? "Reading " + std::filesystem::path(stepPaths.front()).filename().u8string()
-        : "Reading " + std::to_string(stepPaths.size()) + " STEP files";
-    taskRunner->group("STEP files")
+    const std::string label = slowPaths.size() == 1
+        ? "Reading " + std::filesystem::path(slowPaths.front()).filename().u8string()
+        : "Reading " + std::to_string(slowPaths.size()) + " files";
+    taskRunner->group("Part files")
         .sequential()
-        .step(label, [workspaces = m_ctx.workspaces(), stepPaths, unreadable](std::shared_ptr<TaskProgress>)
+        .step(label, [workspaces = m_ctx.workspaces(), slowPaths, unreadable](std::shared_ptr<TaskProgress>)
             {
-                *unreadable = workspaces->readParts(stepPaths);
+                *unreadable = workspaces->readParts(slowPaths);
             })
         .completed([this, paths, unreadable, add](bool)
             {

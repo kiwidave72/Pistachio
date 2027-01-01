@@ -32,7 +32,7 @@ namespace domain::v1 {
         Transform transform;
 
         // Is the transform for a mesh with its origin in the middle? Only for STEP
-        // files. Workspaces from before that have the place of the file's origin.
+        // and 3MF files. Workspaces from before that have the place of the file's origin.
         bool centeredOrigin = false;
      
         // A hidden part stays on its plate, but is not drawn and not sliced.

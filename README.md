@@ -13,6 +13,7 @@ The design documents are in the [docs](docs) folder. Start with [Pistachio-Desig
 | [Pistachio-Slicer](docs/Pistachio-Slicer.md) | The Kinetica slicing engine |
 | [Pistachio-CAD](docs/Pistachio-CAD.md) | Sketching, constraints, features and the CAD roadmap |
 | [Pistachio-STEP](docs/Pistachio-STEP.md) | Proposed: STEP files, and true curves from the model to the G-code |
+| [Pistachio-3MF](docs/Pistachio-3MF.md) | Opening 3MF files: what is used from them, what is ignored, and the reader |
 | [Pistachio-Profiles](docs/Pistachio-Profiles.md) | Printer, toolhead, filament and print profiles, and slicing with PrusaSlicer |
 | [Pistachio-Automation](docs/Pistachio-Automation.md) | Proposed: automatic tests, an MCP server and querying several running apps |
 | [Pistachio-ABTesting](docs/Pistachio-ABTesting.md) | Comparing our slicer with PrusaSlicer |
@@ -80,6 +81,12 @@ Libraries are git submodules under `external`. Three exceptions:
 - The `glad` submodule isn't used by the build and is skipped.
 
 In a clone from before FreeType was used, `external/freetype` is still skipped. `build.ps1` takes care of that. Without the script, run `git submodule update --init --depth 1 --checkout external/freetype` once.
+
+After pulling a version that uses a new library, run `build.ps1`, or `git submodule update --init --depth 1`. CMake stops and says so if one is missing.
+
+### 3MF files
+
+These work in every build, with nothing to install. Drag a `.3mf` file onto the build plate, as with STL files. What works and what doesn't is in [Pistachio-3MF](docs/Pistachio-3MF.md).
 
 ### STEP files
 

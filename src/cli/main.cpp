@@ -52,7 +52,7 @@ namespace {
         "folder, because the settings and the build plate model are found there.\n"
         "\n"
         "  --plate <name>       Plate to work on, by name, label or id (default: the first)\n"
-        "  --add <file>         Add this STL or STEP file to the plate, which also arranges\n"
+        "  --add <file>         Add this STL, STEP or 3MF file to the plate, which also arranges\n"
         "                       it. Can be given more than once\n"
         "  --arrange            Arrange the plate. Parts that do not fit move to the other\n"
         "                       plates, or to new ones\n"

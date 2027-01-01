@@ -26,11 +26,11 @@ This part is built. The plugin `pistachio_step` reads the file with OpenCASCADE,
   - `loadPartMesh()` moves it after reading, so saved copies stay valid. `Mesh::originInFile` keeps how far.
   - A workspace from before this has the place of the old origin. `load()` converts it, so the part stays where it was, and `centeredOrigin` in the file marks the parts that are done.
   - Arrange puts a part that is bigger than the plate over the middle of the plate if it is the only part there, and beside the plate if not.
-- The parts tree shows the assembly in the file, with its names, and can [hide each part of it](Pistachio-Core.md#nested-parts-of-a-step-file).
+- The parts tree shows the assembly in the file, with its names, and can [hide each part of it](Pistachio-Core.md#nested-parts-of-a-step-or-3mf-file).
 - A part shows the [colors saved in the file](#colors).
 - The triangles are at most 0.005 mm from the true surface. A file with more than 5,000 faces is treated as an assembly and gets 0.05 mm, so that it does not fill the memory. Above 5 million triangles it is refused, with a notice.
 - Dropped files are read in the background. The library does not show a preview of a STEP file over 5 MB that has not been read yet, and opening a workspace waits until its STEP parts are read.
-- The rest of the app asks for `ports::IStepReader`, or uses `adapters::loadPartMesh()`, which reads STL files too. Neither knows OpenCASCADE.
+- The rest of the app asks for `ports::IStepReader`, or uses `adapters::loadPartMesh()`, which reads STL and [3MF](Pistachio-3MF.md) files too. Neither knows OpenCASCADE.
 
 As an example of a big file, the whole Voron 2.4 assembly (242 MB, 107,855 faces, 3.4 million triangles) took 2 min 21 s and 3.5 GB of memory on a laptop. It is one part, much bigger than the plate.
 
