@@ -4,20 +4,24 @@ Pistachio is a C++ desktop app and a framework for building a new kind of slicer
 
 ## Documentation
 
-The design documents are in the [docs](docs) folder. Start with [Pistachio-Design](docs/Pistachio-Design.md).
+The design documents are in the [docs](docs) folder. Start with [Pistachio-Design](docs/Pistachio-Design.md). Its section [What comes next](docs/Pistachio-Design.md#what-comes-next) lists the plans and how far each one is.
 
 | Document | Covers |
 | --- | --- |
 | [Pistachio-Design](docs/Pistachio-Design.md) | Purpose, structure, order of work, open questions |
 | [Pistachio-Core](docs/Pistachio-Core.md) | Services, events, plugins, workspaces and the refactoring plan |
-| [Pistachio-Slicer](docs/Pistachio-Slicer.md) | Kinetica, which makes the toolpaths, and the steps from there to G-code |
+| [Pistachio-Slicer](docs/Pistachio-Slicer.md) | Kinetica, which makes the toolpaths, and the steps from there to G-code, such as [flow, speed and cooling](docs/Pistachio-Slicer.md#flow-speed-and-cooling) |
 | [Pistachio-CAD](docs/Pistachio-CAD.md) | Sketching, constraints, features and the CAD roadmap |
 | [Pistachio-STEP](docs/Pistachio-STEP.md) | Opening STEP files. Proposed: true curves from the model to the G-code |
 | [Pistachio-3MF](docs/Pistachio-3MF.md) | Opening 3MF files: what is used from them, what is ignored, and the reader |
 | [Pistachio-Profiles](docs/Pistachio-Profiles.md) | Printer, toolhead, filament and print profiles, and slicing with PrusaSlicer |
-| [Pistachio-Settings](docs/Pistachio-Settings.md) | Which slicing settings we support, next to PrusaSlicer's |
+| [Pistachio-Settings](docs/Pistachio-Settings.md) | Which slicing settings we support, next to PrusaSlicer's, and which ones a first print needs |
 | [Pistachio-Automation](docs/Pistachio-Automation.md) | Proposed: automatic tests, an MCP server and querying several running apps |
 | [Pistachio-ABTesting](docs/Pistachio-ABTesting.md) | Comparing our toolpaths with PrusaSlicer's |
+| [Pistachio-Library](docs/Pistachio-Library.md) | Plan: parts from several git repositories, in place of one STL folder |
+| [Pistachio-Twin](docs/Pistachio-Twin.md) | Plan: a digital twin of your real printer in OpenUSD, which the printer profile is made from |
+| [Pistachio-Manifold](docs/Pistachio-Manifold.md) | Plan: slicing with Manifold, a planar, non-planar and 5-axis slicer |
+| [Pistachio-Toolpath](docs/Pistachio-Toolpath.md) | Plan: reading and showing 5-axis G-code |
 | [AI rules](ai_rules.md) | Rules for AI tools working on this code |
 
 Older versions are kept in [archived-docs](archived-docs).

@@ -126,7 +126,7 @@ Preparing parts early, tighter arranging and the extra build plate views also ha
 
 | What | Why | State | Where |
 | --- | --- | --- | --- |
-| **New Workspace** in the File menu | To start an empty workspace from the menu | To build | [Pistachio-Core](Pistachio-Core.md) |
+| **New Workspace** in the File menu | To start an empty workspace from the menu | Built | [Pistachio-Core](Pistachio-Core.md) |
 | **3MF files**, opened like STL and STEP files | The third format that CAD projects come in | Built | [Pistachio-3MF](Pistachio-3MF.md) |
 | **Git repositories** | Projects can be cloned quickly, with their STEP, 3MF and STL files. Several repositories and their folders replace the **STL Files** setting, which was a short cut | Design only | [Pistachio-Library](Pistachio-Library.md) |
 | **Digital twin** with OpenUSD | Large STEP files hold a whole printer or toolhead, and are the source of truth for its STL files. The twin is the user's actual printer with its mods, such as a StealthChanger shuttle, toolhead docks or an AMS, and the printer profile follows from it | Design only | [Pistachio-Twin](Pistachio-Twin.md) |
