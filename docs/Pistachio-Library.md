@@ -16,11 +16,11 @@ Where parts come from: several git repositories with STEP, 3MF and STL files, ne
 
 ## What is built
 
-The splash screen has two tabs. **File > Repositories...** opens the second one.
+The splash screen has two tabs, and fills the app window. **File > Repositories...** opens the second one.
 
 | Tab | What is there |
 | --- | --- |
-| **Workspaces** | As before: the STL folder, New, Open, recent files |
+| **Workspaces** | New, Open and the STL folder on the left. The recent files with their folders on the right, as many as fit |
 | **Repositories** | The list on the left. On the right the selected one: **Pull**, **Fetch**, **Status**, **Remove**, its branch, its log and its README |
 
 **Add repository...** asks for an address. **Check** goes online and shows the README, the branches and the folders with parts, before anything is cloned. Then the user picks the branch, the folders to fetch and where to put them. **Add a cloned folder...** is for a repository that is already on the computer.

@@ -29,45 +29,65 @@
 namespace
 {
     // Relative to the working directory, like the icon fonts. Any image with
-    // this shape works; the top and bottom are cropped in a small window.
+    // this shape works, if what matters is in the middle half of its height:
+    // the top and bottom are cropped.
     constexpr const char* k_bannerPath = "Assets/Images/splash.png";
     constexpr float k_bannerAspect = 1240.0f / 560.0f;
+    constexpr float k_bannerVisible = 0.52f;   // part of its height, at least
+    constexpr ImU32 k_bannerColor = IM_COL32(37, 62, 52, 255);   // next to it, in a wide window
 
-    constexpr float k_width = 780.0f;
-    constexpr float k_minBannerHeight = 110.0f;
-    constexpr float k_repositoriesHeight = 420.0f;
-    constexpr float k_margin = 12.0f;      // to the edges of the workspace area
+    constexpr float k_minBannerHeight = 72.0f;
+    constexpr float k_maxBannerHeight = 300.0f;
+    constexpr float k_minTabHeight = 420.0f;   // the banner gets smaller before the tab does
+    constexpr float k_margin = 12.0f;          // to the edges of the workspace area
     constexpr float k_padding = 24.0f;
-    constexpr float k_rowHeight = 24.0f;
     constexpr float k_closeSize = 26.0f;
     constexpr float k_tabsHeight = 32.0f;
+    constexpr float k_cardHeight = 48.0f;
+    constexpr float k_cardGap = 6.0f;
 
     constexpr ImU32 k_errorColor = IM_COL32(240, 130, 110, 255);
     constexpr ImU32 k_tabLineColor = IM_COL32(150, 200, 110, 255);
-    constexpr ImU32 k_rowHoverColor = IM_COL32(120, 170, 90, 70);
+    constexpr ImU32 k_cardColor = IM_COL32(50, 54, 51, 255);
+    constexpr ImU32 k_cardHoverColor = IM_COL32(66, 86, 58, 255);
 
-    // Icon plus label, with no frame until hovered.
-    bool listRow(const char* id, const char* icon, const std::string& label, float width, bool enabled)
+    // A wide button with an icon, a title and a dimmed line under it.
+    bool card(const char* id, const char* icon, const std::string& title, const std::string& detail, float width, bool enabled)
     {
         if (!enabled) ImGui::BeginDisabled();
 
-        const ImVec2 pos = ImGui::GetCursorScreenPos();
-        const bool clicked = ImGui::InvisibleButton(id, ImVec2(width, k_rowHeight));
+        const ImVec2 min = ImGui::GetCursorScreenPos();
+        const ImVec2 max(min.x + width, min.y + k_cardHeight);
+        const bool clicked = ImGui::InvisibleButton(id, ImVec2(width, k_cardHeight));
 
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        if (enabled && ImGui::IsItemHovered())
-            dl->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + k_rowHeight), k_rowHoverColor, 4.0f);
+        dl->AddRectFilled(min, max, enabled && ImGui::IsItemHovered() ? k_cardHoverColor : k_cardColor, 6.0f);
 
+        const float lineHeight = ImGui::GetFontSize();
         const ImU32 color = ImGui::GetColorU32(ImGuiCol_Text);
-        const float textY = pos.y + (k_rowHeight - ImGui::GetFontSize()) * 0.5f;
-        dl->AddText(ImVec2(pos.x + 6.0f, textY + 1.0f), color, icon);
+        dl->AddText(ImVec2(min.x + 16.0f, min.y + (k_cardHeight - lineHeight) * 0.5f + 1.0f), color, icon);
 
-        const ImVec2 textMin(pos.x + 34.0f, textY);
-        const ImVec2 textMax(pos.x + width - 6.0f, pos.y + k_rowHeight);
-        ImGui::RenderTextEllipsis(dl, textMin, textMax, textMax.x, textMax.x, label.c_str(), nullptr, nullptr);
+        const auto line = [&](float y, const std::string& text)
+            {
+                const ImVec2 textMax(max.x - 12.0f, y + lineHeight + 4.0f);
+                ImGui::RenderTextEllipsis(dl, ImVec2(min.x + 50.0f, y), textMax, textMax.x, textMax.x, text.c_str(), nullptr, nullptr);
+            };
+        const float top = min.y + (k_cardHeight - lineHeight * 2.0f - 2.0f) * 0.5f;
+        line(top, title);
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        line(top + lineHeight + 2.0f, detail);
+        ImGui::PopStyleColor();
 
         if (!enabled) ImGui::EndDisabled();
         return clicked;
+    }
+
+    // Returns where what is under it starts.
+    float heading(const char* text, ImVec2 pos)
+    {
+        ImGui::SetCursorScreenPos(pos);
+        ImGui::TextDisabled("%s", text);
+        return pos.y + ImGui::GetTextLineHeight() + 8.0f;
     }
 
     bool closeButton()
@@ -134,7 +154,7 @@ void StartupSplash::loadBanner()
 
     glGenTextures(1, &m_bannerTexture);
     glBindTexture(GL_TEXTURE_2D, m_bannerTexture);
-    // The image is twice the panel's width, hence the mipmaps.
+    // Often drawn smaller than it is, hence the mipmaps.
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -153,17 +173,27 @@ void StartupSplash::drawBanner(float width, float height)
     const ImVec2 min = ImGui::GetCursorScreenPos();
     const ImVec2 max(min.x + width, min.y + height);
 
+    dl->AddRectFilled(min, max, k_bannerColor, ModalPanel::k_rounding, ImDrawFlags_RoundCornersTop);
     if (m_bannerTexture)
     {
-        const float visible = std::min(1.0f, height * k_bannerAspect / width);
+        // As wide as the panel, or as far as the height allows. Then it fades out.
+        const float imageWidth = std::min(width, std::floor(height * k_bannerAspect / k_bannerVisible));
+        const ImVec2 imageMax(min.x + imageWidth, max.y);
+        const bool isCut = imageWidth < width;
+        const float visible = std::min(1.0f, height * k_bannerAspect / imageWidth);
         const float top = (1.0f - visible) * 0.5f;
-        dl->AddImageRounded((ImTextureID)(intptr_t)m_bannerTexture, min, max,
-            ImVec2(0.0f, top), ImVec2(1.0f, 1.0f - top), IM_COL32_WHITE,
-            ModalPanel::k_rounding, ImDrawFlags_RoundCornersTop);
+        dl->AddImageRounded((ImTextureID)(intptr_t)m_bannerTexture, min, imageMax,
+            ImVec2(0.0f, top), ImVec2(1.0f, 1.0f - top), IM_COL32_WHITE, ModalPanel::k_rounding,
+            isCut ? ImDrawFlags_RoundCornersTopLeft : ImDrawFlags_RoundCornersTop);
+        if (isCut)
+        {
+            constexpr ImU32 k_clear = k_bannerColor & ~IM_COL32_A_MASK;
+            dl->AddRectFilledMultiColor(ImVec2(imageMax.x - imageWidth * 0.11f, min.y), imageMax,
+                k_clear, k_bannerColor, k_bannerColor, k_clear);
+        }
     }
     else
     {
-        dl->AddRectFilled(min, max, IM_COL32(30, 70, 48, 255), ModalPanel::k_rounding, ImDrawFlags_RoundCornersTop);
         dl->AddText(ImGui::GetFont(), 40.0f,
             ImVec2(min.x + k_padding, min.y + height * 0.5f - 20.0f), IM_COL32(240, 244, 226, 255), "Pistachio");
     }
@@ -201,22 +231,13 @@ void StartupSplash::render(const State& state, const Actions& actions)
 {
     if (!m_open) return;
 
+    // As big as fits, and the same for both tabs.
     const ImVec2 areaSize = ModalPanel::area().size;
-    const float lineHeight = ImGui::GetTextLineHeight();
-    // Tabs, folder field and status line, then heading and the lists.
-    const float workspacesHeight = (lineHeight + 12.0f) + (6.0f + lineHeight) + 18.0f
-        + (lineHeight + 6.0f) + k_rowHeight * (float)k_maxRecentShown
-        + (6.0f + lineHeight);
+    const ImVec2 panelSize(std::floor(areaSize.x - k_margin * 2.0f), std::floor(areaSize.y - k_margin * 2.0f));
+    const float width = panelSize.x;
     const float aroundTab = k_tabsHeight + k_padding * 2.0f;
-    const float width = std::min(k_width, areaSize.x - k_margin * 2.0f);
-    const float fullBanner = std::clamp(
-        areaSize.y - k_margin * 2.0f - aroundTab - workspacesHeight, k_minBannerHeight, width / k_bannerAspect);
-
-    // The same size for both tabs. The repositories need more of it, and in a
-    // small window only the top of the banner is left.
-    const ImVec2 panelSize(width, fullBanner + aroundTab + workspacesHeight);
-    const float bannerHeight = m_tab == Tab::Workspaces ? fullBanner
-        : std::clamp(panelSize.y - aroundTab - k_repositoriesHeight, k_closeSize + 16.0f, k_minBannerHeight);
+    const float bannerHeight = std::floor(std::clamp(
+        std::min(panelSize.y * 0.28f, panelSize.y - aroundTab - k_minTabHeight), k_minBannerHeight, k_maxBannerHeight));
 
     // Filled in while drawing, run at the end.
     std::function<void()> action;
@@ -238,9 +259,10 @@ void StartupSplash::render(const State& state, const Actions& actions)
     drawTabs(state);
 
     const ImVec2 tabMin(left, panelMin.y + bannerHeight + k_tabsHeight + k_padding);
+    const ImVec2 tabSize(contentWidth, panelMax.y - k_padding - tabMin.y);
     if (shownTab == Tab::Repositories)
-        actions.drawRepositories(tabMin, ImVec2(contentWidth, panelMax.y - k_padding - tabMin.y));
-    else if (auto clicked = drawWorkspaces(state, actions, tabMin, contentWidth))
+        actions.drawRepositories(tabMin, tabSize);
+    else if (auto clicked = drawWorkspaces(state, actions, tabMin, tabSize))
         action = std::move(clicked);
 
     panel.end();
@@ -252,29 +274,41 @@ void StartupSplash::render(const State& state, const Actions& actions)
     }
 }
 
-std::function<void()> StartupSplash::drawWorkspaces(const State& state, const Actions& actions, ImVec2 topLeft, float contentWidth)
+// New, open and the STL folder on the left, the recent files on the right.
+std::function<void()> StartupSplash::drawWorkspaces(const State& state, const Actions& actions, ImVec2 topLeft, ImVec2 size)
 {
     std::function<void()> action;
 
-    static const std::vector<std::string> k_none;
-    const std::vector<std::string>& recent = state.recentPaths ? *state.recentPaths : k_none;
+    constexpr float k_columnGap = 40.0f;
+    const float leftWidth = std::floor(std::clamp(size.x * 0.34f, 260.0f, 520.0f));
+    const float right = topLeft.x + leftWidth + k_columnGap;
+    const float rightWidth = size.x - leftWidth - k_columnGap;
     const float lineHeight = ImGui::GetTextLineHeight();
-    const float frameHeight = lineHeight + 12.0f;
-    const float left = topLeft.x;
-    float y = topLeft.y;
 
-    ImGui::SetCursorScreenPos(ImVec2(left, y + 6.0f));
-    ImGui::TextUnformatted("STL folder");
+    // Not until the library is there: a workspace's parts come from it.
+    const bool canOpen = !state.scanning;
 
-    constexpr float k_labelWidth = 84.0f;
-    constexpr float k_browseWidth = 76.0f;
-    constexpr float k_scanWidth = 64.0f;
-    ImGui::SetCursorScreenPos(ImVec2(left + k_labelWidth, y));
+    // ---- Workspace ----
+    float y = heading("Workspace", topLeft);
+    ImGui::SetCursorScreenPos(ImVec2(topLeft.x, y));
+    if (card("##new", ICON_FA_FILE, "New", "Start with an empty build plate", leftWidth, canOpen))
+        action = [this, &actions]() { if (actions.newWorkspace()) close(); };
+    y += k_cardHeight + k_cardGap;
+    ImGui::SetCursorScreenPos(ImVec2(topLeft.x, y));
+    if (card("##open", ICON_FA_FOLDER_OPEN, "Open...", "Choose a workspace file", leftWidth, canOpen))
+        action = [this, &actions]() { if (actions.openWorkspace()) close(); };
+    y += k_cardHeight + k_padding;
+
+    // ---- STL folder ----
+    y = heading("STL folder", ImVec2(topLeft.x, y));
+    ImGui::SetCursorScreenPos(ImVec2(topLeft.x, y));
     if (state.scanning) ImGui::BeginDisabled();
-    ImGui::SetNextItemWidth(contentWidth - k_labelWidth - k_browseWidth - k_scanWidth - 16.0f);
+    ImGui::SetNextItemWidth(leftWidth);
     const bool entered = ImGui::InputText("##folder", m_folder, sizeof(m_folder), ImGuiInputTextFlags_EnterReturnsTrue);
-    ImGui::SameLine();
-    if (ImGui::Button("Browse...", ImVec2(k_browseWidth, 0.0f)))
+    y += ImGui::GetFrameHeight() + 8.0f;
+    ImGui::SetCursorScreenPos(ImVec2(topLeft.x, y));
+    const ImVec2 buttonSize((leftWidth - 8.0f) * 0.5f, 0.0f);
+    if (ImGui::Button("Browse...", buttonSize))
         action = [this, &actions]()
         {
             if (const auto folder = actions.browseFolder())
@@ -283,63 +317,48 @@ std::function<void()> StartupSplash::drawWorkspaces(const State& state, const Ac
                 actions.scanFolder(m_folder);
             }
         };
-    ImGui::SameLine();
-    if (ImGui::Button("Scan", ImVec2(k_scanWidth, 0.0f)) || entered)
+    ImGui::SameLine(0.0f, 8.0f);
+    if (ImGui::Button("Scan", buttonSize) || entered)
         action = [this, &actions]() { actions.scanFolder(m_folder); };
     if (state.scanning) ImGui::EndDisabled();
-    y += frameHeight + 6.0f;
+    y += ImGui::GetFrameHeight() + 8.0f;
 
-    ImGui::SetCursorScreenPos(ImVec2(left + k_labelWidth, y));
-    ImGui::PushStyleColor(ImGuiCol_Text,
-        state.libraryFailed ? k_errorColor : ImGui::GetColorU32(ImGuiCol_TextDisabled));
-    ImGui::TextUnformatted(state.libraryStatus.c_str());
-    ImGui::PopStyleColor();
-    y += lineHeight + 18.0f;
+    const auto wrapped = [&](const std::string& text, ImU32 color)
+        {
+            ImGui::SetCursorScreenPos(ImVec2(topLeft.x, y));
+            ImGui::PushStyleColor(ImGuiCol_Text, color);
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + leftWidth);
+            ImGui::TextUnformatted(text.c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::PopStyleColor();
+            y = ImGui::GetItemRectMax().y + 8.0f;
+        };
+    wrapped(state.libraryStatus, state.libraryFailed ? k_errorColor : ImGui::GetColorU32(ImGuiCol_TextDisabled));
+    const std::string& message = m_message.empty() ? state.gitProblem : m_message;
+    if (!message.empty()) wrapped(message, k_errorColor);
 
-    // ---- Workspaces ----
-    // Not until the library is there: a workspace's parts come from it.
-    const bool canOpen = !state.scanning;
-    const float columnWidth = (contentWidth - k_padding) * 0.5f;
-    const float right = left + columnWidth + k_padding;
-
-    ImGui::SetCursorScreenPos(ImVec2(left, y));
-    ImGui::TextDisabled("Workspace");
-    ImGui::SetCursorScreenPos(ImVec2(right, y));
-    ImGui::TextDisabled("Recent Files");
-    y += lineHeight + 6.0f;
-
-    ImGui::SetCursorScreenPos(ImVec2(left - 6.0f, y));
-    if (listRow("##new", ICON_FA_FILE, "New", columnWidth, canOpen))
-        action = [this, &actions]() { if (actions.newWorkspace()) close(); };
-    ImGui::SetCursorScreenPos(ImVec2(left - 6.0f, y + k_rowHeight));
-    if (listRow("##open", ICON_FA_FOLDER_OPEN, "Open...", columnWidth, canOpen))
-        action = [this, &actions]() { if (actions.openWorkspace()) close(); };
-
+    // ---- Recent files ----
+    // As many as fit.
+    static const std::vector<std::string> k_none;
+    const std::vector<std::string>& recent = state.recentPaths ? *state.recentPaths : k_none;
+    y = heading("Recent files", ImVec2(right, topLeft.y));
     if (recent.empty())
     {
-        ImGui::SetCursorScreenPos(ImVec2(right, y + (k_rowHeight - lineHeight) * 0.5f));
-        ImGui::TextDisabled("No recent files");
+        ImGui::SetCursorScreenPos(ImVec2(right, y + (k_cardHeight - lineHeight) * 0.5f));
+        ImGui::TextDisabled("Workspaces that you open or save appear here");
     }
-    for (std::size_t i = 0; i < recent.size() && i < k_maxRecentShown; ++i)
+    for (std::size_t i = 0; i < recent.size() && y + k_cardHeight <= topLeft.y + size.y; ++i)
     {
         const std::string& path = recent[i];
+        const std::filesystem::path file = std::filesystem::u8path(path);
         ImGui::PushID((int)i);
-        ImGui::SetCursorScreenPos(ImVec2(right - 6.0f, y + k_rowHeight * (float)i));
-        if (listRow("##recent", ICON_FA_FILE_ALT, std::filesystem::u8path(path).filename().u8string(), columnWidth + 6.0f, canOpen))
+        ImGui::SetCursorScreenPos(ImVec2(right, y));
+        if (card("##recent", ICON_FA_FILE_ALT, file.filename().u8string(), file.parent_path().u8string(), rightWidth, canOpen))
             action = [this, &actions, path]() { if (actions.openRecent(path)) close(); };
-        if (ImGui::IsItemHovered())
+        if (ImGui::IsItemHovered() && ImGui::CalcTextSize(path.c_str()).x > rightWidth - 62.0f)
             ImGui::SetTooltip("%s", path.c_str());
         ImGui::PopID();
-    }
-    y += k_rowHeight * (float)k_maxRecentShown + 6.0f;
-
-    const std::string& message = m_message.empty() ? state.gitProblem : m_message;
-    if (!message.empty())
-    {
-        ImGui::SetCursorScreenPos(ImVec2(left, y));
-        ImGui::PushStyleColor(ImGuiCol_Text, k_errorColor);
-        ImGui::TextUnformatted(message.c_str());
-        ImGui::PopStyleColor();
+        y += k_cardHeight + k_cardGap;
     }
 
     return action;

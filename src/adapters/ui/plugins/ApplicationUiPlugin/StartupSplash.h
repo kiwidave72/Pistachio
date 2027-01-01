@@ -9,8 +9,9 @@
 
 // Panel shown over the workspace at startup: a banner, and tabs for the
 // workspaces (STL folder, new, open and recent files) and the git
-// repositories. Modal: the rest of the app is blocked
-// until a workspace is picked or the X is clicked.
+// repositories. It fills the app window between the title and status bars.
+// Modal: the rest of the app is blocked until a workspace is picked or the X is
+// clicked.
 //
 // Only draws and reports what was clicked; the plugin owns the settings, the
 // library scan and the workspaces. All strings are UTF-8.
@@ -23,7 +24,7 @@ public:
     {
         bool        scanning = false;        // library scan running
         bool        libraryFailed = false;   // last scan failed
-        std::string libraryStatus;           // line under the folder field
+        std::string libraryStatus;           // under the folder field
         const std::vector<std::string>* recentPaths = nullptr;
         std::string gitProblem;              // why git can't be used, or empty
         int newCommits = 0;                  // that can be pulled, in all repositories
@@ -56,14 +57,12 @@ public:
     void render(const State& state, const Actions& actions);
 
 private:
-    static constexpr std::size_t k_maxRecentShown = 5;
-
     void setFolder(const std::string& folder);
     void loadBanner();
     void drawBanner(float width, float height);
     void drawTabs(const State& state);
     // Returns what was clicked, if anything.
-    std::function<void()> drawWorkspaces(const State& state, const Actions& actions, ImVec2 topLeft, float width);
+    std::function<void()> drawWorkspaces(const State& state, const Actions& actions, ImVec2 topLeft, ImVec2 size);
 
     bool         m_open = false;
     Tab          m_tab = Tab::Workspaces;
