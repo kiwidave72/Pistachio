@@ -304,15 +304,6 @@ namespace adapters {
     {
         // ⚠️ DO NOT touch ImGuiIO.Fonts here
 
-        // Global keyboard shortcuts
-        ImGuiIO& io = ImGui::GetIO();
-        if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S)) {
-            // Ctrl+S: Save sketch document
-            if (m_app && m_app->getSketchDocument()) {
-                m_app->saveSketchDocument("test.pistachio.json");
-            }
-        }
-
         // Sync view visibility every frame so the "Views" menu (which updates the
         // shared config store) can re-open windows after the user closes them via
         // the window close button (X).

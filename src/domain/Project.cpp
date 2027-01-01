@@ -35,5 +35,11 @@ namespace domain::v1
         projectFolders = buildFolders(*scan.root, nextId, cache);
     }
 
+    void Project::addScanResult(const adapters::scanning::ScanResult& scan, domain::v1::ModelCache& cache, int& nextId)
+    {
+        if (!scan.root) return;
+        for (ProjectFolder& folder : buildFolders(*scan.root, nextId, cache)) projectFolders.push_back(std::move(folder));
+    }
+
 
 }

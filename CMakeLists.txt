@@ -360,6 +360,7 @@ add_library(pistachio_core SHARED
     src/adapters/loaders/StlLoaderAdapter.cpp
     src/adapters/loaders/ThreeMfReader.cpp
 
+    src/adapters/process/ProcessRunner.cpp
     src/adapters/scanning/FolderScanner.cpp
 
     ${OCC_SOURCES}
@@ -710,6 +711,7 @@ endforeach()
 add_library(pistachio_application SHARED
     src/adapters/plugins/ApplicationPlugin/ApplicationPlugin.cpp
     src/adapters/plugins/ApplicationPlugin/BuildPlateModels.cpp
+    src/adapters/plugins/ApplicationPlugin/FormerStlFolder.cpp
     src/adapters/plugins/ApplicationPlugin/MeshLodService.cpp
     src/adapters/plugins/ApplicationPlugin/MeshSimplifier.cpp
     src/adapters/plugins/ApplicationPlugin/ModelInstanceFactory.cpp
@@ -717,6 +719,8 @@ add_library(pistachio_application SHARED
     src/adapters/plugins/ApplicationPlugin/PlateArranger.cpp
     src/adapters/plugins/ApplicationPlugin/PrinterSettings.cpp
     src/adapters/plugins/ApplicationPlugin/RecentWorkspaces.cpp
+    src/adapters/plugins/ApplicationPlugin/RepositoryList.cpp
+    src/adapters/plugins/ApplicationPlugin/RepositoryService.cpp
     src/adapters/plugins/ApplicationPlugin/SelectionManager.cpp
     src/adapters/plugins/ApplicationPlugin/SliceService.cpp
     src/adapters/plugins/ApplicationPlugin/StlLibrary.cpp
@@ -749,7 +753,6 @@ endforeach()
 # -------------------------
 add_library(pistachio_prusa SHARED
     src/adapters/plugins/PrusaSlicerPlugin/PlateStl.cpp
-    src/adapters/plugins/PrusaSlicerPlugin/ProcessRunner.cpp
     src/adapters/plugins/PrusaSlicerPlugin/PrusaSettings.cpp
     src/adapters/plugins/PrusaSlicerPlugin/PrusaSlicer.cpp
     src/adapters/plugins/PrusaSlicerPlugin/PrusaSlicerPlugin.cpp
@@ -766,6 +769,33 @@ target_link_libraries(pistachio_prusa PRIVATE
 foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
     string(TOUPPER "${cfg}" CFGU)
     set_target_properties(pistachio_prusa PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/services"
+        LIBRARY_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/services"
+        ARCHIVE_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/lib/${cfg}"
+    )
+endforeach()
+
+# -------------------------
+# pistachio_git (GitPlugin, IServiceModule)
+# Runs git, which is a separate program. Must not link imgui or OpenGL.
+# -------------------------
+add_library(pistachio_git SHARED
+    src/adapters/plugins/GitPlugin/GitClient.cpp
+    src/adapters/plugins/GitPlugin/GitPlugin.cpp
+    src/adapters/plugins/GitPlugin/GitRun.cpp
+)
+
+target_include_directories(pistachio_git PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_link_libraries(pistachio_git PRIVATE
+    pistachio_core
+)
+
+foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
+    string(TOUPPER "${cfg}" CFGU)
+    set_target_properties(pistachio_git PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/services"
         LIBRARY_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/services"
         ARCHIVE_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/lib/${cfg}"
@@ -904,6 +934,8 @@ add_library(pistachio_application_ui SHARED
     src/adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/PlateCycler.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/ProfilePanel.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/ReadmeText.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/RepositoriesTab.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/StartupSplash.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/StlPreviewRenderer.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.cpp

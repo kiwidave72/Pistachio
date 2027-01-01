@@ -23,21 +23,9 @@
 //   ImGui's native docked-window switcher and closed this overlay,
 //   not a "Ctrl in general" problem -- ImGui specifically reserves
 //   Ctrl+TAB, not Ctrl+other-keys.
-// - Alt+` (backtick), then Ctrl+PageDown as a stopgap: ImGuiHost.cpp
-//   uses ImGui's legacy io.KeyMap[]/io.KeysDown[] input scheme and
-//   originally only mapped a specific, limited set of keys (Tab,
-//   arrows, PageUp/Down, Home/End, Insert/Delete, Backspace, Space,
-//   Enter, Escape, KeyPadEnter, A/C/V/X/Y/Z) -- IsKeyDown() for any
-//   unmapped key (Alt, backtick, Q, ...) always returned false
-//   regardless of what was physically pressed, so PageDown was used
-//   as a working substitute until Ctrl+Q was specifically requested.
-// Landed on Ctrl+Q: io.KeyMap[ImGuiKey_Q] = GLFW_KEY_Q was added to
-// ImGuiHost.cpp (same pattern as the existing A/C/V/X/Y/Z entries)
-// so Q registers properly instead of picking around the gap again.
-// io.KeyCtrl (a separate legacy "is some Ctrl held" boolean,
-// correctly maintained by ImGuiHost.cpp's callback) is used for the
-// modifier since ImGuiKey_LeftCtrl/RightCtrl have the same
-// io.KeyMap[] gap Alt did.
+// - Alt+` (backtick), then Ctrl+PageDown as a stopgap: ImGuiHost did not
+//   pass on every key at that time.
+// Landed on Ctrl+Q.
 //
 // Scoped to editable_scene: if the multi-plate view is active (or
 // becomes active mid-hold), this does nothing and the overlay stays

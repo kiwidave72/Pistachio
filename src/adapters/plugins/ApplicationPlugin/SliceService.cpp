@@ -30,7 +30,9 @@ std::string SliceService::whyNot(const domain::v1::WorkspaceStore& store, const 
                     const auto& parts = plate->modelInstances;
                     if (!plate->visible)
                         reason = "Nothing to slice, because " + plate->name + " is hidden";
-                    else if (!parts.empty() && std::none_of(parts.begin(), parts.end(), showsSomething))
+                    else if (parts.empty())
+                        reason = "Nothing to slice, because " + plate->name + " has no parts";
+                    else if (std::none_of(parts.begin(), parts.end(), showsSomething))
                         reason = "Nothing to slice, because every part on " + plate->name + " is hidden";
                     else
                         reason.clear();

@@ -1,8 +1,8 @@
 #include "adapters/plugins/PrusaSlicerPlugin/PrusaSlicer.h"
 
 #include "adapters/plugins/PrusaSlicerPlugin/PlateStl.h"
-#include "adapters/plugins/PrusaSlicerPlugin/ProcessRunner.h"
 #include "adapters/plugins/PrusaSlicerPlugin/PrusaSettings.h"
+#include "adapters/process/ProcessRunner.h"
 #include "ports/ProjectProfiles.h"
 
 #include <chrono>
@@ -58,7 +58,10 @@ namespace {
     void runPrusa(const fs::path& program, const std::vector<std::string>& arguments, const fs::path& output,
         const fs::path& log)
     {
-        const prusa::ProcessResult result = prusa::runProcess(program, arguments, log, k_timeout);
+        adapters::process::ProcessOptions options;
+        options.logFile = log;
+        options.timeout = k_timeout;
+        const adapters::process::ProcessResult result = adapters::process::runProcess(program, arguments, options);
         if (!result.started) throw std::runtime_error("could not start " + program.u8string());
 
         std::string problem;

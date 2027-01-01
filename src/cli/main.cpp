@@ -76,7 +76,8 @@ namespace {
         "                       The line width follows from it\n"
         "  --layer-height <mm>  Height of every layer, instead of the ones in the settings\n"
         "  --prusaslicer <exe>  PrusaSlicer.exe to use instead of the one in the settings\n"
-        "  --library <folder>   STL folder to use instead of the one in the settings\n"
+        "  --library <folder>   Folder to find parts in, instead of the repositories and\n"
+        "                       folders on the list of the app\n"
         "  --verbose            Show the log\n"
         "  --help               Show this text\n";
 
@@ -452,10 +453,8 @@ namespace {
         auto& library = require<ports::IStlLibrary>(services, "STL library");
         auto& workspaces = require<ports::IWorkspaceService>(services, "workspace service");
 
-        // Workspaces find their parts in the library. The folder is only set
-        // for this run: IStlLibrary::setFolder() would save it.
-        if (!options.library.empty())
-            app.config().set("slicer.library", "folder", std::filesystem::path(options.library).u8string());
+        // Workspaces find their parts in the library.
+        if (!options.library.empty()) library.useOnly(std::filesystem::path(options.library).u8string());
         if (!options.prusaSlicer.empty())
             app.config().set("slicer.prusa", "executable", std::filesystem::path(options.prusaSlicer).u8string());
         const ports::ExternalSettings abSettings =
@@ -470,8 +469,11 @@ namespace {
         library.scan();
         finishTasks(app.taskRunner(), reporter);
         if (library.status().failed)
-            throw std::runtime_error("could not scan the STL folder " + library.folder());
-        fprintf(out, "STL library: %d file(s) in %s\n", library.status().fileCount, library.folder().c_str());
+            throw std::runtime_error(options.library.empty()
+                ? std::string("could not scan the folders in pistachio.library.json") : "could not scan the folder " + options.library);
+        fprintf(out, "STL library: %d file(s)\n", library.status().fileCount);
+        for (const auto& folder : library.folders())
+            fprintf(out, "  %d in %s\n", folder.totalAssetCount(), folder.folderLocation.c_str());
 
         if (!workspaces.load(store, options.workspace))
             throw std::runtime_error("could not open the workspace " + options.workspace);

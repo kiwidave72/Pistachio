@@ -76,6 +76,7 @@ namespace adapters::scanning {
             writeStr(f, sf.filename);
             writeStr(f, sf.fullPath);
             f.write((char*)&sf.fileSizeBytes, sizeof(sf.fileSizeBytes));
+            f.write((char*)&sf.lastWriteTime, sizeof(sf.lastWriteTime));
             writeStr(f, sf.fileHash);
         }
         static ScanFile readFile(std::ifstream& f)
@@ -85,6 +86,7 @@ namespace adapters::scanning {
             sf.filename = readStr(f);
             sf.fullPath = readStr(f);
             f.read((char*)&sf.fileSizeBytes, sizeof(sf.fileSizeBytes));
+            f.read((char*)&sf.lastWriteTime, sizeof(sf.lastWriteTime));
             sf.fileHash = readStr(f);
             return sf;
         }
@@ -122,7 +124,7 @@ namespace adapters::scanning {
         }
 
         static constexpr uint32_t kMagic = 0x53434E31; // "SCN1"
-        static constexpr uint32_t kVersion = 1;
+        static constexpr uint32_t kVersion = 2;   // 2 has the time of each file
 
         static void saveCache(const std::string& path, const ScanResult& r)
         {
@@ -161,14 +163,11 @@ namespace adapters::scanning {
 
             std::function<void(const std::shared_ptr<ScanFolder>&)> walk =
                 [&](const std::shared_ptr<ScanFolder>& folder) {
-                for (auto& sf : folder->files) {
-                    std::error_code ec;
-                    auto mtime = std::filesystem::last_write_time(sf.fullPath, ec);
-                    if (ec) continue; // file gone/moved since cache was written
-                    out[sf.fullPath] = { sf.fileSizeBytes,
-                                          mtime.time_since_epoch().count(),
-                                          sf.fileHash };
-                }
+                // As it was when the hash was made, so that a file that changed
+                // since then is hashed again, also if it has the same size.
+                for (auto& sf : folder->files)
+                    if (sf.lastWriteTime != 0)
+                        out[sf.fullPath] = { sf.fileSizeBytes, sf.lastWriteTime, sf.fileHash };
                 for (auto& sub : folder->subFolders) walk(sub);
                 };
             walk(cached.root);

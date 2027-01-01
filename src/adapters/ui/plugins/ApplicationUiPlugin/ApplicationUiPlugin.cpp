@@ -8,6 +8,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/PlateCycler.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/ProfilePanel.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/RepositoriesTab.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/StartupSplash.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
 #include "rootstock/ui/UiModuleApi.h"
@@ -54,6 +55,7 @@ namespace {
             , profile(ctx, actions, host)
             , viewport(ctx, views, actions, parts, profile, registry, host)
             , cycler(ctx, views)
+            , repositories(ctx, [this]() { return actions.browseFolder(L"Choose a Folder"); })
         {
         }
 
@@ -66,6 +68,7 @@ namespace {
         ProfilePanel profile;
         BuildPlateViewport viewport;
         PlateCycler cycler;
+        RepositoriesTab repositories;
     };
 
 }
@@ -102,7 +105,8 @@ public:
         }
 
         ctx.library()->scan();
-        m_ui->splash.open(ctx.library()->folder());
+        ctx.repositories()->start();
+        m_ui->splash.open();
 
         printf("[ApplicationUi] onLoad done\n");
     }
@@ -191,12 +195,15 @@ private:
             nullptr,
             [this]() { return m_ui->views.ready() && !m_ui->ctx.recentWorkspaces()->paths().empty(); });
 
+        file->addItem("repositories", "Repositories...", 20,
+            [this]() { m_ui->splash.open(StartupSplash::Tab::Repositories); });
+
         m_registry->contributeMenu(k_pluginId, "Views", 200)->addToggle(
             "build_volume", "Build Volume", 10, m_ui->views.buildVolumeShown());
 
         m_registry->contributeMenu(k_pluginId, "Help", 900)->addItem(
             "splash_screen", "Splash Screen", 10,
-            [this]() { m_ui->splash.open(m_ui->ctx.library()->folder()); });
+            [this]() { m_ui->splash.open(); });
 
         auto* slicer = m_registry->contributeMenu(k_pluginId, "Slicer", 300);
         // The shortcut text is only a label, see handleShortcuts().
@@ -205,18 +212,11 @@ private:
     }
 
     // Menus show a shortcut but do not run it, so the keys are checked here.
-    // ImGuiHost's key callback fills io.KeysDown[] by GLFW key code, and keeps
-    // io.KeyCtrl and io.KeyShift up to date. S is read from KeysDown[] because
-    // it is not in io.KeyMap[]: mapping it would also wake the old Ctrl+S
-    // handler in ImGuiAdapter.
     void handleShortcuts()
     {
         const ImGuiIO& io = ImGui::GetIO();
-        const bool sliceKeysDown = io.KeyCtrl && io.KeyShift && io.KeysDown[GLFW_KEY_S];
-        const bool slicePressed = sliceKeysDown && !m_sliceKeysWereDown;
-        m_sliceKeysWereDown = sliceKeysDown;
-
-        if (slicePressed && !io.WantTextInput)
+        // Once, however long the keys are held.
+        if (io.KeyCtrl && io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_S, false) && !io.WantTextInput)
             m_ui->actions.slice();
     }
 
@@ -297,9 +297,11 @@ private:
     {
         const ports::IStlLibrary::Status status = m_ui->ctx.library()->status();
         if (status.scanning) return "Scanning for STL, STEP and 3MF files...";
-        if (status.failed) return "Could not scan this folder, check that it exists";
-        if (status.fileCount == 0) return "No STL, STEP or 3MF files in this folder";
-        return std::to_string(status.fileCount) + (status.fileCount == 1 ? " file found" : " files found");
+        const std::size_t places = m_ui->ctx.repositories()->repositories().size();
+        if (places == 0 && status.fileCount == 0) return "Add a git repository or a folder";
+        if (status.fileCount == 0) return "No STL, STEP or 3MF files found";
+        return std::to_string(status.fileCount) + (status.fileCount == 1 ? " file" : " files")
+            + " in " + std::to_string(places) + (places == 1 ? " place" : " places");
     }
 
     void renderSplash()
@@ -314,23 +316,18 @@ private:
         state.libraryFailed = library->status().failed;
         state.libraryStatus = libraryStatusText();
         state.recentPaths = &recentPaths;
+        state.gitProblem = m_ui->ctx.repositories()->git().problem;
+        if (!state.gitProblem.empty()) state.gitProblem += ", see the Repositories tab";
+        for (const auto& info : m_ui->ctx.repositories()->repositories()) state.newCommits += info.status.behind;
 
         StartupSplash::Actions actions;
-        actions.scanFolder = [this, library](const std::string& folder)
-            {
-                if (!library->setFolder(folder))
-                {
-                    m_ui->splash.setMessage("That STL folder does not exist, the setting was not changed");
-                    return;
-                }
-                library->scan();
-            };
-        actions.browseFolder = [this]() { return m_ui->actions.browseStlFolder(); };
         actions.newWorkspace = [this]() { m_ui->actions.newWorkspace(); return true; };
         actions.openWorkspace = [this]() { return m_ui->actions.openWorkspaceDialog(); };
         actions.openRecent = [this](const std::string& path) { return m_ui->actions.openRecentWorkspace(path); };
+        actions.drawRepositories = [this](ImVec2 topLeft, ImVec2 size) { m_ui->repositories.render(topLeft, size); };
 
         m_ui->splash.render(state, actions);
+        m_ui->repositories.runAction();
     }
 
     // Null if pistachio_application is missing.
@@ -339,7 +336,6 @@ private:
     ports::ITaskProgressReporter* m_taskReporter = nullptr;
     ports::EventSubscriptions m_subscriptions;
     int m_frameCount = 0;
-    bool m_sliceKeysWereDown = false;   // so that holding the keys slices once
 };
 
 // -----------------------------------------------------------------------

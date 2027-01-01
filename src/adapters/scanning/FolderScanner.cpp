@@ -1,4 +1,5 @@
 #include "FolderScanner.h"
+#include "core/PathEncoding.h"
 #include <fstream>
 #include <algorithm>
 #include <cctype>
@@ -139,6 +140,12 @@ namespace adapters::scanning {
 
             const fs::path& p = entry.path();
 
+            // Everything here takes paths in the system encoding. Repositories
+            // can have names with characters that it does not have.
+            if (!core::toSystemPath(p.u8string())) continue;
+            // Not always marked as hidden on Windows.
+            if (p.filename() == ".git") continue;
+
             // Skip hidden entries unless requested
             if (!options.includeHidden && isHidden(p))
                 continue;
@@ -166,11 +173,12 @@ namespace adapters::scanning {
                 // since last scan). Falls back to a real hash if hashLookup is
                 // unset or returns empty (new/modified file).
                 std::string cachedHash;
-                if (options.hashLookup)
+                const auto mtime = fs::last_write_time(p, ec);
+                if (!ec)
                 {
-                    auto mtime = fs::last_write_time(p, ec);
-                    if (!ec)
-                        cachedHash = options.hashLookup(p, sz, mtime.time_since_epoch().count());
+                    file.lastWriteTime = mtime.time_since_epoch().count();
+                    if (options.hashLookup)
+                        cachedHash = options.hashLookup(p, sz, file.lastWriteTime);
                 }
                 file.fileHash = !cachedHash.empty() ? cachedHash : hashFile(p);
 

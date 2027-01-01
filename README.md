@@ -18,7 +18,7 @@ The design documents are in the [docs](docs) folder. Start with [Pistachio-Desig
 | [Pistachio-Settings](docs/Pistachio-Settings.md) | Which slicing settings we support, next to PrusaSlicer's, and which ones a first print needs |
 | [Pistachio-Automation](docs/Pistachio-Automation.md) | Proposed: automatic tests, an MCP server and querying several running apps |
 | [Pistachio-ABTesting](docs/Pistachio-ABTesting.md) | Comparing our toolpaths with PrusaSlicer's |
-| [Pistachio-Library](docs/Pistachio-Library.md) | Plan: parts from several git repositories, in place of one STL folder |
+| [Pistachio-Library](docs/Pistachio-Library.md) | Parts from several git repositories: what is built, and what comes next |
 | [Pistachio-Twin](docs/Pistachio-Twin.md) | Plan: a digital twin of your real printer in OpenUSD, which the printer profile is made from |
 | [Pistachio-Manifold](docs/Pistachio-Manifold.md) | Plan: slicing with Manifold, a planar, non-planar and 5-axis slicer |
 | [Pistachio-Toolpath](docs/Pistachio-Toolpath.md) | Plan: reading and showing 5-axis G-code |
@@ -67,9 +67,9 @@ For Visual Studio 2022, use `-G "Visual Studio 17 2022"`.
 ### Running
 
 - Start the app from the repo root. It finds `Assets` and `pistachio.config.json` relative to the current folder.
-- The STL library defaults to `../Voron-2/STLs`, so clone [Voron-2](https://github.com/VoronDesign/Voron-2) next to this repo, or pick another folder in the splash screen. It is saved as `slicer.library` / `folder` in `pistachio.config.json`. The app also runs without one.
+- Parts come from the git repositories and folders on the **Repositories** tab of the splash screen. A clone of [Voron-2](https://github.com/VoronDesign/Voron-2) next to this repo is put on that list by itself. The list is saved in `pistachio.library.json`. The app also runs without any.
 - `example-workspace.json` is a workspace to try with **Load**. It uses a part from Voron-2.
-- The splash screen shows at startup, with the STL folder and the recent workspaces. The rest of the app is blocked until you pick a workspace or close it with the X. Use **Help > Splash Screen** to get it back. Its banner is `Assets/Images/splash.png`.
+- The splash screen shows at startup, with the workspaces on one tab, and the [git repositories and folders](docs/Pistachio-Library.md) on the other. The rest of the app is blocked until you pick a workspace or close it with the X. Use **Help > Splash Screen** to get it back. Its banner is `Assets/Images/splash.png`.
 - The program icon, for the `.exe` and the taskbar, is `Assets/Icons/Pistachio.ico`. The logo in the title bar is a 48 pixel PNG of the same picture, stored as bytes in `PistachioIcon.embed`.
 - The title bar and the taskbar show the name of the open workspace file, such as "Pistachio - voron.json". A workspace that has never been saved shows only "Pistachio".
 - **File > Open G-code** shows the toolpaths of a G-code file from PrusaSlicer. It has to be a text file (`.gcode`), not `.bgcode`.
@@ -94,6 +94,10 @@ After pulling a version that uses a new library, run `build.ps1`, or `git submod
 ### 3MF files
 
 These work in every build, with nothing to install. Drag a `.3mf` file onto the build plate, as with STL files. What works and what doesn't is in [Pistachio-3MF](docs/Pistachio-3MF.md).
+
+### Git repositories
+
+To get parts from git repositories, install [Git for Windows](https://git-scm.com/downloads/win), version 2.25 or newer. Everything else works without it. Add the repositories on the **Repositories** tab of the splash screen, or with **File > Repositories...**. Pistachio only reads them, it never commits or pushes.
 
 ### STEP files
 
