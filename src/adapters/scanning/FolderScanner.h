@@ -31,6 +31,7 @@ namespace adapters::scanning {
         std::string filename;     // filename with extension   e.g. "benchy.stl"
         std::string fullPath;     // absolute path             e.g. "C:/Models/Boats/benchy.stl"
         uintmax_t   fileSizeBytes = 0;
+        int64_t     lastWriteTime = 0;   // epoch count, when the hash was made. 0 if unknown
         std::string fileHash;
 
         // Convenience

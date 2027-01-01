@@ -9,6 +9,7 @@
 #include "ports/IMeshLodService.h"
 #include "ports/INavigation.h"
 #include "ports/IRecentWorkspaces.h"
+#include "ports/IRepositoryService.h"
 #include "ports/ISliceService.h"
 #include "ports/IStlLibrary.h"
 #include "ports/IViewportRendererRegistry.h"
@@ -33,7 +34,7 @@ struct ApplicationContext
     bool isComplete() const
     {
         return workspace && modelCache && eventBus && config && renderers
-            && workspaces() && history() && library() && recentWorkspaces() && meshLod() && slicing()
+            && workspaces() && history() && library() && repositories() && recentWorkspaces() && meshLod() && slicing()
             && app.services().resolve<ports::INavigationService>();
     }
 
@@ -41,6 +42,7 @@ struct ApplicationContext
     ports::IWorkspaceService* workspaces() const { return app.services().resolve<ports::IWorkspaceService>(); }
     ports::IWorkspaceHistory* history() const { return app.services().resolve<ports::IWorkspaceHistory>(); }
     ports::IStlLibrary* library() const { return app.services().resolve<ports::IStlLibrary>(); }
+    ports::IRepositoryService* repositories() const { return app.services().resolve<ports::IRepositoryService>(); }
     ports::IRecentWorkspaces* recentWorkspaces() const { return app.services().resolve<ports::IRecentWorkspaces>(); }
     ports::IMeshLodService* meshLod() const { return app.services().resolve<ports::IMeshLodService>(); }
     ports::ISliceService* slicing() const { return app.services().resolve<ports::ISliceService>(); }

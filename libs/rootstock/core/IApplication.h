@@ -14,6 +14,10 @@
 
 namespace core {
 
+    // Published on the main thread when the app closes, before it waits for
+    // background work. Whoever started work that can take long should stop it.
+    inline constexpr const char* k_closing = "app.closing";
+
     class ServiceRegistry;
 
     class IApplication

@@ -273,6 +273,10 @@ namespace adapters::ui {
             ImGuiWindowFlags_NoCollapse |
             ImGuiWindowFlags_NoMove;   // anchored — don't let it be dragged off position
 
+        // Taking the focus would close a menu or list that is open.
+        if (ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
+            flags |= ImGuiWindowFlags_NoFocusOnAppearing;
+
         if (!ImGui::Begin(windowTitle.c_str(), p_open, flags))
         {
             ImGui::End(); return;

@@ -61,7 +61,7 @@ public:
     // says why it can't be sliced.
     void slice();
 
-    std::optional<std::string> browseStlFolder();
+    std::optional<std::string> browseFolder(const std::wstring& title);
 
     // What the last arrange did beyond the current plate, or what went wrong
     // with a drop. Empty if nothing.
