@@ -9,13 +9,16 @@ How Pistachio finds out which parts belong together, such as a toolhead and the 
 - A resolver that sees, with some degree of accuracy, when a part or a group of parts should align or mate with another, and transforms it into place.
 - It looks for common part names, sizes and the part tree.
 - Example: it sees that the AntHead CAD is a toolhead, and that it should replace the StealthChanger in the Voron 2.4 model. The big hint is the X linear rail and carriage that they share.
+- It finds all possible combinations. When another repository with another toolhead is added, that one is resolved too.
+- The user picks from the results what they would like to see in the assembly.
 - It does not belong on the build plate. The plate is for preparing prints.
 
 ## The plan in short
 
 - **Look for connectors, not for whole parts that look alike.** A connector is a place where parts are made to meet: a rail block, a hole pattern, a pin in a bushing.
 - **Names and the tree find candidates. Shape decides.** In the tested files, the exact position came from shapes. Names only said where to look.
-- **The result is a suggestion** with its reasons, which the user accepts. Only then is it saved.
+- **The result is a list of all combinations that fit**, each with its reasons. The user picks the ones to see in the assembly (**from Dave**), and only those are saved.
+- **Nothing is written for one toolhead.** A repository that is added later goes through the same steps.
 - **A short description per mod** says what shapes can't: what it is, and what it replaces.
 - **It gets its own assembly view.** It is the missing step between the [library](Pistachio-Library.md) and the [digital twin](Pistachio-Twin.md): the twin says which mods are on the printer, and the resolver says where they go.
 
@@ -41,7 +44,7 @@ Route 2, AntHead as one of the tools of the StealthChanger
       <-- three pins in bushings --> AntHead backplate <-- three screws --> AntHead
 ```
 
-Route 1 is what the example asks for, and gives a printer with one fixed toolhead. Route 2 keeps the tool changer. StealthChanger ships a backplate for AntHead, so both are real choices, and the resolver should show both.
+Route 1 is what the example asks for, and gives a printer with one fixed toolhead. Route 2 keeps the tool changer. StealthChanger ships a backplate for AntHead, so both are real choices, and the resolver shows both.
 
 | Mate | What matched | Result |
 | --- | --- | --- |
@@ -99,8 +102,8 @@ Kinds of connector to start with:
 5. **Pair connectors** of the same kind and size, one from each group. This is where most wrong pairs drop out.
 6. **Compute the transform** for each pair, including every turn that its symmetry allows.
 7. **Check each result** with things that were not used to find it: a second connector, the nozzle direction, belts, collisions.
-8. **Try chains** if there is no direct mate, or if another file offers one. Only groups that the user has in the library are used, and a chain has at most three steps.
-9. **Show the best routes**, each with its reasons.
+8. **Follow the chains**, such as rail, shuttle, backplate, toolhead, through everything in the library.
+9. **List every route that fits**, the best first, each with its reasons. See [All combinations](#all-combinations).
 
 The names in the tree set the order in which pairs are tried. A bad name makes the search slower, and does not hide a match.
 
@@ -113,6 +116,39 @@ The names in the tree set the order in which pairs are tried. A bad name makes t
 | Size and shape | Proves that it is the same part | Another brand or an older version of the same rail block is a slightly different shape |
 | Hole pattern | Works between parts that are not alike at all | Common patterns, symmetry |
 | Name of the repository and file | `Backplates/Anthead.step` in StealthChanger names the other side | Only there if the author thought of it |
+
+## All combinations
+
+**From Dave:** all possible combinations, also with toolheads from repositories that are added later.
+
+All groups and their connectors form a map: each group is a point, and each mate is a line between two of them. A combination is a path through the map, from the printer to a toolhead. With the three tested repositories:
+
+```text
+Voron X rail block --+-- Stealthburner                          (as in the file)
+                     +-- AntHead                                (route 1)
+                     +-- StealthChanger shuttle
+                            +-- AntHead backplate -- AntHead    (route 2)
+                            +-- other backplates -- their toolheads, when
+                                                    their repository is added
+```
+
+**When a repository is added, or changes after a pull:**
+
+1. Its CAD files are read and described in the background, with progress and **Cancel**. The user can leave out folders, because reading a big assembly takes minutes.
+2. Its connectors are compared with those of everything else in the library, and not only with the printer. So a new toolhead is also found to fit an old backplate, and a new backplate an old toolhead.
+3. New combinations are added to the list, with a notice such as "A4T fits in 2 ways". The assembly on the screen does not change.
+
+Mates that were found before stay. Only the new or changed groups are compared, so adding the tenth repository takes little longer than the second.
+
+**Keeping the list readable.** All combinations can be a lot: the AntHead file alone has 30 main bodies.
+
+- **One line for each way to connect**, such as "AntHead on StealthChanger". The variants (hot end length, logo, extruder) are choices inside that line, and are not multiplied with each other.
+- **Grouped by toolhead**, with a filter for the repository, the role and the confidence level.
+- **Impossible ones are left out**, such as two toolheads on the same block. They can be shown with the reason.
+- **A tool changer takes several toolheads.** Each tool is picked separately, so four tools are four choices and not every mix of them.
+- **A missing piece is named.** The StealthChanger backplates show which toolheads would fit, such as `A4T` and `XOL`, before their repository is there: "Add its repository to see it".
+
+**The limit:** a toolhead is found if it has a connector of a [known kind](#words), with real holes or parts in its CAD file. If it has something new, such as a magnetic coupling, the user picks the faces once. That is saved as a description, and the next file with the same connector is found.
 
 ## Confidence and accuracy
 
@@ -206,6 +242,7 @@ Shapes can show that something fits. They can't say that it should replace what 
 | Both sides: repository, commit, file and its hash, path in the tree, connector | To find them again. The [number of a nested part](Pistachio-STEP.md#saved-copies) can change with the reader, so the path and the shape are saved |
 | The transform, as position and quaternion | The assembly opens without running the resolver |
 | Confidence level, accuracy and the reasons | To see later why it is there |
+| The combination, as the list of its mates | To swap it for another one later |
 | Who decided: resolver, description or user | A choice of the user is never changed without asking |
 | What is switched off, and the chosen variant | So that it can be undone |
 
@@ -214,8 +251,10 @@ When a repository is updated, only mates whose file changed are checked again. I
 ## In the app
 
 - **An assembly view**, next to the plates and not on one. It has no bed limits, no Arrange and no slicing.
-- **Add to assembly...** on a file in the library. The new group appears in a see-through color at the best route, with the level, the accuracy, and a list such as "4 holes of 20 x 20 mm match, nozzle points down, 1 part overlaps".
-- **Accept**, **Next**, **Pick the faces myself** and **Reject**. Picking by hand uses the same connectors and is the way out when the resolver is wrong.
+- **Add to assembly...** on a file in the library shows only the combinations with that file. The new group appears in a see-through color at the best route, with the level, the accuracy, and a list such as "4 holes of 20 x 20 mm match, nozzle points down, 1 part overlaps".
+- **A list of combinations** (**from Dave**). Ticking one shows it in the assembly, and ticking another for the same place swaps it. Nothing else of the assembly changes.
+- **Compare:** two combinations on top of each other, or next to each other with the nozzle position and the parts that overlap.
+- **Accept**, **Pick the faces myself** and **Reject**. Picking by hand uses the same connectors and is the way out when the resolver is wrong.
 - **Replaced parts** are listed before accepting, each with a tickbox.
 - **To the plate:** the printed parts of an accepted mod can be sent to a build plate. There they are normal parts again, laid flat, and their place in the assembly is not used.
 
@@ -224,7 +263,8 @@ When a repository is updated, only mates whose file changed are checked again. I
 | Part | What it does |
 | --- | --- |
 | `domain::v1::Connector`, `Mate`, `Assembly` | Plain data, without OpenCASCADE types |
-| `ports::IMateResolver` | Takes two groups, returns routes with level, reasons and transform. Changes nothing |
+| `ports::IMateResolver` | Takes the printer and all groups in the library, returns every combination with level, reasons and transform. Changes nothing |
+| Mate index | The groups, connectors and mates that were found, saved next to the library, so that only new files are compared |
 | `ports::IPartFeatures` | Holes, pins, flat faces and shape of each nested part. `pistachio_step` fills it from true faces, and another source could do it from triangles |
 | `pistachio_mating` | Service plugin with the resolver, so that it also runs from `pistachio_cli` and in tests |
 | UI plugin | The assembly view |
@@ -248,19 +288,24 @@ When a repository is updated, only mates whose file changed are checked again. I
 ## Order of work
 
 1. **Features and transforms from the STEP reader**, saved with the copy. Also needed for better curves.
-2. **Resolver without a window:** `pistachio_cli --mate <file> --to <file>` prints the routes. Starts with the same part, rail blocks and hole patterns.
+2. **Resolver without a window:** `pistachio_cli --mate <file> --to <file>` prints every combination. Starts with the same part, rail blocks and hole patterns.
 3. **Solved examples:** the mates in this document first, then StealthChanger's other backplates, which each name the toolhead they fit, and pairs that must **not** match. Counting right and wrong answers gives the first honest number for how often it is right.
 4. **Descriptions** for Voron 2.4, StealthChanger and AntHead, with roles, variants and what is replaced.
-5. **Assembly view** with accept, next and picking by hand.
-6. **Chains**, then saving to the twin, and values for the printer profile.
+5. **Chains and the index** of the library, so that all combinations are found, also for a repository that is added later. Tested by adding a toolhead that nobody prepared for.
+6. **Assembly view** with the list, accepting and picking by hand. Then saving to the twin, and values for the printer profile.
 7. **STL files**, with holes guessed from triangles.
 
 Steps 1 to 3 show if the idea works before any window is built.
 
 ## Open questions
 
-- Should AntHead **replace** the StealthChanger (route 1, one toolhead), or be **mounted on it** (route 2, tool changer)? **Proposed:** show both, and let the user choose.
 - Dave's Voron 2.4 model with a StealthChanger: is there a file of that, or is it built from the separate ones? The file in the Voron repository does not have one.
 - Is the assembly file a step on the way to OpenUSD, or do we wait for the twin?
 - Who writes the descriptions of mods? The same question is open for the [twin](Pistachio-Twin.md#open-questions).
 - What should the assembly view be called?
+
+### Answered
+
+| Question | Answer |
+| --- | --- |
+| Should AntHead replace the StealthChanger, or be mounted on it? | Both. All possible combinations are found, and the user picks what to see in the assembly (**from Dave**) |
