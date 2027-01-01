@@ -67,9 +67,9 @@ For Visual Studio 2022, use `-G "Visual Studio 17 2022"`.
 ### Running
 
 - Start the app from the repo root. It finds `Assets` and `pistachio.config.json` relative to the current folder.
-- The STL library defaults to `../Voron-2/STLs`, so clone [Voron-2](https://github.com/VoronDesign/Voron-2) next to this repo, or pick another folder in the splash screen. It is saved as `slicer.library` / `folder` in `pistachio.config.json`. The app also runs without one.
+- Parts come from the git repositories and folders on the **Repositories** tab of the splash screen. A clone of [Voron-2](https://github.com/VoronDesign/Voron-2) next to this repo is put on that list by itself. The list is saved in `pistachio.library.json`. The app also runs without any.
 - `example-workspace.json` is a workspace to try with **Load**. It uses a part from Voron-2.
-- The splash screen shows at startup, with the STL folder and the recent workspaces on one tab, and the [git repositories](docs/Pistachio-Library.md) on the other. The rest of the app is blocked until you pick a workspace or close it with the X. Use **Help > Splash Screen** to get it back. Its banner is `Assets/Images/splash.png`.
+- The splash screen shows at startup, with the workspaces on one tab, and the [git repositories and folders](docs/Pistachio-Library.md) on the other. The rest of the app is blocked until you pick a workspace or close it with the X. Use **Help > Splash Screen** to get it back. Its banner is `Assets/Images/splash.png`.
 - The program icon, for the `.exe` and the taskbar, is `Assets/Icons/Pistachio.ico`. The logo in the title bar is a 48 pixel PNG of the same picture, stored as bytes in `PistachioIcon.embed`.
 - The title bar and the taskbar show the name of the open workspace file, such as "Pistachio - voron.json". A workspace that has never been saved shows only "Pistachio".
 - **File > Open G-code** shows the toolpaths of a G-code file from PrusaSlicer. It has to be a text file (`.gcode`), not `.bgcode`.

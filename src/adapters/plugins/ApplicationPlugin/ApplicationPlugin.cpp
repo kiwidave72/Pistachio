@@ -3,6 +3,7 @@
 #include "adapters/plugins/ApplicationPlugin/NavigationManager.h"
 #include "adapters/plugins/ApplicationPlugin/PrinterSettings.h"
 #include "adapters/plugins/ApplicationPlugin/RecentWorkspaces.h"
+#include "adapters/plugins/ApplicationPlugin/FormerStlFolder.h"
 #include "adapters/plugins/ApplicationPlugin/RepositoryList.h"
 #include "adapters/plugins/ApplicationPlugin/RepositoryService.h"
 #include "adapters/plugins/ApplicationPlugin/SliceService.h"
@@ -56,8 +57,9 @@ public:
         m_navigation = std::make_unique<NavigationService>();
         // Relative to the working directory, like the other settings files.
         m_repositoryList = std::make_unique<RepositoryList>("pistachio.library.json");
-        m_library = std::make_unique<StlLibrary>(*m_repositoryList, *cache, *config, *taskRunner, eventBus);
-        m_repositories = std::make_unique<RepositoryService>(*m_repositoryList, *m_library, *taskRunner, services, eventBus);
+        m_formerStlFolder = std::make_unique<FormerStlFolder>(*config);
+        m_library = std::make_unique<StlLibrary>(*m_repositoryList, *cache, *m_formerStlFolder, *taskRunner, eventBus);
+        m_repositories = std::make_unique<RepositoryService>(*m_repositoryList, *m_formerStlFolder, *m_library, *taskRunner, services, eventBus);
         m_recent = std::make_unique<RecentWorkspaces>(*config);
         m_slicing = std::make_unique<SliceService>(services);
         m_meshLod = std::make_unique<MeshLodService>();
@@ -91,6 +93,7 @@ public:
         m_recent.reset();
         m_repositories.reset();
         m_library.reset();
+        m_formerStlFolder.reset();
         m_repositoryList.reset();
         m_navigation.reset();
         m_history.reset();
@@ -102,6 +105,7 @@ private:
     std::unique_ptr<WorkspaceHistory> m_history;
     std::unique_ptr<NavigationService> m_navigation;
     std::unique_ptr<RepositoryList> m_repositoryList;
+    std::unique_ptr<FormerStlFolder> m_formerStlFolder;
     std::unique_ptr<StlLibrary> m_library;
     std::unique_ptr<RepositoryService> m_repositories;
     std::unique_ptr<RecentWorkspaces> m_recent;

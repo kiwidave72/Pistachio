@@ -106,7 +106,7 @@ public:
 
         ctx.library()->scan();
         ctx.repositories()->start();
-        m_ui->splash.open(ctx.library()->folder());
+        m_ui->splash.open();
 
         printf("[ApplicationUi] onLoad done\n");
     }
@@ -196,14 +196,14 @@ private:
             [this]() { return m_ui->views.ready() && !m_ui->ctx.recentWorkspaces()->paths().empty(); });
 
         file->addItem("repositories", "Repositories...", 20,
-            [this]() { m_ui->splash.open(m_ui->ctx.library()->folder(), StartupSplash::Tab::Repositories); });
+            [this]() { m_ui->splash.open(StartupSplash::Tab::Repositories); });
 
         m_registry->contributeMenu(k_pluginId, "Views", 200)->addToggle(
             "build_volume", "Build Volume", 10, m_ui->views.buildVolumeShown());
 
         m_registry->contributeMenu(k_pluginId, "Help", 900)->addItem(
             "splash_screen", "Splash Screen", 10,
-            [this]() { m_ui->splash.open(m_ui->ctx.library()->folder()); });
+            [this]() { m_ui->splash.open(); });
 
         auto* slicer = m_registry->contributeMenu(k_pluginId, "Slicer", 300);
         // The shortcut text is only a label, see handleShortcuts().
@@ -304,11 +304,11 @@ private:
     {
         const ports::IStlLibrary::Status status = m_ui->ctx.library()->status();
         if (status.scanning) return "Scanning for STL, STEP and 3MF files...";
-        if (status.failed) return "Could not scan this folder, check that it exists";
-        const bool hasRepositories = !m_ui->ctx.repositories()->repositories().empty();
-        if (status.fileCount == 0) return hasRepositories ? "No STL, STEP or 3MF files found" : "No STL, STEP or 3MF files in this folder";
-        return std::to_string(status.fileCount) + (status.fileCount == 1 ? " file found" : " files found")
-            + (hasRepositories ? ", with the repositories" : "");
+        const std::size_t places = m_ui->ctx.repositories()->repositories().size();
+        if (places == 0 && status.fileCount == 0) return "Add a git repository or a folder";
+        if (status.fileCount == 0) return "No STL, STEP or 3MF files found";
+        return std::to_string(status.fileCount) + (status.fileCount == 1 ? " file" : " files")
+            + " in " + std::to_string(places) + (places == 1 ? " place" : " places");
     }
 
     void renderSplash()
@@ -328,16 +328,6 @@ private:
         for (const auto& info : m_ui->ctx.repositories()->repositories()) state.newCommits += info.status.behind;
 
         StartupSplash::Actions actions;
-        actions.scanFolder = [this, library](const std::string& folder)
-            {
-                if (!library->setFolder(folder))
-                {
-                    m_ui->splash.setMessage("That STL folder does not exist, the setting was not changed");
-                    return;
-                }
-                library->scan();
-            };
-        actions.browseFolder = [this]() { return m_ui->actions.browseFolder(L"Choose STL Folder"); };
         actions.newWorkspace = [this]() { m_ui->actions.newWorkspace(); return true; };
         actions.openWorkspace = [this]() { return m_ui->actions.openWorkspaceDialog(); };
         actions.openRecent = [this](const std::string& path) { return m_ui->actions.openRecentWorkspace(path); };

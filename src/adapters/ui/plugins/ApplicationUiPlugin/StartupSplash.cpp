@@ -106,17 +106,11 @@ namespace
     }
 }
 
-void StartupSplash::open(const std::string& libraryFolder, Tab tab)
+void StartupSplash::open(Tab tab)
 {
     m_tab = tab;
-    setFolder(libraryFolder);
     m_message.clear();
     m_open = true;
-}
-
-void StartupSplash::setFolder(const std::string& folder)
-{
-    std::snprintf(m_folder, sizeof(m_folder), "%s", folder.c_str());
 }
 
 void StartupSplash::loadBanner()
@@ -274,7 +268,7 @@ void StartupSplash::render(const State& state, const Actions& actions)
     }
 }
 
-// New, open and the STL folder on the left, the recent files on the right.
+// New, open and the parts on the left, the recent files on the right.
 std::function<void()> StartupSplash::drawWorkspaces(const State& state, const Actions& actions, ImVec2 topLeft, ImVec2 size)
 {
     std::function<void()> action;
@@ -299,29 +293,12 @@ std::function<void()> StartupSplash::drawWorkspaces(const State& state, const Ac
         action = [this, &actions]() { if (actions.openWorkspace()) close(); };
     y += k_cardHeight + k_padding;
 
-    // ---- STL folder ----
-    y = heading("STL folder", ImVec2(topLeft.x, y));
+    // ---- Parts ----
+    y = heading("Parts", ImVec2(topLeft.x, y));
     ImGui::SetCursorScreenPos(ImVec2(topLeft.x, y));
-    if (state.scanning) ImGui::BeginDisabled();
-    ImGui::SetNextItemWidth(leftWidth);
-    const bool entered = ImGui::InputText("##folder", m_folder, sizeof(m_folder), ImGuiInputTextFlags_EnterReturnsTrue);
-    y += ImGui::GetFrameHeight() + 8.0f;
-    ImGui::SetCursorScreenPos(ImVec2(topLeft.x, y));
-    const ImVec2 buttonSize((leftWidth - 8.0f) * 0.5f, 0.0f);
-    if (ImGui::Button("Browse...", buttonSize))
-        action = [this, &actions]()
-        {
-            if (const auto folder = actions.browseFolder())
-            {
-                setFolder(*folder);
-                actions.scanFolder(m_folder);
-            }
-        };
-    ImGui::SameLine(0.0f, 8.0f);
-    if (ImGui::Button("Scan", buttonSize) || entered)
-        action = [this, &actions]() { actions.scanFolder(m_folder); };
-    if (state.scanning) ImGui::EndDisabled();
-    y += ImGui::GetFrameHeight() + 8.0f;
+    if (card("##parts", ICON_FA_CUBES, "Repositories and folders", state.libraryStatus, leftWidth, true))
+        action = [this]() { m_tab = Tab::Repositories; };
+    y += k_cardHeight + 8.0f;
 
     const auto wrapped = [&](const std::string& text, ImU32 color)
         {
@@ -333,7 +310,7 @@ std::function<void()> StartupSplash::drawWorkspaces(const State& state, const Ac
             ImGui::PopStyleColor();
             y = ImGui::GetItemRectMax().y + 8.0f;
         };
-    wrapped(state.libraryStatus, state.libraryFailed ? k_errorColor : ImGui::GetColorU32(ImGuiCol_TextDisabled));
+    if (state.libraryFailed) wrapped("None of the folders with parts could be read", k_errorColor);
     const std::string& message = m_message.empty() ? state.gitProblem : m_message;
     if (!message.empty()) wrapped(message, k_errorColor);
 

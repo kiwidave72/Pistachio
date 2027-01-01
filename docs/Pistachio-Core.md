@@ -185,7 +185,7 @@ The printer, toolhead, filament and print settings are saved as profiles in thei
 
 | Settings | Registered by |
 | --- | --- |
-| The profile files, bed size, toolheads, filaments, STL folder | `pistachio_application`, because they describe the printer and not one slicing plugin (`PrinterSettings.cpp`) |
+| The profile files, bed size, toolheads, filaments | `pistachio_application`, because they describe the printer and not one slicing plugin (`PrinterSettings.cpp`) |
 | Layers, walls, speed, infill | `pistachio_kinetica` (`SlicerSettings.cpp`) |
 | Editor > Optimizations, 3D view | `pistachio_application_ui` (`BuildPlateViews.cpp`) |
 | Editor > Optimizations, STEP files | `pistachio_application` (`PartMeshLoader.cpp`) |
@@ -232,7 +232,7 @@ Steps 1 to 5 are done, and step 6 is parked. The app should build and work after
 - `ports::IWorkspaceHistory`: undo and redo, with a separate history for each workspace. It publishes `workspace.history.changed` after every change.
 - `ports::INavigationService`: the current project, build plate and selected parts of each workspace.
 - `ports::IRepositoryService`: the list of [git repositories](Pistachio-Library.md#in-the-code), and clone, fetch, pull, log and branches in the background. The git part itself is in the plugin `pistachio_git`.
-- `ports::IStlLibrary`: the STL folder setting, the background scan of that folder and the repositories, and the files found. It publishes `library.scan.finished` when a scan ends.
+- `ports::IStlLibrary`: the background scan of the repositories and folders, and the files found. It publishes `library.scan.finished` when a scan ends.
 - `ports::IRecentWorkspaces`: the list of recently opened or saved workspace files, kept in the config.
 - `ports::IMeshLodService`: simplified copies of meshes, only for drawing. See [Simplified parts](#simplified-parts-level-of-detail).
 
@@ -499,7 +499,7 @@ build\bin\Release\pistachio_cli.exe example-workspace.json --plate "Plate 1" --a
 ```
 
 - Run it from the repository folder, like the app. The settings and the build plate model are found there. `--help` lists the options.
-- It scans the STL library first, because a workspace finds its parts there by file hash. Parts from elsewhere are found by the path saved with them. `--library` uses only that folder for that run, and not the git repositories.
+- It scans the STL library first, because a workspace finds its parts there by file hash. Parts from elsewhere are found by the path saved with them. `--library` uses only that folder for that run, and not the repositories and folders on the list.
 - `--add part.step` adds an STL, [STEP](Pistachio-STEP.md#opening-step-files) or [3MF](Pistachio-3MF.md#opening-3mf-files) file to the plate and arranges it. Use it once for each file.
 - It never changes `pistachio.config.json`. It creates the [profile files](Pistachio-Profiles.md#how-profiles-are-stored) if they are missing, and does update the scan results in `.cache`.
 - Results go to stdout and errors to stderr. The exit code is 0 if everything worked, 1 if something failed, and 2 for a wrong command line. It stops with an error if a part is missing or is bigger than the plate.

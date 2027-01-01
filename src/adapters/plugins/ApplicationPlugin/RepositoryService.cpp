@@ -56,11 +56,30 @@ namespace {
         return error ? folder : absolute.u8string();
     }
 
+    // Or is the same.
+    bool isInside(const std::string& folder, const std::string& parent)
+    {
+        const fs::path relative = fs::u8path(folder).lexically_relative(fs::u8path(parent));
+        return isSameFolder(folder, parent) || (!relative.empty() && *relative.begin() != "..");
+    }
+
+    // Works without git.
+    bool isInClone(const std::string& folder)
+    {
+        std::error_code ignored;
+        for (fs::path parent = fs::u8path(absoluteFolder(folder)); ; parent = parent.parent_path())
+        {
+            if (fs::exists(parent / ".git", ignored)) return true;
+            if (!parent.has_relative_path()) return false;
+        }
+    }
+
 }
 
-RepositoryService::RepositoryService(RepositoryList& list, ports::IStlLibrary& library, TaskRunner& taskRunner,
+RepositoryService::RepositoryService(RepositoryList& list, FormerStlFolder& formerFolder, ports::IStlLibrary& library, TaskRunner& taskRunner,
     core::ServiceRegistry& services, ports::IEventBus* eventBus)
     : m_list(list)
+    , m_formerFolder(formerFolder)
     , m_library(library)
     , m_taskRunner(taskRunner)
     , m_services(services)
@@ -120,39 +139,84 @@ void RepositoryService::start()
         {
             m_isStarting = false;
             m_git = *program;
-            if (!m_git.problem.empty()) return;
-            for (const GitRepository& repository : m_list.all()) refreshStatus(repository.id);
-            if (!m_list.fileExists()) importStlFolder();
+            for (const GitRepository& repository : m_list.all())
+                if (m_git.problem.empty() || repository.isPlainFolder) refreshStatus(repository.id);
+            if (!m_formerFolder.isMoved()) moveFormerFolder();
         });
 }
 
-// Before there was a list, the one STL folder was a folder in a clone.
-void RepositoryService::importStlFolder()
+void RepositoryService::moveFormerFolder()
 {
-    auto clone = std::make_shared<ports::GitClone>();
-    clone->problem = "The folder could not be read";
-    runAlone("Looking at the STL folder",
-        [clone, folder = absoluteFolder(m_library.folder())](ports::IGitClient& git, const ports::GitWatch&) { *clone = git.identify(folder); },
-        [this, clone]()
-        {
-            if (clone->problem.empty()) addClone(*clone);
-            // Also without one, so that this is done only once.
-            else if (const std::string problem = m_list.save(); !problem.empty()) m_problem = problem;
-        });
+    const std::string folder = absoluteFolder(m_formerFolder.folder());
+    std::error_code ignored;
+    // Tries again at the next start if it is not there, or needs git.
+    if (!m_list.problem().empty() || !fs::is_directory(fs::u8path(folder), ignored)) return;
+
+    for (const GitRepository& known : m_list.all())
+        if (isInside(folder, known.folder)) return m_formerFolder.setMoved();
+    if (isInClone(folder) && !m_git.problem.empty()) return;
+    addFolder(folder);
 }
 
 void RepositoryService::addFolder(const std::string& folder)
 {
     m_problem = m_list.problem();
+    if (!m_problem.empty()) return;
+    if (!isInClone(folder)) return addPlainFolder(folder);
+    if (!m_git.problem.empty())
+    {
+        m_problem = "That folder is in a git repository. Install Git to add it";
+        return;
+    }
+
     auto clone = std::make_shared<ports::GitClone>();
     clone->problem = "The folder could not be read";
     runAlone("Looking at the folder",
         [clone, folder](ports::IGitClient& git, const ports::GitWatch&) { *clone = git.identify(folder); },
-        [this, clone]()
+        [this, clone, folder]()
         {
             if (clone->problem.empty()) addClone(*clone);
-            else m_problem = clone->problem;
+            // Such as a repository that is only on this computer.
+            else addPlainFolder(folder);
         });
+}
+
+void RepositoryService::addPlainFolder(const std::string& folder)
+{
+    GitRepository repository;
+    repository.isPlainFolder = true;
+    fs::path path = fs::u8path(absoluteFolder(folder));
+    if (!path.has_filename()) path = path.parent_path();   // a '\' at the end, a drive keeps it
+    repository.folder = path.u8string();
+    repository.name = path.filename().u8string();
+    if (repository.name.empty()) repository.name = repository.folder;
+
+    std::error_code ignored;
+    if (!fs::is_directory(path, ignored))
+    {
+        m_problem = "There is no folder " + repository.folder;
+        return;
+    }
+    for (const GitRepository& known : m_list.all())
+    {
+        // Its parts would be there twice.
+        if (isInside(repository.folder, known.folder)) m_problem = "This folder is already in the list, in " + known.name;
+        else if (isInside(known.folder, repository.folder)) m_problem = known.name + " is in this folder, and already in the list";
+        if (!m_problem.empty()) return;
+    }
+    m_problem = addToList(repository);
+    m_library.scan();
+}
+
+std::string RepositoryService::addToList(GitRepository& repository)
+{
+    if (std::string problem = m_list.add(repository); !problem.empty()) return problem;
+
+    RepositoryInfo info;
+    info.repository = repository;
+    m_repositories.push_back(std::move(info));
+    if (isInside(absoluteFolder(m_formerFolder.folder()), repository.folder)) m_formerFolder.setMoved();
+    return {};
 }
 
 void RepositoryService::addClone(const ports::GitClone& clone)
@@ -169,12 +233,8 @@ void RepositoryService::addClone(const ports::GitClone& clone)
             m_problem = "This folder is already in the list, as " + known.name;
             return;
         }
-    m_problem = m_list.add(repository);
+    m_problem = addToList(repository);
     if (!m_problem.empty()) return;
-
-    RepositoryInfo info;
-    info.repository = repository;
-    m_repositories.push_back(std::move(info));
     refreshStatus(repository.id);
     m_library.scan();
 }
@@ -190,18 +250,14 @@ std::string RepositoryService::add(GitRepository repository)
     for (const GitRepository& known : m_list.all())
     {
         if (domain::v1::isSameRepository(known.url, repository.url)) return "This repository is already in the list, as " + known.name;
-        if (isSameFolder(known.folder, repository.folder)) return "This folder is used by " + known.name;
+        if (isInside(repository.folder, known.folder)) return "This folder is used by " + known.name;
     }
     std::error_code ignored;
     if (fs::exists(fs::u8path(repository.folder), ignored) && !fs::is_empty(fs::u8path(repository.folder), ignored))
         return "There are already files in that folder. If it is a clone, add it as a folder instead";
 
-    if (std::string problem = m_list.add(repository); !problem.empty()) return problem;
+    if (std::string problem = addToList(repository); !problem.empty()) return problem;
     m_problem.clear();
-
-    RepositoryInfo info;
-    info.repository = repository;
-    m_repositories.push_back(std::move(info));
     clone(repository.id);
     return {};
 }
@@ -309,6 +365,12 @@ void RepositoryService::run(const std::string& id, const std::string& doing, con
     m_taskRunner.group(info->repository.name).sequential().showSubSteps(false)
         .step(doing, [this, job, work, outcome, repository = info->repository, withDetails = info->hasDetails](std::shared_ptr<TaskProgress> progress)
             {
+                if (repository.isPlainFolder)
+                {
+                    std::error_code ignored;
+                    outcome->problem = fs::is_directory(fs::u8path(repository.folder), ignored) ? "" : "This folder is not there now";
+                    return;
+                }
                 auto* git = m_services.resolve<ports::IGitClient>();
                 if (!git) return;
                 outcome->problem = work ? work(*git, repository, [&](const std::string& now, float fraction)

@@ -711,6 +711,7 @@ endforeach()
 add_library(pistachio_application SHARED
     src/adapters/plugins/ApplicationPlugin/ApplicationPlugin.cpp
     src/adapters/plugins/ApplicationPlugin/BuildPlateModels.cpp
+    src/adapters/plugins/ApplicationPlugin/FormerStlFolder.cpp
     src/adapters/plugins/ApplicationPlugin/MeshLodService.cpp
     src/adapters/plugins/ApplicationPlugin/MeshSimplifier.cpp
     src/adapters/plugins/ApplicationPlugin/ModelInstanceFactory.cpp

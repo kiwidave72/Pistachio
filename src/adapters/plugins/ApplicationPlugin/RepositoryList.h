@@ -6,12 +6,13 @@
 #include <string>
 #include <vector>
 
-// The list of repositories, saved in pistachio.library.json:
+// The list of repositories and plain folders, saved in pistachio.library.json:
 //
 // {
 //   "header": { "type": "library", "name": "Library", "version": 1 },
 //   "repositories": [ { "id": "voron-2", "name": "Voron-2", "url": "https://...",
-//       "branch": "", "folder": "C:/...", "partFolders": [ "STLs" ] } ]
+//       "branch": "", "folder": "C:/...", "partFolders": [ "STLs" ] },
+//     { "id": "my-parts", "type": "folder", "name": "My parts", "folder": "C:/..." } ]
 // }
 class RepositoryList
 {

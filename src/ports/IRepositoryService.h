@@ -3,8 +3,8 @@
 // -----------------------------------------------------------------------
 // IRepositoryService.h
 //
-// The list of git repositories that parts come from, and what can be done with
-// them. Read only: Pistachio never commits or pushes. The list is saved in
+// The list of git repositories and plain folders that parts come from, and what
+// can be done with them. Read only: Pistachio never commits or pushes. The list is saved in
 // pistachio.library.json. Implemented by the pistachio_application plugin.
 //
 // Resolve it from core::ServiceRegistry at the point of use, and use it on the
@@ -54,7 +54,7 @@ namespace ports {
         virtual ~IRepositoryService() = default;
 
         // Looks for git and reads the state of every repository. If there is no
-        // list yet, it starts with the repository that the STL folder is in.
+        // list yet, it starts with the folder of the former STL folder setting.
         // Call it when the app starts, and again after git was installed.
         virtual void start() = 0;
 
@@ -77,13 +77,15 @@ namespace ports {
         // Adds it to the list and clones it. Returns why it can't be added, or an
         // empty text. Its id is set here.
         virtual std::string add(domain::v1::GitRepository repository) = 0;
-        // Adds a folder that the user cloned before. Only the chosen folder is
-        // looked at for parts, if it is not the whole clone.
+        // Adds a folder on this computer. If it is in a clone, that repository is
+        // added, and only the chosen folder in it is looked at for parts.
+        // Otherwise it is added as a plain folder, which does not need git.
         virtual void addFolder(const std::string& folder) = 0;
         // Takes it out of the list. The files stay where they are.
         virtual void remove(const std::string& id) = 0;
 
-        // One thing at a time for each repository, the rest is ignored.
+        // One thing at a time for each repository, the rest is ignored. For a
+        // plain folder, all they do is look if it is there.
         virtual void clone(const std::string& id) = 0;   // after it failed, or the folder is gone
         virtual void fetch(const std::string& id) = 0;
         virtual void pull(const std::string& id) = 0;

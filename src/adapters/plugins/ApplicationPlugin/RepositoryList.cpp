@@ -74,19 +74,20 @@ void RepositoryList::load()
         if (entry.is_object())
         {
             repository = { textIn(entry, "id"), textIn(entry, "name"), textIn(entry, "url"),
-                textIn(entry, "folder"), textIn(entry, "branch"), {} };
+                textIn(entry, "folder"), textIn(entry, "branch"), {}, textIn(entry, "type") == "folder" };
             if (const auto folders = entry.find("partFolders"); folders != entry.end() && folders->is_array())
                 for (const auto& folder : *folders)
                     if (folder.is_string() && !folder.get<std::string>().empty()) repository.partFolders.push_back(folder.get<std::string>());
         }
         if (repository.id.empty() || repository.folder.empty() || find(repository.id)
-            || !domain::v1::repositoryUrlProblem(repository.url).empty())
+            || (!repository.isPlainFolder && !domain::v1::repositoryUrlProblem(repository.url).empty()))
         {
             m_repositories.clear();
             m_problem = name + " is not used, because one of its repositories is not readable";
             return;
         }
-        if (repository.name.empty()) repository.name = domain::v1::repositoryNameFromUrl(repository.url);
+        if (repository.name.empty())
+            repository.name = repository.isPlainFolder ? repository.folder : domain::v1::repositoryNameFromUrl(repository.url);
         m_repositories.push_back(std::move(repository));
     }
 }
@@ -129,7 +130,10 @@ std::string RepositoryList::save() const
     content["header"] = { { "type", "library" }, { "name", "Library" }, { "version", k_version } };
     content["repositories"] = nlohmann::ordered_json::array();
     for (const GitRepository& repository : m_repositories)
-        content["repositories"].push_back({ { "id", repository.id }, { "name", repository.name }, { "url", repository.url },
+        if (repository.isPlainFolder)
+            content["repositories"].push_back({ { "id", repository.id }, { "type", "folder" }, { "name", repository.name },
+                { "folder", repository.folder } });
+        else content["repositories"].push_back({ { "id", repository.id }, { "name", repository.name }, { "url", repository.url },
             { "branch", repository.branch }, { "folder", repository.folder }, { "partFolders", repository.partFolders } });
 
     // Written next to it first, so that the old list survives a full disk.

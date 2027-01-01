@@ -1,6 +1,6 @@
 # Pistachio Library
 
-Where parts come from: several git repositories with STEP, 3MF and STL files, next to the one STL folder. **From Dave** marks what Dave has asked for. [What is built](#what-is-built) works today. Everything marked **proposed** is not built.
+Where parts come from: several git repositories with STEP, 3MF and STL files, and plain folders. **From Dave** marks what Dave has asked for. [What is built](#what-is-built) works today. Everything marked **proposed** is not built.
 
 ## What we want
 
@@ -20,10 +20,10 @@ The splash screen has two tabs, and fills the app window. **File > Repositories.
 
 | Tab | What is there |
 | --- | --- |
-| **Workspaces** | New, Open and the STL folder on the left. The recent files with their folders on the right, as many as fit |
+| **Workspaces** | New, Open and how many parts were found on the left. The recent files with their folders on the right, as many as fit |
 | **Repositories** | The list on the left. On the right the selected one: **Pull**, **Fetch**, **Status**, **Remove**, its branch, its log and its README |
 
-**Add repository...** asks for an address. **Check** goes online and shows the README, the branches and the folders with parts, before anything is cloned. Then the user picks the branch, the folders to fetch and where to put them. **Add a cloned folder...** is for a repository that is already on the computer.
+**Add repository...** asks for an address. **Check** goes online and shows the README, the branches and the folders with parts, before anything is cloned. Then the user picks the branch, the folders to fetch and where to put them. **Add folder...** is for parts that are already on the computer. A folder in a clone is added as that repository, and then only that folder is looked at for parts. Any other folder is added as a plain folder, which has only **Scan** and **Remove**.
 
 | Action | What it does in git |
 | --- | --- |
@@ -37,8 +37,8 @@ The splash screen has two tabs, and fills the app window. **File > Repositories.
 | Remove | Takes it off the list. The files stay on the computer |
 
 - **Read only:** there is no commit or push. Pull and branch switching never throw away changes of the user.
-- **Without git** the app says so in red on both tabs, with **Get Git** and **Check again**. Repositories can't be added or updated until it is installed. Workspaces, the STL folder and parts that were cloned before still work. Git 2.25 (2020) or newer is needed.
-- **The STL folder stays** as a fallback. At the first start, if that folder is inside a clone, such as `C:\Github\Voron-2\STLs`, that repository is put on the list by itself, and its parts are not shown twice.
+- **Without git** the app says so in red on both tabs, with **Get Git** and **Check again**. Repositories can't be added or updated until it is installed. Workspaces, plain folders and parts that were cloned before still work. Git 2.25 (2020) or newer is needed.
+- **The STL folder setting is gone** (**from Dave**). At the next start its folder moves to the list by itself, as a repository if it is in a clone, such as `C:\Github\Voron-2\STLs`, or else as a plain folder. That happens once. Older workspaces still find their parts.
 - **Parts panel:** every repository is a folder at the top, with its own folders below it. The library is scanned again when files changed.
 - All of it runs in the background, with progress and **Cancel**. Closing the app stops it, and a clone that is not finished is deleted.
 
@@ -51,7 +51,8 @@ The splash screen has two tabs, and fills the app window. **File > Repositories.
 | `pistachio_git` (`GitPlugin`) | Service plugin that implements it by running the `git` program. The core does not know git |
 | `ports::IRepositoryService` | The list and its actions for the windows. Implemented by `RepositoryService` in `pistachio_application`, which does the work in the background |
 | `RepositoryList` | Reads and writes `pistachio.library.json`. A damaged file is never overwritten |
-| `StlLibrary` | Scans all repositories and the STL folder |
+| `StlLibrary` | Scans all repositories and plain folders |
+| `FormerStlFolder` | The old setting, until it is moved to the list |
 | `ProcessRunner` | Moved from the PrusaSlicer plugin to `src/adapters/process`. Has progress and Cancel, and also stops the programs that git starts |
 | `RepositoriesTab`, `ReadmeText` | The tab and the README in `pistachio_application_ui` |
 
@@ -102,11 +103,13 @@ A file of its own, `pistachio.library.json`, next to the other settings files. I
       "branch": "Voron2.4",
       "folder": "C:\\Github\\Voron-2",
       "partFolders": [ "STLs" ]
-    }
+    },
+    { "id": "my-parts", "type": "folder", "name": "My parts", "folder": "C:\\My parts" }
   ]
 }
 ```
 
+- `type` is `folder` for a plain folder. Repositories don't have it.
 - `folder` is the copy on this computer. New ones go to `%LOCALAPPDATA%\Pistachio\Library`, unless the user picks another place.
 - `branch` is the one to clone, and empty means the one the server suggests. Which branch and commit are in use now is always read from git, so it can't be out of date.
 - `partFolders` are the folders to fetch and to look for parts in. Empty means all of them. Files in the main folder are always included.
@@ -172,4 +175,4 @@ A repository often has the same part twice: in a STEP assembly and as an STL. Da
 | --- | --- |
 | Ship our own copy of git, or ask the user to install it? | **From Dave:** the user installs it, for now |
 | Is reading enough, or also commit and push? | **From Dave:** read only, for now |
-| Which repositories are on the list for a new user? | Open. Now it is none, unless the STL folder is in a clone |
+| Which repositories are on the list for a new user? | Open. Now it is none, unless there is a clone of Voron-2 next to this repository |

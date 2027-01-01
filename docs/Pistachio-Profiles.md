@@ -33,8 +33,8 @@ This part is built. The config system (`IConfigPort`, `ConfigStore`) saves to se
 | `pistachio.toolhead.json` | `toolhead` | Nozzle, hot end, flow, line width, speeds, and its filament | `slicer.toolheads` |
 | `pistachio.filament.json` | `filament` | Color, temperature, bed temperature | `filament.Settings` |
 | `pistachio.print.json` | `print` | Layers, walls, max speed, infill | `slicer.Settings`, `slicer.infill` |
-| `pistachio.config.json` | `application` | No profiles, but everything else: window, theme, STL folder, recent files | The rest |
-| `pistachio.library.json` | `library` | No profiles, but the list of [git repositories](Pistachio-Library.md#the-list-of-repositories) | None, `RepositoryList` reads it |
+| `pistachio.config.json` | `application` | No profiles, but everything else: window, theme, recent files | The rest |
+| `pistachio.library.json` | `library` | No profiles, but the list of [git repositories and folders](Pistachio-Library.md#the-list-of-repositories) | None, `RepositoryList` reads it |
 
 They are all in the folder that the app starts in. Every file starts with a header, and a profile file has a list of named profiles after it:
 
