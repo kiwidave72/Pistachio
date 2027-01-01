@@ -30,6 +30,8 @@ private:
     void renderListPage(ports::IRepositoryService& service, ImVec2 size);
     void renderList(ports::IRepositoryService& service, ImVec2 size);
     void renderSelected(ports::IRepositoryService& service, const ports::RepositoryInfo& info);
+    void renderPlainFolder(const ports::RepositoryInfo& info);   // ends the id of renderSelected()
+    void renderRemove(const ports::RepositoryInfo& info);
     void renderButtons(ports::IRepositoryService& service, const ports::RepositoryInfo& info);
     void renderBranch(ports::IRepositoryService& service, const ports::RepositoryInfo& info);
     void renderLog(const ports::GitLog& log);

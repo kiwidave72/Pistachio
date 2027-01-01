@@ -1,5 +1,6 @@
 #pragma once
 
+#include "adapters/plugins/ApplicationPlugin/FormerStlFolder.h"
 #include "adapters/plugins/ApplicationPlugin/RepositoryList.h"
 #include "ports/IRepositoryService.h"
 #include "ports/IStlLibrary.h"
@@ -17,7 +18,7 @@ class RepositoryService final : public ports::IRepositoryService
 {
 public:
     // eventBus may be nullptr. Then closing the app waits for git.
-    RepositoryService(RepositoryList& list, ports::IStlLibrary& library, TaskRunner& taskRunner,
+    RepositoryService(RepositoryList& list, FormerStlFolder& formerFolder, ports::IStlLibrary& library, TaskRunner& taskRunner,
         core::ServiceRegistry& services, ports::IEventBus* eventBus);
     ~RepositoryService() override;
 
@@ -59,10 +60,14 @@ private:
     std::shared_ptr<Job> runAlone(const std::string& doing, const std::function<void(ports::IGitClient&, const ports::GitWatch&)>& work,
         const std::function<void()>& done);
     void addClone(const ports::GitClone& clone);
-    void importStlFolder();
+    void addPlainFolder(const std::string& folder);
+    // Returns the problem. Adds it to what is shown, and scans it.
+    std::string addToList(domain::v1::GitRepository& repository);
+    void moveFormerFolder();
     void cancelAll();
 
     RepositoryList& m_list;
+    FormerStlFolder& m_formerFolder;
     ports::IStlLibrary& m_library;
     TaskRunner& m_taskRunner;
     core::ServiceRegistry& m_services;

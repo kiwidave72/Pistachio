@@ -76,8 +76,8 @@ namespace {
         "                       The line width follows from it\n"
         "  --layer-height <mm>  Height of every layer, instead of the ones in the settings\n"
         "  --prusaslicer <exe>  PrusaSlicer.exe to use instead of the one in the settings\n"
-        "  --library <folder>   Folder to find parts in, instead of the repositories and the\n"
-        "                       STL folder in the settings\n"
+        "  --library <folder>   Folder to find parts in, instead of the repositories and\n"
+        "                       folders on the list of the app\n"
         "  --verbose            Show the log\n"
         "  --help               Show this text\n";
 
@@ -469,7 +469,8 @@ namespace {
         library.scan();
         finishTasks(app.taskRunner(), reporter);
         if (library.status().failed)
-            throw std::runtime_error("could not scan the STL folder " + library.folder());
+            throw std::runtime_error(options.library.empty()
+                ? std::string("could not scan the folders in pistachio.library.json") : "could not scan the folder " + options.library);
         fprintf(out, "STL library: %d file(s)\n", library.status().fileCount);
         for (const auto& folder : library.folders())
             fprintf(out, "  %d in %s\n", folder.totalAssetCount(), folder.folderLocation.c_str());

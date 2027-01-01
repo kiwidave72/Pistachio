@@ -5,7 +5,8 @@
 
 namespace domain::v1 {
 
-    // A git repository that parts come from. Everything is UTF-8.
+    // A git repository that parts come from, or a plain folder. Everything is
+    // UTF-8.
     struct GitRepository
     {
         std::string id;       // never changes
@@ -16,6 +17,8 @@ namespace domain::v1 {
         // The folders in it to fetch and to look for parts in, with '/' between
         // names. Empty for all of them.
         std::vector<std::string> partFolders;
+        // Not from git. Then there is no url, branch or partFolders.
+        bool isPlainFolder = false;
     };
 
     // The address without spaces around it or a '/' at the end.

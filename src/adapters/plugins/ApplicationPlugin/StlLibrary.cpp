@@ -5,8 +5,6 @@
 #include "core/PathEncoding.h"
 #include "rootstock/core/TaskRunner.h"
 
-#include <nlohmann/json.hpp>
-
 #include <cstdio>
 #include <filesystem>
 #include <system_error>
@@ -14,20 +12,15 @@
 
 using namespace adapters::scanning;
 
-StlLibrary::StlLibrary(const RepositoryList& repositories, domain::v1::ModelCache& cache, ports::IConfigPort& config, TaskRunner& taskRunner,
+StlLibrary::StlLibrary(const RepositoryList& repositories, domain::v1::ModelCache& cache, const FormerStlFolder& formerFolder, TaskRunner& taskRunner,
     ports::IEventBus* eventBus)
     : m_repositories(repositories)
     , m_cache(cache)
-    , m_config(config)
+    , m_formerFolder(formerFolder)
     , m_taskRunner(taskRunner)
     , m_eventBus(eventBus)
     , m_scanned(std::make_shared<domain::v1::Project>())
 {
-    m_config.registerNamespace(ports::NamespaceInfo(k_ns, "slicer", "STL Library"));
-    m_config.registerSetting(ports::SettingInfo(
-        k_ns, k_key, "STL Folder",
-        "For parts that are not in a git repository. Scanned for STL, STEP and 3MF files at startup (restart to apply, or scan it from the splash screen)",
-        "Library", ports::SettingType::String, k_defaultFolder, "", false));
 }
 
 StlLibrary::~StlLibrary()
@@ -35,35 +28,17 @@ StlLibrary::~StlLibrary()
     m_cache.clearAssets();
 }
 
-std::string StlLibrary::folder() const
-{
-    if (!m_onlyFolder.empty()) return m_onlyFolder;
-    const nlohmann::json configured = m_config.get(k_ns, k_key);
-    if (configured.is_string() && !configured.get<std::string>().empty())
-        return configured.get<std::string>();
-    return k_defaultFolder;
-}
-
-bool StlLibrary::setFolder(const std::string& folder)
-{
-    std::error_code ec;
-    if (!std::filesystem::is_directory(std::filesystem::u8path(folder), ec))
-        return false;
-
-    m_config.set(k_ns, k_key, folder);
-    m_config.save();
-    return true;
-}
-
 std::vector<StlLibrary::Source> StlLibrary::sources() const
 {
     namespace fs = std::filesystem;
-    const fs::path stlFolder = fs::u8path(folder());
+    if (!m_onlyFolder.empty()) return { { {}, fs::u8path(m_onlyFolder), {} } };
+
+    const fs::path stlFolder = fs::u8path(m_formerFolder.folder());
     std::vector<Source> found;
     bool isStlFolderFound = false;
 
-    // Whether the STL folder is this one or in it. Used as it is written in the
-    // settings then, because older workspaces have its files with that path.
+    // Whether the former STL folder is this one or in it. Used as it is written
+    // in the config then, because older workspaces have its files with that path.
     const auto known = [&](const fs::path& scanned)
         {
             std::error_code error;
@@ -77,19 +52,20 @@ std::vector<StlLibrary::Source> StlLibrary::sources() const
             return scanned;
         };
 
-    if (m_onlyFolder.empty())
-        for (const auto& repository : m_repositories.all())
-        {
-            std::error_code ignored;
-            Source source{ repository.name, fs::u8path(repository.folder), {} };
-            if (!fs::is_directory(source.folder, ignored)) continue;   // not cloned yet
-            for (const std::string& name : repository.partFolders)
-                if (fs::is_directory(source.folder / fs::u8path(name), ignored))
-                    source.only.push_back(known(source.folder / fs::u8path(name)));
-            if (repository.partFolders.empty()) source.folder = known(source.folder);
-            found.push_back(std::move(source));
-        }
-    if (!isStlFolderFound) found.push_back({ {}, stlFolder, {} });
+    std::error_code ignored;
+    for (const auto& repository : m_repositories.all())
+    {
+        Source source{ repository.name, fs::u8path(repository.folder), {} };
+        if (!fs::is_directory(source.folder, ignored)) continue;   // not cloned yet, or on a drive that is gone
+        for (const std::string& name : repository.partFolders)
+            if (fs::is_directory(source.folder / fs::u8path(name), ignored))
+                source.only.push_back(known(source.folder / fs::u8path(name)));
+        if (repository.partFolders.empty()) source.folder = known(source.folder);
+        found.push_back(std::move(source));
+    }
+    // Until it is on the list.
+    if (!isStlFolderFound && !m_formerFolder.isMoved() && fs::is_directory(stlFolder, ignored))
+        found.push_back({ {}, stlFolder, {} });
     return found;
 }
 
@@ -169,7 +145,7 @@ void StlLibrary::scan()
                     scan->project->addScanResult(result, scan->cache, nextId);
                     for (const auto* file : result.allFiles()) scan->files.emplace_back(file->fullPath, file->fileHash);
                 }
-                if (!isAnyScanned) progress->failed = true;
+                if (!isAnyScanned && !sources.empty()) progress->failed = true;
             })
         .completed([this, scan](bool success)
             {
@@ -190,7 +166,7 @@ void StlLibrary::scan()
                 }
                 else
                 {
-                    printf("[StlLibrary] no STL library: add a repository, or check slicer.library / folder in pistachio.config.json\n");
+                    printf("[StlLibrary] none of the folders with parts could be read\n");
                 }
 
                 if (m_eventBus) m_eventBus->publish(ports::k_stlLibraryScanFinished, "");

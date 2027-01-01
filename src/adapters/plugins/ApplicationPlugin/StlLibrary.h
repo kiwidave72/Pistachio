@@ -1,9 +1,9 @@
 #pragma once
 
+#include "adapters/plugins/ApplicationPlugin/FormerStlFolder.h"
 #include "adapters/plugins/ApplicationPlugin/RepositoryList.h"
 #include "domain/ModelCache.h"
 #include "domain/Project.h"
-#include "rootstock/core/IConfigPort.h"
 #include "rootstock/core/IEventBus.h"
 #include "ports/IStlLibrary.h"
 
@@ -18,23 +18,16 @@ class StlLibrary final : public ports::IStlLibrary
 {
 public:
     // eventBus may be nullptr, then nothing is published.
-    StlLibrary(const RepositoryList& repositories, domain::v1::ModelCache& cache, ports::IConfigPort& config, TaskRunner& taskRunner,
+    StlLibrary(const RepositoryList& repositories, domain::v1::ModelCache& cache, const FormerStlFolder& formerFolder, TaskRunner& taskRunner,
         ports::IEventBus* eventBus);
     ~StlLibrary() override;
 
-    std::string folder() const override;
-    bool setFolder(const std::string& folder) override;
     void scan() override;
     void useOnly(const std::string& folder) override { m_onlyFolder = folder; }
     Status status() const override { return m_status; }
     const std::vector<domain::v1::ProjectFolder>& folders() const override { return m_scanned->projectFolders; }
 
 private:
-    static constexpr const char* k_ns = "slicer.library";
-    static constexpr const char* k_key = "folder";
-    // Expects the Voron-2 repo cloned next to this one.
-    static constexpr const char* k_defaultFolder = "../Voron-2/STLs";
-
     // What is scanned into one folder of the tree.
     struct Source
     {
@@ -47,7 +40,7 @@ private:
 
     const RepositoryList& m_repositories;
     domain::v1::ModelCache& m_cache;
-    ports::IConfigPort& m_config;
+    const FormerStlFolder& m_formerFolder;
     TaskRunner& m_taskRunner;
     ports::IEventBus* m_eventBus;
 

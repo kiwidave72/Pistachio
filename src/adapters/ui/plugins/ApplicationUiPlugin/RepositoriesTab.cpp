@@ -29,7 +29,8 @@ namespace {
     std::string shortStatus(const RepositoryInfo& info)
     {
         if (info.isBusy) return info.doing + "...";
-        if (!info.problem.empty()) return "Problem";
+        if (!info.problem.empty()) return info.repository.isPlainFolder ? "Not there" : "Problem";
+        if (info.repository.isPlainFolder) return "Folder";
         if (!info.status.isCloned) return "Not cloned";
         if (info.status.behind > 0) return counted(info.status.behind, "new commit");
         return info.status.branch.empty() ? info.status.commit : info.status.branch;
@@ -105,12 +106,11 @@ void RepositoriesTab::render(ImVec2 topLeft, ImVec2 size)
     const ports::GitProgram& git = service->git();
     renderGit(git);
 
+    // Plain folders work without git.
     const bool isGitReady = git.problem.empty() && !git.version.empty();
-    if (!isGitReady) ImGui::BeginDisabled();
     const ImVec2 left = ImGui::GetContentRegionAvail();
-    if (m_isAdding) renderAddPage(*service, left);
-    else            renderListPage(*service, left);
-    if (!isGitReady) ImGui::EndDisabled();
+    if (m_isAdding && isGitReady) renderAddPage(*service, left);
+    else                          renderListPage(*service, left);
 
     ImGui::EndChild();
 }
@@ -149,7 +149,7 @@ void RepositoriesTab::renderListPage(ports::IRepositoryService& service, ImVec2 
     const auto selected = std::find_if(all.begin(), all.end(), [&](const RepositoryInfo& info) { return info.repository.id == m_selected; });
     if (selected != all.end()) renderSelected(service, *selected);
     else wrappedText("Parts can come from git repositories with STL, STEP and 3MF files. Add one by its address, "
-        "or add a folder that you cloned before.", ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        "or add a folder on this computer.", ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::EndChild();
 }
 
@@ -175,26 +175,30 @@ void RepositoriesTab::renderList(ports::IRepositoryService& service, ImVec2 size
         const bool isProblem = !info.isBusy && !info.problem.empty();
         const bool isNew = !info.isBusy && !isProblem && info.status.behind > 0;
         ImGui::TextColored(isProblem ? k_errorColor : isNew ? k_newColor : ImGui::GetStyleColorVec4(statusColor),
-            "%s", !service.git().problem.empty() ? "Needs Git" : shortStatus(info).c_str());
+            "%s", !service.git().problem.empty() && !info.repository.isPlainFolder ? "Needs Git" : shortStatus(info).c_str());
         ImGui::SetCursorPos(ImVec2(end.x, end.y + 4.0f));
         ImGui::PopID();
     }
     ImGui::EndChild();
 
     space(k_gap);
+    const bool isGitReady = service.git().problem.empty() && !service.git().version.empty();
+    if (!isGitReady) ImGui::BeginDisabled();
     if (ImGui::Button("Add repository...", ImVec2(size.x, 0.0f))) m_action = [this]() { openAddPage(); };
+    if (!isGitReady) ImGui::EndDisabled();
     space(k_gap);
-    if (ImGui::Button("Add a cloned folder...", ImVec2(size.x, 0.0f)))
+    if (ImGui::Button("Add folder...", ImVec2(size.x, 0.0f)))
         m_action = [this]()
         {
             if (const auto folder = m_browseFolder()) m_ctx.repositories()->addFolder(*folder);
         };
-    tooltip("For a repository that is already on this computer. Choose a folder in it to use only the parts in there");
+    tooltip("For parts that are already on this computer. A folder in a clone is added as a repository, with only the parts in that folder");
 }
 
 void RepositoriesTab::renderSelected(ports::IRepositoryService& service, const RepositoryInfo& info)
 {
     ImGui::PushID(info.repository.id.c_str());
+    if (info.repository.isPlainFolder) return renderPlainFolder(info);
     if (!info.hasDetails && !info.isBusy && !service.git().version.empty())
         m_action = m_action ? m_action : [this, id = info.repository.id]() { m_ctx.repositories()->showDetails(id); };
 
@@ -205,8 +209,9 @@ void RepositoriesTab::renderSelected(ports::IRepositoryService& service, const R
     space(k_gap);
     if (!service.git().problem.empty())
     {
+        renderRemove(info);   // only Git knows the rest
         ImGui::PopID();
-        return;   // only Git knows the rest
+        return;
     }
 
     if (info.isBusy)
@@ -268,11 +273,37 @@ void RepositoriesTab::renderButtons(ports::IRepositoryService& service, const Re
         if (ImGui::Button("Fetch")) m_action = [this, id]() { m_ctx.repositories()->fetch(id); };
         tooltip("Looks for new commits on the server, without changing the files");
         ImGui::SameLine();
-        if (ImGui::Button("Status")) m_action = [this, id]() { m_ctx.repositories()->refreshStatus(id); };
-        tooltip("Reads the state of the files on this computer again");
+        if (ImGui::Button("Status")) m_action = [this, id]() { m_ctx.repositories()->refreshStatus(id); m_ctx.library()->scan(); };
+        tooltip("Looks again at the files on this computer");
     }
     ImGui::SameLine();
+    renderRemove(info);
+}
 
+void RepositoriesTab::renderPlainFolder(const RepositoryInfo& info)
+{
+    ImGui::TextUnformatted(info.repository.name.c_str());
+    space(2.0f);
+    dimmedLine(info.repository.folder);
+    space(k_gap);
+    if (ImGui::Button("Scan"))
+        m_action = [this, id = info.repository.id]()
+        {
+            m_ctx.repositories()->refreshStatus(id);
+            m_ctx.library()->scan();
+        };
+    tooltip("Looks again for STL, STEP and 3MF files in this folder");
+    ImGui::SameLine();
+    renderRemove(info);
+    space(k_gap);
+    if (!info.problem.empty()) wrappedText(info.problem, k_errorColor);
+    else wrappedText("A folder on this computer, without git", ImGui::GetStyleColorVec4(ImGuiCol_Text));
+    ImGui::PopID();
+}
+
+void RepositoriesTab::renderRemove(const RepositoryInfo& info)
+{
+    const std::string id = info.repository.id;
     // Asks by changing the button, and not in a window on top of this one.
     const bool isAsking = m_removing == id;
     if (ImGui::Button(isAsking ? "Yes, remove it###remove" : "Remove###remove"))
