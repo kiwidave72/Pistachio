@@ -24,6 +24,8 @@ namespace adapters::process {
         std::filesystem::path logFile;
         // If set, only errors go to logFile, and the rest goes here.
         std::filesystem::path outputFile;
+        // What the program reads, nothing if not set.
+        std::filesystem::path inputFile;
         // A program that takes longer is stopped.
         std::chrono::seconds timeout{ 60 };
         // Added to the environment of this program, as UTF-8.

@@ -9,6 +9,7 @@
 #include "RepositoriesTab.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <utility>
@@ -27,9 +28,14 @@ namespace {
         return std::to_string(count) + " " + noun + (count == 1 ? "" : "s");
     }
 
+    std::string percent(float fraction)
+    {
+        return std::to_string(static_cast<int>(fraction * 100.0f + 0.5f)) + "%";
+    }
+
     std::string shortStatus(const RepositoryInfo& info)
     {
-        if (info.isBusy) return info.doing + "...";
+        if (info.isBusy) return info.progress.doing + (info.progress.fraction < 0.0f ? "..." : " " + percent(info.progress.fraction));
         if (!info.problem.empty()) return info.repository.isPlainFolder ? "Not there" : "Problem";
         if (info.repository.isPlainFolder) return "Folder";
         if (!info.status.isCloned) return "Not cloned";
@@ -82,6 +88,20 @@ namespace {
         ImGui::BeginChild(id, size, true);
         ImGui::PopStyleColor();
         ImGui::PopStyleVar();
+    }
+
+    // A block that moves along the bar, if it is not known how much is done.
+    void progressBar(float fraction, float width)
+    {
+        if (fraction >= 0.0f) return ImGui::ProgressBar(fraction, ImVec2(width, 0.0f), percent(fraction).c_str());
+
+        ImGui::ProgressBar(0.0f, ImVec2(width, 0.0f), "");
+        const ImVec2 min = ImGui::GetItemRectMin(), max = ImGui::GetItemRectMax();
+        const float block = (max.x - min.x) * 0.2f;
+        const float along = 0.5f - 0.5f * std::cos(static_cast<float>(ImGui::GetTime()) * 2.0f);
+        const float left = min.x + along * (max.x - min.x - block);
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(left, min.y), ImVec2(left + block, max.y),
+            ImGui::GetColorU32(ImGuiCol_PlotHistogram), ImGui::GetStyle().FrameRounding);
     }
 
     void openGitWebsite()
@@ -200,7 +220,9 @@ void RepositoriesTab::renderSelected(ports::IRepositoryService& service, const R
 {
     ImGui::PushID(info.repository.id.c_str());
     if (info.repository.isPlainFolder) return renderPlainFolder(info);
-    if (!info.hasDetails && !info.isBusy && !service.git().version.empty())
+    // Not without a clone: there is nothing to read, and it would clear the
+    // message of a clone that failed.
+    if (!info.hasDetails && !info.isBusy && info.status.isCloned && !service.git().version.empty())
         m_action = m_action ? m_action : [this, id = info.repository.id]() { m_ctx.repositories()->showDetails(id); };
 
     ImGui::TextUnformatted(info.repository.name.c_str());
@@ -217,9 +239,13 @@ void RepositoriesTab::renderSelected(ports::IRepositoryService& service, const R
 
     if (info.isBusy)
     {
-        ImGui::ProgressBar(info.fraction < 0.0f ? 0.0f : info.fraction, ImVec2(ImGui::GetContentRegionAvail().x - 90.0f, 0.0f), info.doing.c_str());
+        const ports::GitProgress& progress = info.progress;
+        if (progress.steps > 0) ImGui::Text("Step %d of %d: %s", progress.step, progress.steps, progress.doing.c_str());
+        else                    ImGui::TextUnformatted(progress.doing.c_str());
+        progressBar(progress.fraction, ImGui::GetContentRegionAvail().x - 90.0f);
         ImGui::SameLine();
         if (ImGui::Button("Cancel", ImVec2(-1.0f, 0.0f))) m_action = [this, id = info.repository.id]() { m_ctx.repositories()->cancel(id); };
+        ImGui::TextDisabled("%s", progress.detail.c_str());   // also if empty, so that nothing jumps
     }
     else
     {
@@ -228,7 +254,7 @@ void RepositoriesTab::renderSelected(ports::IRepositoryService& service, const R
     space(k_gap);
 
     if (!info.problem.empty() && !info.isBusy) wrappedText(info.problem, k_errorColor);
-    else wrappedText(longStatus(info.status), info.status.behind > 0 ? k_newColor : ImGui::GetStyleColorVec4(ImGuiCol_Text));
+    else if (!info.isBusy || info.status.isCloned) wrappedText(longStatus(info.status), info.status.behind > 0 ? k_newColor : ImGui::GetStyleColorVec4(ImGuiCol_Text));
     space(k_gap);
 
     if (info.status.isCloned)

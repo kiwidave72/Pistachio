@@ -27,8 +27,7 @@ namespace ports {
         GitStatus status;
 
         bool isBusy = false;
-        std::string doing;        // while busy
-        float fraction = -1.0f;   // while busy, below 0 if not known
+        GitProgress progress;     // while busy
         std::string problem;      // with the last thing that was done
 
         // Filled by showDetails(), and kept up to date after that.

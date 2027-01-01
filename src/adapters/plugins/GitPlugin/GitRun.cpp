@@ -7,9 +7,11 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <system_error>
+#include <utility>
 
 namespace fs = std::filesystem;
 
@@ -42,33 +44,41 @@ namespace {
         return { std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
     }
 
-    // Git prints "Receiving objects:  45% (9/20), 1.2 MiB" over and over on the
-    // same line. Gives the latest of those.
-    struct Progress
-    {
-        std::string doing;
-        float fraction = -1.0f;
-    };
-    Progress readProgress(const fs::path& logFile)
+    // Git prints "Receiving objects:  45% (9/20), 1.2 MiB | 3.1 MiB/s" over and
+    // over on the same line. Adds the latest of those.
+    void readProgress(const fs::path& logFile, ports::GitProgress& progress)
     {
         constexpr std::streamoff enough = 400;
         std::ifstream in(logFile, std::ios::binary | std::ios::ate);
         const std::streamoff size = in ? static_cast<std::streamoff>(in.tellg()) : 0;
-        if (size <= 0) return {};
+        if (size <= 0) return;
         in.seekg((std::max)(std::streamoff{ 0 }, size - enough));
         const std::string text{ std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
 
         const size_t percent = text.rfind('%');
-        if (percent == std::string::npos) return {};
+        if (percent == std::string::npos) return;
         size_t digits = percent;
         while (digits > 0 && std::isdigit(static_cast<unsigned char>(text[digits - 1]))) --digits;
         const size_t colon = text.rfind(':', percent);
-        if (digits == percent || percent - digits > 3 || colon == std::string::npos) return {};
+        if (digits == percent || percent - digits > 3 || colon == std::string::npos) return;
 
-        const size_t lineStart = text.find_last_of("\r\n", colon);
-        std::string doing = text.substr(lineStart == std::string::npos ? 0 : lineStart + 1, colon - (lineStart == std::string::npos ? 0 : lineStart + 1));
-        if (doing.rfind("remote: ", 0) == 0) doing = doing.substr(8);
-        return { doing, std::stoi(text.substr(digits, percent - digits)) / 100.0f };
+        const size_t lineEnd = text.find_last_of("\r\n", colon);
+        const size_t start = lineEnd == std::string::npos ? 0 : lineEnd + 1;
+        const std::string phase = text.substr(start, colon - start);
+        if (phase.rfind("remote: ", 0) == 0)
+        {
+            progress.detail = "The server is preparing the files";
+            return;
+        }
+        progress.fraction = std::stoi(text.substr(digits, percent - digits)) / 100.0f;
+
+        // " (9/20), 1.2 MiB | 3.1 MiB/s, done." -> "9 of 20, 1.2 MiB, 3.1 MiB/s"
+        std::string numbers = text.substr(percent + 1, text.find_first_of("\r\n", percent) - percent - 1);
+        for (const auto& [from, to] : { std::pair{ " (", "" }, { "/", " of " }, { ")", "" }, { " | ", ", " }, { ", done.", "" } })
+            if (const size_t at = numbers.find(from); at != std::string::npos) numbers.replace(at, std::strlen(from), to);
+
+        const std::string prefix = phase == "Receiving objects" || phase == "Updating files" ? "" : phase == "Resolving deltas" ? "Unpacking " : phase + " ";
+        progress.detail = prefix + numbers;
     }
 
     // The messages that a user can do something about, in plain words.
@@ -200,15 +210,20 @@ git::Result git::run(const std::vector<std::string>& arguments, const Options& o
     process.logFile = files.path() / "errors.txt";
     process.outputFile = files.path() / "output.txt";
     process.timeout = options.timeout;
+    if (!options.input.empty())
+    {
+        process.inputFile = files.path() / "input.txt";
+        std::ofstream(process.inputFile, std::ios::binary) << options.input;
+    }
     // English, because explain() reads the messages. And no questions, because
     // there is no window to answer them in.
     process.environment = { { "LC_ALL", "C" }, { "LANGUAGE", "en" }, { "GIT_TERMINAL_PROMPT", "0" }, { "GCM_INTERACTIVE", "false" } };
     if (options.watch)
         process.keepRunning = [&]()
             {
-                const Progress progress = readProgress(process.logFile);
-                const std::string doing = progress.doing.empty() ? options.doing : options.doing + ": " + progress.doing;
-                return options.watch(doing, progress.fraction);
+                ports::GitProgress progress = options.progress;
+                readProgress(process.logFile, progress);
+                return options.watch(progress);
             };
 
     // A repository is somebody else's content: only what we expect is allowed.
@@ -223,6 +238,7 @@ git::Result git::run(const std::vector<std::string>& arguments, const Options& o
 
     const auto ended = adapters::process::runProcess(program, all, process);
     result.output = readAll(process.outputFile);
+    result.exitCode = ended.exitCode;
     result.ok = ended.started && !ended.timedOut && !ended.cancelled && ended.exitCode == 0;
     if (result.ok) return result;
 

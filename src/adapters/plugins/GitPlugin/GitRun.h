@@ -17,6 +17,7 @@ namespace git {
     struct Result
     {
         bool ok = false;
+        int exitCode = -1;
         std::string output;
         std::string problem;   // for the user, empty if ok
     };
@@ -28,7 +29,8 @@ namespace git {
         // Long enough for what does not go online.
         std::chrono::seconds timeout{ 60 };
         ports::GitWatch watch;
-        std::string doing;     // for watch, until git says how far it is
+        ports::GitProgress progress;   // for watch, git adds how far it is
+        std::string input;             // what git reads
     };
 
     Result run(const std::vector<std::string>& arguments, const Options& options = {});

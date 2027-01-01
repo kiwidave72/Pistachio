@@ -21,23 +21,20 @@ struct RepositoryService::Job
 {
     std::atomic<bool> isCancelled{ false };
 
-    void report(const std::string& doing, float fraction)
+    void report(const ports::GitProgress& progress)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        m_doing = doing;
-        m_fraction = fraction;
+        m_progress = progress;
     }
-    void read(std::string& doing, float& fraction) const
+    ports::GitProgress progress() const
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        doing = m_doing;
-        fraction = m_fraction;
+        return m_progress;
     }
 
 private:
     mutable std::mutex m_mutex;
-    std::string m_doing;
-    float m_fraction = -1.0f;
+    ports::GitProgress m_progress;
 };
 
 namespace {
@@ -121,7 +118,7 @@ const std::vector<RepositoryInfo>& RepositoryService::repositories()
     {
         const auto job = m_jobs.find(info.repository.id);
         info.isBusy = job != m_jobs.end();
-        if (info.isBusy) job->second->read(info.doing, info.fraction);
+        if (info.isBusy) info.progress = job->second->progress();
     }
     return m_repositories;
 }
@@ -300,10 +297,10 @@ std::shared_ptr<RepositoryService::Job> RepositoryService::runAlone(const std::s
             {
                 auto* git = m_services.resolve<ports::IGitClient>();
                 if (!git) return;
-                work(*git, [&](const std::string& now, float fraction)
+                work(*git, [&](const ports::GitProgress& now)
                     {
-                        progress->setMessage(now);
-                        progress->fraction = fraction;
+                        progress->setMessage(now.doing);
+                        progress->fraction = now.fraction;
                         return !job->isCancelled;
                     });
             })
@@ -349,7 +346,7 @@ void RepositoryService::run(const std::string& id, const std::string& doing, con
     if (!info || m_jobs.count(id) != 0) return;
 
     auto job = std::make_shared<Job>();
-    job->report(doing, -1.0f);
+    job->report({ doing });
     m_jobs[id] = job;
     info->problem.clear();
 
@@ -373,11 +370,11 @@ void RepositoryService::run(const std::string& id, const std::string& doing, con
                 }
                 auto* git = m_services.resolve<ports::IGitClient>();
                 if (!git) return;
-                outcome->problem = work ? work(*git, repository, [&](const std::string& now, float fraction)
+                outcome->problem = work ? work(*git, repository, [&](const ports::GitProgress& now)
                     {
-                        progress->setMessage(now);
-                        progress->fraction = fraction;
-                        job->report(now, fraction);
+                        progress->setMessage(now.doing);
+                        progress->fraction = now.fraction;
+                        job->report(now);
                         return !job->isCancelled;
                     }) : std::string{};
                 if (!outcome->problem.empty()) progress->failed = true;
