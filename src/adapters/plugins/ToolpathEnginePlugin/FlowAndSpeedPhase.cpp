@@ -33,34 +33,33 @@ namespace kinetica {
             segment.end.feedRate = speed;
         }
 
-        // Slows all lines down by the same part, but none below k_slowest.
+        // Gives the layer one top speed, so the fastest lines slow down first
+        // and the walls keep theirs for as long as possible. Only for a layer
+        // that takes less than wantedSeconds.
         void slowDown(domain::v1::ToolpathLayer& layer, double wantedSeconds)
         {
-            // Lines that reach k_slowest no longer help, so the others have to
-            // slow down more. Each round finds the lines that reach it.
-            double part = 1.0;
+            // Lines that are slower than the top speed stay as they are. They
+            // take longer than they would at the top speed, so each round that
+            // finds more of them can raise it for the others.
+            double topSpeed = 0.0;
             for (;;)
             {
-                double fixedSeconds = 0.0, otherSeconds = 0.0;
+                double slowSeconds = 0.0, fastLength = 0.0;
                 for (const auto& segment : layer.segments)
                 {
                     if (!segment.isExtruding()) continue;
-                    const float speed = segment.start.feedRate;
-                    if (speed * part <= k_slowest) fixedSeconds += lengthOf(segment) / (std::min)(speed, k_slowest);
-                    else otherSeconds += lengthOf(segment) / speed;
+                    if (segment.start.feedRate <= topSpeed) slowSeconds += lengthOf(segment) / segment.start.feedRate;
+                    else fastLength += lengthOf(segment);
                 }
-                if (otherSeconds <= 0.0 || fixedSeconds >= wantedSeconds) break;
-                const double next = otherSeconds / (wantedSeconds - fixedSeconds);
-                if (next >= part * 0.9999) break;
-                part = next;
+                if (fastLength <= 0.0 || slowSeconds >= wantedSeconds) break;
+                const double next = fastLength / (wantedSeconds - slowSeconds);
+                if (next <= topSpeed * 1.0001) break;
+                topSpeed = next;
             }
 
+            const float most = (std::max)(static_cast<float>(topSpeed), k_slowest);
             for (auto& segment : layer.segments)
-            {
-                if (!segment.isExtruding()) continue;
-                const float speed = segment.start.feedRate;
-                setSpeed(segment, (std::max)((std::min)(speed, k_slowest), static_cast<float>(speed * part)));
-            }
+                if (segment.isExtruding()) setSpeed(segment, (std::min)(segment.start.feedRate, most));
         }
 
     } // anonymous namespace

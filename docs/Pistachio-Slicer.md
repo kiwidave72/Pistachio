@@ -834,7 +834,7 @@ into smoother motion. See [Acceleration and smooth motion](#acceleration-and-smo
 | Amount of filament | Length × (line width - layer height × (1 - pi/4)) × layer height × flow multiplier, divided by the cross-section of the filament. This is the same formula as PrusaSlicer's |
 | Speed | Walls, top layers and bridges have the perimeter speed, infill and solid layers the infill speed. In the first layer no line is faster than the first layer speed |
 | Flow limit | A line that needs more plastic per second than the hot end can melt is slowed down |
-| Minimum layer time | All lines of a layer that is too short are slowed down by the same part, but not below 20 mm/s |
+| Minimum layer time | A layer that is too short gets one top speed, but not below 20 mm/s. So infill slows down first, and walls keep their speed for as long as possible. PrusaSlicer can do the same (`uniform_cooling`) |
 | Temperatures | Of the filament, with an own nozzle temperature for the first layer |
 | Fan | Off in the first layer, then the speed of the filament |
 

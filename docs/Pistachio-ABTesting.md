@@ -108,6 +108,20 @@ The outer walls are 0.015 mm apart on average. The big differences had one cause
 
 This is fixed: both now [cut in the middle](Pistachio-Slicer.md#planar). The same test then gives 150 layers in both, and outer walls that are 0.002 mm apart on average.
 
+## The first test with speeds and filament
+
+On 2 January 2027, with PrusaSlicer 3.0.0-beta1, the [profiles for the CORE One](Pistachio-Profiles.md#profiles-for-the-core-one) and matched settings:
+
+| | Cube, 20 mm: Pistachio | PrusaSlicer | Voron `z_drive_main_a_x2`: Pistachio | PrusaSlicer |
+| --- | --- | --- | --- | --- |
+| Filament in the lines | 1656 mm | 1685 mm | 25.01 m | 25.73 m |
+| Wall speed | 56.1 mm/s | 58.2 mm/s | 59.8 mm/s | 59.8 mm/s |
+| Infill speed | 55.9 mm/s | 58.4 mm/s | 100.0 mm/s | 100.0 mm/s |
+| Solid layer speed | 75.8 mm/s | 76.1 mm/s | 80.7 mm/s | 80.5 mm/s |
+
+- **Filament:** Pistachio pushes 1.7 % and 2.8 % less. Most of that is because PrusaSlicer's infill lines are 4 to 6 % longer, and on the Voron part its solid lines too. The rest is not explained yet. The walls are equally long.
+- **Speeds on the cube:** its layers are too short, so both slow down. Pistachio is a little slower, because PrusaSlicer also counts the time for travel.
+
 ## The walls of 25 models
 
 4 test parts and 21 Voron parts, against PrusaSlicer 3.0.0-beta1 with a 0.4 mm nozzle, 0.2 mm layers and 4 walls. Each [wall fix](Pistachio-Slicer.md#walls) was tested on top of the ones before it. The scores are the lowest and highest of the models:
