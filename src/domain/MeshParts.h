@@ -36,6 +36,26 @@ namespace domain::v1 {
         return visibleRanges(mesh.parts, mesh.partRanges, static_cast<uint32_t>(mesh.indices.size()), hidden);
     }
 
+    // The triangles of a part without those of the parts in it, or for -1 those that
+    // are in no part at all.
+    inline std::vector<IndexRange> ownRanges(const Mesh& mesh, int part)
+    {
+        const bool isWhole = part < 0;
+        const IndexRange all = isWhole ? IndexRange{ 0, static_cast<uint32_t>(mesh.indices.size()) } : mesh.partRanges[part];
+        const int end = isWhole ? static_cast<int>(mesh.parts.size()) : part + 1 + mesh.parts[part].nested;
+
+        std::vector<IndexRange> own;
+        uint32_t from = all.first;
+        for (int i = part + 1; i < end; i += mesh.parts[i].nested + 1)
+        {
+            const IndexRange& nested = mesh.partRanges[i];
+            if (nested.first > from) own.push_back({ from, nested.first - from });
+            from = nested.first + nested.count;
+        }
+        if (all.first + all.count > from) own.push_back({ from, all.first + all.count - from });
+        return own;
+    }
+
     // Every place in the indices where a part starts or ends, from low to high.
     // Between two of them, all triangles are in the same part.
     inline std::vector<uint32_t> partBoundaries(const Mesh& mesh)

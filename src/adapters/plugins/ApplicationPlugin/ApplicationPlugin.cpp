@@ -1,6 +1,7 @@
 #include "rootstock/core/ServiceModuleApi.h"
 #include "adapters/plugins/ApplicationPlugin/MeshLodService.h"
 #include "adapters/plugins/ApplicationPlugin/NavigationManager.h"
+#include "adapters/plugins/ApplicationPlugin/PartFileCache.h"
 #include "adapters/plugins/ApplicationPlugin/PrinterSettings.h"
 #include "adapters/plugins/ApplicationPlugin/RecentWorkspaces.h"
 #include "adapters/plugins/ApplicationPlugin/FormerStlFolder.h"
@@ -63,6 +64,7 @@ public:
         m_recent = std::make_unique<RecentWorkspaces>(*config);
         m_slicing = std::make_unique<SliceService>(services);
         m_meshLod = std::make_unique<MeshLodService>();
+        m_partFiles = std::make_unique<PartFileCache>(*cache);
 
         services.registerService<ports::IWorkspaceService>(m_workspaces.get());
         services.registerService<ports::IWorkspaceHistory>(m_history.get());
@@ -72,6 +74,7 @@ public:
         services.registerService<ports::IRecentWorkspaces>(m_recent.get());
         services.registerService<ports::ISliceService>(m_slicing.get());
         services.registerService<ports::IMeshLodService>(m_meshLod.get());
+        services.registerService<ports::IPartFileCache>(m_partFiles.get());
     }
 
     void onUnload(core::IApplication& app) override
@@ -87,7 +90,9 @@ public:
         services.unregisterService<ports::IRecentWorkspaces>(m_recent.get());
         services.unregisterService<ports::ISliceService>(m_slicing.get());
         services.unregisterService<ports::IMeshLodService>(m_meshLod.get());
+        services.unregisterService<ports::IPartFileCache>(m_partFiles.get());
 
+        m_partFiles.reset();
         m_meshLod.reset();
         m_slicing.reset();
         m_recent.reset();
@@ -111,6 +116,7 @@ private:
     std::unique_ptr<RecentWorkspaces> m_recent;
     std::unique_ptr<SliceService> m_slicing;
     std::unique_ptr<MeshLodService> m_meshLod;
+    std::unique_ptr<PartFileCache> m_partFiles;
 };
 
 // -----------------------------------------------------------------------

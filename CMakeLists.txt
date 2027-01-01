@@ -716,6 +716,7 @@ add_library(pistachio_application SHARED
     src/adapters/plugins/ApplicationPlugin/MeshSimplifier.cpp
     src/adapters/plugins/ApplicationPlugin/ModelInstanceFactory.cpp
     src/adapters/plugins/ApplicationPlugin/NavigationManager.cpp
+    src/adapters/plugins/ApplicationPlugin/PartFileCache.cpp
     src/adapters/plugins/ApplicationPlugin/PlateArranger.cpp
     src/adapters/plugins/ApplicationPlugin/PrinterSettings.cpp
     src/adapters/plugins/ApplicationPlugin/RecentWorkspaces.cpp

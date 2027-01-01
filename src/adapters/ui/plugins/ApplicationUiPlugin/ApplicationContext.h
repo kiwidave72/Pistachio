@@ -8,6 +8,7 @@
 #include "rootstock/core/IEventBus.h"
 #include "ports/IMeshLodService.h"
 #include "ports/INavigation.h"
+#include "ports/IPartFileCache.h"
 #include "ports/IRecentWorkspaces.h"
 #include "ports/IRepositoryService.h"
 #include "ports/ISliceService.h"
@@ -35,6 +36,7 @@ struct ApplicationContext
     {
         return workspace && modelCache && eventBus && config && renderers
             && workspaces() && history() && library() && repositories() && recentWorkspaces() && meshLod() && slicing()
+            && partFiles()
             && app.services().resolve<ports::INavigationService>();
     }
 
@@ -44,6 +46,7 @@ struct ApplicationContext
     ports::IStlLibrary* library() const { return app.services().resolve<ports::IStlLibrary>(); }
     ports::IRepositoryService* repositories() const { return app.services().resolve<ports::IRepositoryService>(); }
     ports::IRecentWorkspaces* recentWorkspaces() const { return app.services().resolve<ports::IRecentWorkspaces>(); }
+    ports::IPartFileCache* partFiles() const { return app.services().resolve<ports::IPartFileCache>(); }
     ports::IMeshLodService* meshLod() const { return app.services().resolve<ports::IMeshLodService>(); }
     ports::ISliceService* slicing() const { return app.services().resolve<ports::ISliceService>(); }
     ports::INavigation& navigation() const

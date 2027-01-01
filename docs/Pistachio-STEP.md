@@ -55,7 +55,9 @@ A STEP file can store a color for a face, a body, a part or a whole assembly. Th
 - `domain::v1::Mesh::colors` holds one color for each vertex, and is empty for files without colors. The simplified meshes for the all-plates view keep the borders between colors.
 - The log shows how many colors were found, in the lines that start with `[Step]`.
 
-Not built: splitting a file into separate parts, and stopping a file that is being read.
+The parts in a file can be [saved as files of their own](Pistachio-Library.md#extracting-nested-parts).
+
+Not built: splitting an object on the plate into separate parts, and stopping a file that is being read.
 
 ## How a curve travels through the engine
 

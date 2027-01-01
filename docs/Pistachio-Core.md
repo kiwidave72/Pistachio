@@ -484,6 +484,7 @@ A STEP file can be an assembly: a tree of parts, with a name and a place for eac
 - **They stay together.** On the plate it is still one part, so nested parts can't be moved or selected on their own. Clicking one selects the whole part. Hiding one never moves the others: each keeps its place in the assembly, even if nothing is left under it.
 - **Hiding a nested part** also hides the parts in it. Those keep their own tickboxes, as on a hidden plate.
 - **Names** are the part names from the CAD program, or the object names from the slicer. A part with several bodies lists them as Body 1, Body 2 and so on. If the whole file is one assembly, the part on the plate stands for it.
+- **Extracting:** the right mouse button on an object or a nested part [saves it as files of their own](Pistachio-Library.md#extracting-nested-parts).
 - **State:** `ModelInstance::hiddenParts` has the places of the hidden ones in `Mesh::parts`, and is changed through `setNestedPartVisible()`. In the workspace file it is `"hiddenParts"`, and only there if something is hidden. The places stay right because a workspace only accepts the exact file it was saved with.
 - **In the mesh,** `Mesh::parts` lists every nested part directly followed by the parts in it, and the triangles are in that same order. So a part with all that is in it is one range, in `Mesh::partRanges`. `visibleRanges()` in `domain/MeshParts.h` turns the hidden parts into the ranges that are left, for drawing, edge lines, clicking and slicing. The simplified meshes have the same list with their own ranges.
 - **The size, Arrange and the plate check** still use the whole part, as if nothing is hidden.
@@ -501,6 +502,7 @@ build\bin\Release\pistachio_cli.exe example-workspace.json --plate "Plate 1" --a
 - Run it from the repository folder, like the app. The settings and the build plate model are found there. `--help` lists the options.
 - It scans the STL library first, because a workspace finds its parts there by file hash. Parts from elsewhere are found by the path saved with them. `--library` uses only that folder for that run, and not the repositories and folders on the list.
 - `--add part.step` adds an STL, [STEP](Pistachio-STEP.md#opening-step-files) or [3MF](Pistachio-3MF.md#opening-3mf-files) file to the plate and arranges it. Use it once for each file.
+- `--extract` saves the [nested parts](Pistachio-Library.md#extracting-nested-parts) of the STEP and 3MF files on the plate as files of their own.
 - It never changes `pistachio.config.json`. It creates the [profile files](Pistachio-Profiles.md#how-profiles-are-stored) if they are missing, and does update the scan results in `.cache`.
 - Results go to stdout and errors to stderr. The exit code is 0 if everything worked, 1 if something failed, and 2 for a wrong command line. It stops with an error if a part is missing or is bigger than the plate.
 - The toolpath is saved in Pistachio's own binary format, or as JSON if the file name ends in `.json`. JSON is only practical for small parts: plate 1 of the example workspace gives a 572 MB file.
