@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <map>
+#include <set>
 #include <system_error>
 #include <thread>
 
@@ -26,6 +27,9 @@ namespace {
     constexpr const char* k_depth = "50";
     constexpr const char* k_logLength = "50";
 
+    // What changes files: get the commits, download the files, and write them.
+    constexpr int k_steps = 3;
+
     constexpr size_t k_longestReadme = 200000;
 
     std::string firstLine(const std::string& text)
@@ -40,13 +44,16 @@ namespace {
         return options;
     }
 
-    git::Options online(const std::string& folder, const ports::GitWatch& watch, std::string doing, std::chrono::seconds timeout)
+    git::Options online(const std::string& folder, const ports::GitWatch& watch, std::string doing, std::chrono::seconds timeout,
+        int step = 0)
     {
         git::Options options;
         options.folder = folder;
         options.timeout = timeout;
         options.watch = watch;
-        options.doing = std::move(doing);
+        options.progress.doing = std::move(doing);
+        options.progress.step = step;
+        options.progress.steps = step > 0 ? k_steps : 0;
         return options;
     }
 
@@ -130,6 +137,53 @@ namespace {
     {
         const std::string followed = git::run({ "config", "--get-all", "remote.origin.fetch" }, in(folder)).output;
         return !followed.empty() && followed.find("refs/heads/*:") == std::string::npos;
+    }
+
+    // Whether a sparse checkout with these folders has the file. It also has the
+    // files next to them, and next to the folders they are in.
+    bool isCheckedOut(const std::string& file, const std::vector<std::string>& folders)
+    {
+        const size_t slash = file.rfind('/');
+        if (slash == std::string::npos) return true;
+        const std::string parent = file.substr(0, slash + 1);
+        return std::any_of(folders.begin(), folders.end(), [&](const std::string& folder)
+            { return parent.rfind(folder + "/", 0) == 0 || (folder + "/").rfind(parent, 0) == 0; });
+    }
+
+    // Our clones have no file contents until they are needed. Git would get them
+    // by itself when it writes the files, but without saying how far it is. So
+    // this downloads what the commit needs before that. Returns the problem.
+    std::string downloadFiles(const std::string& folder, const std::string& commit, const ports::GitWatch& watch)
+    {
+        const auto setting = [&](const char* name) { return firstLine(git::run({ "config", "--type=bool", "--get", name }, in(folder)).output) == "true"; };
+        if (!setting("remote.origin.promisor")) return {};
+        const bool isSparse = setting("core.sparseCheckout");
+        if (isSparse && !setting("core.sparseCheckoutCone")) return {};   // patterns, leave those to git
+        std::vector<std::string> folders;
+        if (isSparse) folders = split(git::run({ "sparse-checkout", "list" }, in(folder)).output, '\n');
+
+        std::set<std::string> missing;
+        for (const std::string& line : split(git::run({ "rev-list", "--objects", "--no-walk", "--missing=print", commit }, in(folder)).output, '\n'))
+            if (line.rfind('?', 0) == 0) missing.insert(line.substr(1));
+
+        std::string wanted;
+        // "100644 blob <hash><tab>STLs/a.stl"
+        for (const std::string& line : split(git::run({ "ls-tree", "-r", "-z", commit }, in(folder)).output, '\0'))
+        {
+            const size_t tab = line.find('\t');
+            if (tab == std::string::npos || (isSparse && !isCheckedOut(line.substr(tab + 1), folders))) continue;
+            const std::string hash = line.substr(line.rfind(' ', tab) + 1, tab - line.rfind(' ', tab) - 1);
+            if (missing.erase(hash) != 0) wanted += hash + "\n";
+        }
+        if (wanted.empty()) return {};
+
+        git::Options options = online(folder, watch, "Downloading the files", k_longOnline, 2);
+        options.input = wanted;
+        const git::Result result = git::run({ "-c", "fetch.negotiationAlgorithm=noop", "fetch", "--progress", "--no-tags", "--no-write-fetch-head",
+            "--no-recurse-submodules", "--filter=blob:none", "--stdin", "origin" }, options);
+        // Before 2.29 git does not know some of these. Then it has to do it itself.
+        constexpr int wrongUsage = 129;
+        return result.exitCode == wrongUsage ? std::string{} : result.problem;
     }
 
 }
@@ -218,7 +272,7 @@ std::string GitClient::clone(const domain::v1::GitRepository& repository, const 
                 "--progress", "-c", "core.longpaths=true", "-c", "core.autocrlf=false" };
             if (!repository.branch.empty()) arguments.insert(arguments.end(), { "--branch", repository.branch });
             arguments.insert(arguments.end(), { "--", repository.url, partialName });
-            git::Result result = git::run(arguments, online({}, watch, "Cloning", k_longOnline));
+            git::Result result = git::run(arguments, online({}, watch, "Reading the list of files", k_longOnline, 1));
             if (!result.ok) return result.problem;
 
             // Only the chosen folders, and the files next to them. A name that
@@ -233,7 +287,8 @@ std::string GitClient::clone(const domain::v1::GitRepository& repository, const 
                 result = git::run(set, in(partialName));
                 if (!result.ok) return result.problem;
             }
-            return git::run({ "checkout", "--progress" }, online(partialName, watch, "Fetching files", k_longOnline)).problem;
+            if (std::string problem = downloadFiles(partialName, "HEAD", watch); !problem.empty()) return problem;
+            return git::run({ "checkout", "--progress" }, online(partialName, watch, "Extracting the files", k_longOnline, 3)).problem;
         };
     std::string problem = steps();
 
@@ -255,21 +310,30 @@ std::string GitClient::clone(const domain::v1::GitRepository& repository, const 
 
 std::string GitClient::fetch(const std::string& folder, const ports::GitWatch& watch)
 {
+    return fetchCommits(folder, watch, 0);
+}
+
+std::string GitClient::fetchCommits(const std::string& folder, const ports::GitWatch& watch, int step)
+{
     if (const std::string problem = cloneProblem(folder); !problem.empty()) return problem;
     std::vector<std::string> arguments{ "fetch", "--progress", "--no-recurse-submodules" };
     // Only this branch, because git stops if one of the others is gone from the
     // server. That does not happen to clones that follow all branches.
     const std::string branch = firstLine(git::run({ "symbolic-ref", "--quiet", "--short", "HEAD" }, in(folder)).output);
     if (!branch.empty() && followsSomeBranches(folder)) arguments.insert(arguments.end(), { "origin", branchToFetch(branch) });
-    return git::run(arguments, online(folder, watch, "Fetching", k_longOnline)).problem;
+    return git::run(arguments, online(folder, watch, "Looking for new commits", k_longOnline, step)).problem;
 }
 
 // Not the pull of git: that also fetches the other branches, and can be set to
 // rebase.
 std::string GitClient::pull(const std::string& folder, const ports::GitWatch& watch)
 {
-    if (const std::string problem = fetch(folder, watch); !problem.empty()) return problem;
-    return git::run({ "merge", "--ff-only", "--progress", "@{upstream}" }, online(folder, watch, "Updating the files", k_longOnline)).problem;
+    if (const std::string problem = fetchCommits(folder, watch, 1); !problem.empty()) return problem;
+    // Otherwise the merge stops, and says why.
+    if (git::run({ "merge-base", "--is-ancestor", "HEAD", "@{upstream}" }, in(folder)).ok)
+        if (const std::string problem = downloadFiles(folder, "@{upstream}", watch); !problem.empty()) return problem;
+    // The statistics would download files that are not checked out.
+    return git::run({ "merge", "--ff-only", "--no-stat", "--progress", "@{upstream}" }, online(folder, watch, "Extracting the files", k_longOnline, 3)).problem;
 }
 
 std::string GitClient::switchBranch(const std::string& folder, const std::string& branch, const ports::GitWatch& watch)
@@ -285,7 +349,7 @@ std::string GitClient::switchBranch(const std::string& folder, const std::string
     if (!isKnown && firstLine(git::run({ "rev-parse", "--is-shallow-repository" }, in(folder)).output) == "true")
         arguments.insert(arguments.end(), { "--depth", k_depth });
     arguments.insert(arguments.end(), { "origin", branchToFetch(branch) });
-    const git::Result fetched = git::run(arguments, online(folder, watch, "Fetching the branch", k_longOnline));
+    const git::Result fetched = git::run(arguments, online(folder, watch, "Looking for the branch", k_longOnline, 1));
     if (!fetched.ok) return fetched.problem;
 
     // A shallow clone only follows the branch it was made with. Git needs this to
@@ -298,10 +362,11 @@ std::string GitClient::switchBranch(const std::string& folder, const std::string
 
     // Neither of these throws away changes.
     const bool isHere = git::run({ "rev-parse", "--verify", "--quiet", here }, in(folder)).ok;
+    if (const std::string problem = downloadFiles(folder, isHere ? here : there, watch); !problem.empty()) return problem;
     const std::vector<std::string> change = isHere
         ? std::vector<std::string>{ "switch", "--progress", "--no-guess", branch }
         : std::vector<std::string>{ "switch", "--progress", "--create", branch, "--track", "origin/" + branch };
-    return git::run(change, online(folder, watch, "Switching", k_longOnline)).problem;
+    return git::run(change, online(folder, watch, "Extracting the files", k_longOnline, 3)).problem;
 }
 
 ports::GitStatus GitClient::status(const std::string& folder)

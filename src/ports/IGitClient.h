@@ -20,9 +20,18 @@
 
 namespace ports {
 
-    // Called while git works, with what it is doing and how much is done, from 0
-    // to 1 or below 0 if that is not known. Git is stopped when it returns false.
-    using GitWatch = std::function<bool(const std::string& doing, float fraction)>;
+    // How far git is, in words for the user.
+    struct GitProgress
+    {
+        std::string doing;        // "Downloading the files"
+        std::string detail;       // "378 of 402, 34.93 MiB, 3.10 MiB/s", can be empty
+        float fraction = -1.0f;   // of this step, from 0 to 1, or below 0 if not known
+        int step = 0;             // from 1, or 0 if there is only one
+        int steps = 0;
+    };
+
+    // Called while git works. Git is stopped when it returns false.
+    using GitWatch = std::function<bool(const GitProgress& progress)>;
 
     struct GitProgram
     {

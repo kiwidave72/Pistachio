@@ -86,16 +86,16 @@ namespace adapters::process {
         const HANDLE log = createForWriting(options.logFile, inherited);
         const HANDLE output = options.outputFile.empty() ? log : createForWriting(options.outputFile, inherited);
         // Without input, a question from the program ends instead of waiting.
-        const HANDLE noInput = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherited,
+        const HANDLE input = CreateFileW(options.inputFile.empty() ? L"NUL" : options.inputFile.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherited,
             OPEN_EXISTING, 0, nullptr);
 
         ProcessResult result;
-        if (log != INVALID_HANDLE_VALUE && output != INVALID_HANDLE_VALUE && noInput != INVALID_HANDLE_VALUE)
+        if (log != INVALID_HANDLE_VALUE && output != INVALID_HANDLE_VALUE && input != INVALID_HANDLE_VALUE)
         {
             STARTUPINFOW startup{};
             startup.cb = sizeof(startup);
             startup.dwFlags = STARTF_USESTDHANDLES;
-            startup.hStdInput = noInput;
+            startup.hStdInput = input;
             startup.hStdOutput = output;
             startup.hStdError = log;
 
@@ -131,7 +131,7 @@ namespace adapters::process {
             }
             if (job) CloseHandle(job);
         }
-        if (noInput != INVALID_HANDLE_VALUE) CloseHandle(noInput);
+        if (input != INVALID_HANDLE_VALUE) CloseHandle(input);
         if (output != INVALID_HANDLE_VALUE && output != log) CloseHandle(output);
         if (log != INVALID_HANDLE_VALUE) CloseHandle(log);
         return result;
@@ -169,9 +169,9 @@ namespace adapters::process {
             const int log = open(options.logFile.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
             const int output = options.outputFile.empty() ? log
                 : open(options.outputFile.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-            const int noInput = open("/dev/null", O_RDONLY);
-            if (log < 0 || output < 0 || noInput < 0) _exit(notStarted);
-            dup2(noInput, 0);
+            const int input = open(options.inputFile.empty() ? "/dev/null" : options.inputFile.c_str(), O_RDONLY);
+            if (log < 0 || output < 0 || input < 0) _exit(notStarted);
+            dup2(input, 0);
             dup2(output, 1);
             dup2(log, 2);
             execve(program.c_str(), argv.data(), envp.data());

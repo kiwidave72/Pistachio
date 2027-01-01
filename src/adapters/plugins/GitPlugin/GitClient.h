@@ -20,4 +20,7 @@ public:
     std::string readme(const std::string& folder) override;
     ports::GitClone identify(const std::string& folder) override;
     ports::GitBranches branches(const std::string& folder, const ports::GitWatch& watch) override;
+
+private:
+    std::string fetchCommits(const std::string& folder, const ports::GitWatch& watch, int step);
 };

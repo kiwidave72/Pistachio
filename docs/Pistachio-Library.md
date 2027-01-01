@@ -40,7 +40,8 @@ The splash screen has two tabs, and fills the app window. **File > Repositories.
 - **Without git** the app says so in red on both tabs, with **Get Git** and **Check again**. Repositories can't be added or updated until it is installed. Workspaces, plain folders and parts that were cloned before still work. Git 2.25 (2020) or newer is needed.
 - **The STL folder setting is gone** (**from Dave**). At the next start its folder moves to the list by itself, as a repository if it is in a clone, such as `C:\Github\Voron-2\STLs`, or else as a plain folder. That happens once. Older workspaces still find their parts.
 - **Parts panel:** every repository is a folder at the top, with its own folders below it. The library is scanned again when files changed.
-- All of it runs in the background, with progress and **Cancel**. Closing the app stops it, and a clone that is not finished is deleted.
+- **Progress** (**from Dave**): cloning, pulling and switching branches show three steps: reading the list of files or new commits, downloading, and extracting. Each has a bar, and the download also shows the number of files, the size and the speed. Git says nothing about the files it downloads by itself during a checkout, so `GitClient` downloads them before that. Git older than 2.29 can't, and then the download is part of the last step, without numbers.
+- All of it runs in the background, with **Cancel**. Closing the app stops it, and a clone that is not finished is deleted.
 
 ### In the code
 
