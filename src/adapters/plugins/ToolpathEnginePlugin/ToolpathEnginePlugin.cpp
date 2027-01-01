@@ -16,7 +16,7 @@
 #include "rootstock/core/IConfigPort.h"
 #include "rootstock/core/IEventBus.h"
 #include "adapters/plugins/ToolpathEnginePlugin/ImportPhase.h"
-#include "adapters/plugins/ToolpathEnginePlugin/LayerHeights.h"
+#include "adapters/plugins/ToolpathEnginePlugin/MotionSettings.h"
 #include "adapters/plugins/ToolpathEnginePlugin/SlicerSettings.h"
 #include "adapters/plugins/ToolpathEnginePlugin/ValidationPhase.h"
 #include "adapters/plugins/ToolpathEnginePlugin/AccelerationPhase.h"
@@ -33,6 +33,7 @@
 #include "adapters/plugins/ToolpathEnginePlugin/InfillRegionPhase.h"
 #include "adapters/plugins/ToolpathEnginePlugin/SolidLayersPhase.h"
 #include "adapters/plugins/ToolpathEnginePlugin/BridgePhase.h"
+#include "adapters/plugins/ToolpathEnginePlugin/FlowAndSpeedPhase.h"
 
 #include "domain/ToolpathSerialization.h"
 #include "domain/ToolpathBinaryIO.h"
@@ -116,6 +117,7 @@ namespace
         kinetica::TopologyRepairResult repairResult;
         std::vector<InstanceWallData> wallData;
         domain::v1::Toolpath toolpath;
+        kinetica::MotionSettings motion;
         std::string plateName;
         std::vector<domain::v1::SlicedPart> parts;
 
@@ -224,7 +226,7 @@ private:
                     // Checked before any work, so that the reason can be shown.
                     try
                     {
-                        (void)kinetica::readLayerHeights(*ctx->config);
+                        ctx->motion = kinetica::readMotionSettings(*ctx->config);
 
                         const std::string infillId = infillStrategyId(*ctx->config);
                         if (!makeInfillStrategy(infillId))
@@ -355,7 +357,7 @@ private:
                     printf("[ToolpathEngine] P6a wall generation (parallel, %zu instances flattened): %.1fms\n",
                         ctx->topologized.size(), parallelTiming.milliseconds);
                 })
-            .step("Infill Phase", [this, ctx, toStore = !onResult](std::shared_ptr<TaskProgress> progress)
+            .step("Infill Phase", [this, ctx](std::shared_ptr<TaskProgress> progress)
                 {
                     size_t maxLayerCount = 0;
                     size_t totalLayers = 0;
@@ -486,9 +488,13 @@ private:
                                 layers[i].segments.end());
                         }
                     }
+                })
+            .step("Flow and Speed Phase", [this, ctx, toStore = !onResult](std::shared_ptr<TaskProgress> progress)
+                {
+                    kinetica::FlowAndSpeedPhase(ctx->motion).run(ctx->toolpath);
 
                     if (toStore && m_toolPathStore)
-                        m_toolPathStore->set(toolpath, ctx->plateName, ctx->parts);   // publishes "toolpath.updated" internally, no payload needed
+                        m_toolPathStore->set(ctx->toolpath, ctx->plateName, ctx->parts);   // publishes "toolpath.updated" internally, no payload needed
                 })
             .completed([this, ctx, onResult](bool success) {
             if (onResult)

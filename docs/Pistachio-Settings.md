@@ -8,7 +8,7 @@ Which slicing settings Pistachio supports, next to those of PrusaSlicer, and wha
 - We want to build a better slicer, not a copy of PrusaSlicer.
 - Prusa's profiles are used by default. A setting that we implement becomes an override.
 
-What is supported today was read from the code. The plans, and everything marked **Ours**, are **proposed**. Kinetica is paused after bridges (**from Dave**), so nothing here is being built now.
+What is supported today was read from the code. The plans, and everything marked **Ours**, are **proposed**.
 
 ## Where we are
 
@@ -16,21 +16,21 @@ PrusaSlicer 3.0.0-beta1 saves 362 settings for the Prusa CORE One profile of the
 
 | Today | Settings | Meaning |
 | --- | --- | --- |
-| **Yes** | 12 | Pistachio has the setting and uses it |
-| **Fixed** | 19 | Kinetica does this in one way, and it can't be changed |
-| **Not used** | 8 | Pistachio has the setting, but nothing uses it yet |
-| **No** | 323 | Not there |
+| **Yes** | 23 | Pistachio has the setting and uses it |
+| **Fixed** | 33 | Kinetica does this in one way, and it can't be changed |
+| **Not used** | 1 | Pistachio has the setting, but nothing uses it yet |
+| **No** | 305 | Not there |
 
 | Plan (proposed) | Settings | Meaning |
 | --- | --- | --- |
-| **Done** | 18 | Nothing more is planned |
-| **First print** | 95 | Needed before Pistachio can make a print. Most of these are for [planning the whole bed](Pistachio-Slicer.md#kinetica-and-the-slicer-engine) |
+| **Done** | 43 | Nothing more is planned |
+| **First print** | 70 | Needed before Pistachio can make a print. Most of these are for [planning the whole bed](Pistachio-Slicer.md#kinetica-and-the-slicer-engine) |
 | **Better print** | 115 | For good quality, after the first print |
 | **Several tools** | 42 | Comes with several toolheads |
 | **If asked for** | 50 | Only when somebody needs it |
 | **Leave out** | 42 | Pistachio does not need it, because it works in another way |
 
-The first of the "First print" settings, for extrusion amounts, speeds, temperatures and fan, are worked out in [Left to do](Pistachio-Slicer.md#left-to-do).
+The first of the "First print" settings, for extrusion amounts, speeds, temperatures and fan, are built, see [Flow, speed and cooling](Pistachio-Slicer.md#flow-speed-and-cooling). They are in the toolpath, and reach a printer when there is G-code output.
 
 Accelerations and the limits of the printer, 30 settings, moved from "Better print" to "First print" after Dave asked to look at the physics of moving a toolhead. We would only need a few of them.
 
@@ -40,7 +40,7 @@ A plan covers what a setting does. It does not mean that Pistachio gets a settin
 
 **For exactly the same G-code as PrusaSlicer, yes**, and also the same choices inside its code that no setting controls. That would be a copy of PrusaSlicer, so it is not the goal.
 
-**For A/B testing, no.** The test only has to be the same where Kinetica already does something. What it can't make is [turned off in PrusaSlicer](Pistachio-ABTesting.md#the-same-settings-on-both-sides), and then the results can be compared. Pistachio has only 31 of the 362 settings, used or fixed, and the [walls of 25 models](Pistachio-ABTesting.md#the-walls-of-25-models) are already at least 99.9 % the same.
+**For A/B testing, no.** The test only has to be the same where Kinetica already does something. What it can't make is [turned off in PrusaSlicer](Pistachio-ABTesting.md#the-same-settings-on-both-sides), and then the results can be compared. Pistachio has only 56 of the 362 settings, used or fixed, and the [walls of 25 models](Pistachio-ABTesting.md#the-walls-of-25-models) are already at least 99.9 % the same.
 
 So PrusaSlicer is how we check that the basics are right. Where we want to be better, a difference is a result to look at, and not a mistake.
 
@@ -69,6 +69,18 @@ These are the settings that change what Kinetica makes:
 | Infill | `rectilinear`, the only choice | Print | `fill_pattern` | Always sent as `rectilinear` |
 | Nozzle Size | 0.2 mm | Toolhead | Part of the preset name | Not sent. Choose the preset with the same nozzle |
 | Extrusion Width | 112 % of the nozzle | Toolhead | `extrusion_width` and six more | To mm |
+| Filament Diameter | 1.75 mm | Filament | `filament_diameter` | None |
+| Flow Multiplier | 1 | Filament | `extrusion_multiplier` | None |
+| Extrusion Max Speed | 11 mm³/s | Toolhead | `filament_max_volumetric_speed` | None |
+| Max Speed | 100 mm/s | Print | None. Prusa has a speed for each kind of line | |
+| Perimeter Speed | 60 % of the max speed | Toolhead | `perimeter_speed`, and those of outer walls, top layers and bridges | To mm/s |
+| Infill Speed | 100 % of the max speed | Toolhead | `infill_speed`, and that of solid layers | To mm/s |
+| First Layer Speed | 45 mm/s | Print | `first_layer_speed` | None |
+| Minimum Layer Time | 8 s | Filament | `slowdown_below_layer_time` | Rounded up to whole seconds |
+| Filament Temp, First Layer Temp | 230 °C, and 0 for the same | Filament | `temperature`, `first_layer_temperature` | None |
+| Bed Temp | 90 °C for ABS, 60 °C for PLA | Filament | `bed_temperature` and the one for the first layer | None |
+| Fan Speed | 100 %, 15 % for ABS | Filament | `max_fan_speed`, `min_fan_speed` | None |
+| HotEnd Max Temp | 250 °C | Toolhead | None found | Only a check: a hotter filament is refused |
 
 A matched A/B test sends all of these except the nozzle, see [the override list](Pistachio-Profiles.md#the-override-list). A normal slice with PrusaSlicer uses its own values.
 
@@ -76,14 +88,9 @@ These are in the settings window, but **don't change the print yet**:
 
 | Pistachio | Default | Profile file | PrusaSlicer |
 | --- | --- | --- | --- |
-| Max Speed | 100 mm/s | Print | None. Prusa has a speed for each kind of line |
-| Perimeter, Infill and Travel Speed | 60, 100 and 100 % of the max speed | Toolhead | `perimeter_speed`, `infill_speed`, `travel_speed` |
-| Extrusion Max Speed | 250 mm³/s, far too high | Toolhead | `filament_max_volumetric_speed` |
-| HotEnd Max Temp | 250 °C | Toolhead | None found |
-| HotEnd Fan Speed | 250, which is wrong | Toolhead | `max_fan_speed`, in % |
+| Travel Speed | 100 % of the max speed | Toolhead | `travel_speed` |
+| HotEnd Fan Speed | 250, with no unit | Toolhead | None. Fan Speed in the filament replaces it |
 | HotEnd Fan Speed Override, and its layers | 80, for layers 0 to 3 | Toolhead | Closest is `disable_fan_first_layers` |
-| Filament Temp | 230 °C | Filament | `temperature` |
-| Bed Temp | 90 °C for ABS, 60 °C for PLA | Filament | `bed_temperature` |
 
 Bed size, and the name and color of a filament, are used by the app but not by Kinetica.
 
@@ -145,8 +152,9 @@ Every setting is in here once. The number after a heading is how many settings i
 | --- | --- | --- | --- | --- |
 | Line width | Yes | Done | `extrusion_width` | A percentage of the nozzle, in the toolhead profile. The adapter sends mm |
 | Line width for each kind of line | Fixed | Better print | `first_layer_extrusion_width`, `perimeter_extrusion_width`, `external_perimeter_extrusion_width`, `infill_extrusion_width`, `solid_infill_extrusion_width`, `top_infill_extrusion_width`, `automatic_extrusion_widths` | One width for all, and the A/B test sends it for each. **Ours.** Keep one width, and add only a separate first layer |
-| Extrusion amount | No | First print | `filament_diameter`, `extrusion_multiplier`, `use_volumetric_e`, `use_relative_e_distances` |  |
-| Most flow the hot end can melt | Not used | First print | `filament_max_volumetric_speed` | Our setting is in the toolhead. **Ours.** The lowest of toolhead and filament counts |
+| Extrusion amount | Yes | Done | `filament_diameter`, `extrusion_multiplier` | In the filament profile |
+| How amounts are written | No | First print | `use_volumetric_e`, `use_relative_e_distances` | Part of the G-code output |
+| Most flow the hot end can melt | Yes | Done | `filament_max_volumetric_speed` | Our setting is in the toolhead. **Ours.** Later the lowest of toolhead and filament should count |
 | Limit how fast the flow changes | No | Better print | `max_volumetric_extrusion_rate_slope_positive`, `max_volumetric_extrusion_rate_slope_negative` |  |
 | Pressure advance | No | Better print | `pressure_advance`, `pressure_advance_value` |  |
 
@@ -154,9 +162,13 @@ Every setting is in here once. The number after a heading is how many settings i
 
 | What | Today | Plan | PrusaSlicer settings | Notes |
 | --- | --- | --- | --- | --- |
-| Speed of walls, infill and travel | Not used | First print | `perimeter_speed`, `infill_speed`, `travel_speed` | A percentage of the max speed, in the toolhead profile. Prusa has mm/s |
-| Speed of other lines | No | First print | `external_perimeter_speed`, `small_perimeter_speed`, `solid_infill_speed`, `top_solid_infill_speed`, `gap_fill_speed`, `bridge_speed`, `over_bridge_speed`, `travel_speed_z` | **Ours.** Work these out from the flow limit and the quality wanted, and not one box for each |
-| Speed of the first layer | No | First print | `first_layer_speed`, `first_layer_infill_speed`, `first_layer_external_perimeter_speed`, `first_layer_gap_fill_speed`, `first_layer_perimeter_speed`, `first_layer_solid_infill_speed`, `first_layer_support_material_speed`, `first_layer_top_solid_infill_speed` | **Ours.** One speed |
+| Speed of walls and infill | Yes | Done | `perimeter_speed`, `infill_speed` | A percentage of the max speed, in the toolhead profile. Prusa has mm/s |
+| Speed of travel | Not used | First print | `travel_speed` | The setting is there, but there are no travel moves yet |
+| Speed of other printed lines | Fixed | Done | `external_perimeter_speed`, `small_perimeter_speed`, `solid_infill_speed`, `top_solid_infill_speed`, `bridge_speed`, `over_bridge_speed` | **Ours.** Top layers and bridges go as fast as walls, solid layers as fast as infill |
+| Speed of lines we don't make yet | No | First print | `gap_fill_speed`, `travel_speed_z` |  |
+| Speed of the first layer | Yes | Done | `first_layer_speed` | **Ours.** One speed for every line |
+| The same for each kind of line | Fixed | Done | `first_layer_infill_speed`, `first_layer_external_perimeter_speed`, `first_layer_perimeter_speed`, `first_layer_solid_infill_speed`, `first_layer_top_solid_infill_speed` | They follow that one speed |
+| First layer of gap fill and supports | No | First print | `first_layer_gap_fill_speed`, `first_layer_support_material_speed` | We don't make these lines yet |
 | Slower over overhangs | No | Better print | `enable_dynamic_overhang_speeds`, `overhang_speed_0`, `overhang_speed_1`, `overhang_speed_2`, `overhang_speed_3` | Needs overhanging walls to be found |
 | Speed above a raft or support | No | Better print | `first_layer_speed_over_raft`, `first_layer_acceleration_over_raft`, `over_support_interface_speed`, `over_support_interface_acceleration` | Comes with supports |
 | Speed limits of a filament | No | If asked for | `filament_infill_max_speed`, `filament_infill_max_crossing_speed` |  |
@@ -179,11 +191,14 @@ PrusaSlicer 3.0 keeps these in the print profile. Ours belong to the toolhead, b
 
 | What | Today | Plan | PrusaSlicer settings | Notes |
 | --- | --- | --- | --- | --- |
-| Nozzle and bed temperature | Not used | First print | `temperature`, `bed_temperature` | In the filament profile |
-| First layer temperature | No | First print | `first_layer_temperature`, `first_layer_bed_temperature` |  |
-| Fan speed | Not used | First print | `max_fan_speed`, `disable_fan_first_layers` | Ours are in the toolhead, and [the default of 250 is wrong](Pistachio-Profiles.md#how-profiles-are-stored) |
+| Nozzle and bed temperature | Yes | Done | `temperature`, `bed_temperature` | In the filament profile |
+| First layer nozzle temperature | Yes | Done | `first_layer_temperature` | 0 means the same as the other layers |
+| First layer bed temperature | Fixed | Done | `first_layer_bed_temperature` | The same as the other layers |
+| Fan speed | Yes | Done | `max_fan_speed` | One speed, in the filament profile |
+| Fan off at the start | Fixed | Done | `disable_fan_first_layers` | For one layer |
 | Fan for short layers and bridges | No | Better print | `cooling`, `fan_always_on`, `min_fan_speed`, `fan_below_layer_time`, `full_fan_speed_layer`, `bridge_fan_speed`, `enable_dynamic_fan_speeds`, `overhang_fan_speed_0`, `overhang_fan_speed_1`, `overhang_fan_speed_2`, `overhang_fan_speed_3` |  |
-| Slow down short layers | No | First print | `slowdown_below_layer_time`, `min_print_speed` | Small parts melt without it |
+| Slow down short layers | Yes | Done | `slowdown_below_layer_time` | In the filament profile. Small parts melt without it |
+| Slowest speed for that | Fixed | Done | `min_print_speed` | 20 mm/s, the same as Prusa |
 | How slowing down is shared out | No | Better print | `cooling_slowdown_logic`, `cooling_perimeter_transition_distance` |  |
 | Heated chamber | No | Better print | `chamber_temperature`, `chamber_minimal_temperature` |  |
 

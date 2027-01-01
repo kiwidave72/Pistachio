@@ -83,7 +83,9 @@ From code, call `IAbTestService::start()` and wait for the event `abtest.finishe
 | Outlines, holes and inner walls | Each on its own: the distance between the walls of both slicers, every 0.5 mm along the wall and in both directions. The average, the biggest and where that is, and the part that is **the same**, which means less than 0.05 mm apart |
 | Solid layers | If the same area is filled: the part of the solid lines with a solid line of the other slicer within 0.5 mm. Bridges and top layers count as solid. The lines themselves don't start at the same place, so they are not expected to line up |
 | Slicing time | Of each slicer |
-| Print time and filament | Only from PrusaSlicer. Ours come from [planning the whole bed](Pistachio-Slicer.md#kinetica-and-the-slicer-engine), which is not built |
+| Speeds | The average speed asked for in outer walls, inner walls, infill and solid layers, without speeding up and slowing down |
+| Filament in the lines | In mm of filament, added up over the printed lines of both toolpaths. Without what the start G-code uses |
+| Print time and all filament | Only from PrusaSlicer. Ours need travel moves and acceleration first. PrusaSlicer's filament number is lower than its lines, because this profile has `used_filament_compensation` 0.95 |
 
 **Reading the wall distance:** it is measured between the middles of the lines. If the slicers use different line widths, half of the difference is expected. With 0.224 and 0.45 mm lines that is 0.11 mm. Distances over 2 mm count as 2 mm, for example where a wall is missing.
 
@@ -105,6 +107,20 @@ The outer walls are 0.015 mm apart on average. The big differences had one cause
 - The last layer was lost.
 
 This is fixed: both now [cut in the middle](Pistachio-Slicer.md#planar). The same test then gives 150 layers in both, and outer walls that are 0.002 mm apart on average.
+
+## The first test with speeds and filament
+
+On 2 January 2027, with PrusaSlicer 3.0.0-beta1, the [profiles for the CORE One](Pistachio-Profiles.md#profiles-for-the-core-one) and matched settings:
+
+| | Cube, 20 mm: Pistachio | PrusaSlicer | Voron `z_drive_main_a_x2`: Pistachio | PrusaSlicer |
+| --- | --- | --- | --- | --- |
+| Filament in the lines | 1656 mm | 1685 mm | 25.01 m | 25.73 m |
+| Wall speed | 56.1 mm/s | 58.2 mm/s | 59.8 mm/s | 59.8 mm/s |
+| Infill speed | 55.9 mm/s | 58.4 mm/s | 100.0 mm/s | 100.0 mm/s |
+| Solid layer speed | 75.8 mm/s | 76.1 mm/s | 80.7 mm/s | 80.5 mm/s |
+
+- **Filament:** Pistachio pushes 1.7 % and 2.8 % less. Most of that is because PrusaSlicer's infill lines are 4 to 6 % longer, and on the Voron part its solid lines too. The rest is not explained yet. The walls are equally long.
+- **Speeds on the cube:** its layers are too short, so both slow down. Pistachio is a little slower, because PrusaSlicer also counts the time for travel.
 
 ## The walls of 25 models
 
@@ -165,5 +181,5 @@ All proposed, in this order:
 
 ## Open questions
 
-- Which differences matter most to you: the shape of the walls, print time, or filament? Print time and filament need speeds and flow first.
+- Which differences matter most to you: the shape of the walls, print time, or filament? Print time needs travel moves and acceleration first.
 - Should A and B be free to choose, so that Kinetica can also be compared with itself? The plugin always uses Kinetica as A today.

@@ -30,6 +30,10 @@ namespace kinetica {
             "Global speed ceiling (mm/s), may be overridden by printer/kinematics profile later",
             "Speed", SettingType::Float, 100.0, "", false));
 
+        config.registerSetting(SettingInfo(ns, "slicer.firstLayerSpeed", "First Layer Speed",
+            "The most for every line of the first layer (mm/s), so that it sticks to the bed",
+            "Speed", SettingType::Float, 45.0, "", false));
+
         config.registerSetting(SettingInfo(ns, "slicer.infill", "Infill", "Which registered infill strategy is currently in use",
             "Infill", SettingType::String, rectilinear.id(), "", false));
         for (const auto& setting : rectilinear.getSettingsSchema()) config.registerSetting(setting);

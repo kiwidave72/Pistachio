@@ -372,7 +372,12 @@ namespace abtest {
         {
             addLengths(side.lengths, layer);
             for (const auto& segment : layer.segments)
+            {
                 if (isOuterWall(segment)) widths += static_cast<double>(length(segment)) * segment.extrusionWidth;
+                if (segment.start.feedRate > 0.0f)
+                    lengthOf(side.printSeconds, segment) += length(segment) / segment.start.feedRate;
+                lengthOf(side.pushed, segment) += segment.extrusionDelta;
+            }
             if (!extrudes(layer)) continue;
             ++side.layers;
             side.height = (std::max)(side.height, layer.z);

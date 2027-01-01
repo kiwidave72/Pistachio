@@ -76,12 +76,21 @@ Code that reads a setting does not need to know its file or profile. `IConfigPor
 
 **Limits today:**
 
-- Only toolhead T0 is used for slicing. Hot end, fan, flow, speeds, temperatures and max speed are not used by any phase yet. Top and bottom layers are.
+- Only toolhead T0 is used for slicing. Travel speed is not used yet, because there are no travel moves.
+- **The hot end fan settings of the toolhead are not used.** They are 250, with no unit. The fan that cools the print is in the filament, in %, because PLA and ABS need different cooling.
+- **Max flow was 250 mm³/s**, and is 11 in new profiles, as in PrusaSlicer's stock Voron ABS profile. A profile that was saved before keeps 250, so nothing is slowed down there.
 
-Two defaults must be corrected before any G-code is made from them:
+### Profiles for the CORE One
 
-- **Hot end fan speed is 250**, with no unit. PrusaSlicer uses 0 to 100 %.
-- **Max flow is 250 mm³/s.** The stock Voron ABS profile in PrusaSlicer uses 11.
+Three profiles are added to the files once, next to the ones that are there, which do not change. If you delete one, it does not come back.
+
+| Type | Name | Values |
+| --- | --- | --- |
+| Printer | Prusa CORE One | 250 x 220 x 270 mm |
+| Toolhead | CORE One 0.4 HF | 0.4 mm nozzle, hot end up to 290 °C, max flow 21 mm³/s, with Generic PLA |
+| Filament | Generic PLA | 225 °C, 230 °C in the first layer, bed 60 °C, fan 100 %, at least 8 s for a layer |
+
+The values are from [the A/B test profile](#the-ab-test-profile), except the hot end limit, which is from [Prusa](https://www.prusa3d.com/en/core-one/). The max flow of 21 is for PLA. Another filament in that toolhead can need less.
 
 The bed temperature used to be 250 °C, and PrusaSlicer wrote that to its G-code without a warning in a test. It now belongs to the filament: 90 °C for ABS and 60 °C for PLA. The old value is dropped.
 
@@ -239,7 +248,7 @@ These choices give about 250 settings. The ones that matter first:
 
 PrusaSlicer 3.0.0-beta1 itself gave these values when it saved the combined settings. Two exact preset names are needed to get them: `Prusa Signature Oak 0.4 HF` for the printer with its tool, and `Generic PLA@COREONE HF0.4@COREONE 0.4` for the filament.
 
-Pistachio's own printer must match before a test. The bed starts at 350 x 350 in `pistachio.printer.json`, and has to be set to 250 x 220 x 270 for the test. The nozzle of the first toolhead starts at 0.2 mm, and `--nozzle 0.4` changes it for one run.
+Pistachio's own printer must match before a test. The [profiles for the CORE One](#profiles-for-the-core-one) do. With the first profiles, the bed starts at 350 x 350 in `pistachio.printer.json`, and has to be set to 250 x 220 x 270 for the test. The nozzle of the first toolhead starts at 0.2 mm, and `--nozzle 0.4` changes it for one run.
 
 ## How PrusaSlicer stores profiles
 
@@ -362,8 +371,12 @@ These carry over a Pistachio setting, because Kinetica uses it:
 | Toolhead line width, % of nozzle | `extrusion_width` and six more width keys | To mm |
 | Infill density, angle | `fill_density`, `fill_angle` | Add the `%` sign |
 | Infill type | `fill_pattern`, and the ones for top and bottom | Always `rectilinear`, the only one Kinetica has |
+| Filament diameter, flow multiplier, max flow | `filament_diameter`, `extrusion_multiplier`, `filament_max_volumetric_speed` | None |
+| Speeds of walls and infill, and of the first layer | `perimeter_speed`, `infill_speed`, `first_layer_speed` and the ones for other kinds of line | To mm/s |
+| Minimum layer time | `slowdown_below_layer_time`, and `min_print_speed` is 20 | None |
+| Nozzle and bed temperature, fan | `temperature`, `bed_temperature`, the ones for the first layer, and the fan speeds | None |
 
-These wait until Pistachio does something with them: speeds, temperatures, retraction, cooling and max flow. Until then Prusa's values are used. [Pistachio-Settings](Pistachio-Settings.md) lists every PrusaSlicer setting and what we support.
+These wait until Pistachio does something with them: travel speed, retraction and acceleration. Until then Prusa's values are used. [Pistachio-Settings](Pistachio-Settings.md) lists every PrusaSlicer setting and what we support.
 
 The others are needed for the test itself, not for a Pistachio setting:
 
@@ -376,7 +389,7 @@ The others are needed for the test itself, not for a Pistachio setting:
 1. **A width in % may mean something else.** We use a percentage of the nozzle. PrusaSlicer 2.7.2 uses a percentage of the layer height: it turned `112%` into 0.22 mm where we mean 0.448 mm. Always send mm, whatever 3.0 does.
 2. **A settings file can be wrong without a warning.** PrusaSlicer 2.7.2 and 3.0.0-beta1 both drop an unknown key and use a default for a missing one. This is why overrides go on the command line.
 3. **The start G-code is for one printer.** It checks for the model `COREONEOAK` and the nozzle type. Don't print the test G-code on another printer.
-4. **Our defaults are not ready to be overrides.** Hot end fan 250 and max flow 250 mm³/s would replace good Prusa values. Another reason to add one setting at a time.
+4. **Old profiles have a max flow of 250 mm³/s**, which a matched A/B test sends to PrusaSlicer. Use the profiles for the CORE One.
 5. **The presets can be updated.** Prusa's file says version 1.0.22. Save the version and the complete settings with each test result, so that a test can be repeated.
 
 

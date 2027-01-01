@@ -46,12 +46,19 @@ namespace domain::v1 {
 
     inline void to_json(nlohmann::json& j, const ToolpathLayer& l)
     {
-        j = { {"z", l.z}, {"segments", l.segments}, {"comments", l.comments} };
+        const LayerConditions& c = l.conditions;
+        j = { {"z", l.z}, {"segments", l.segments}, {"comments", l.comments},
+            {"nozzleTemperature", c.nozzleTemperature}, {"bedTemperature", c.bedTemperature},
+            {"fanPercent", c.fanPercent}, {"printSeconds", c.printSeconds} };
     }
 
     inline void from_json(const nlohmann::json& j, ToolpathLayer& l)
     {
         l.z = j.value("z", 0.0f);
+        l.conditions.nozzleTemperature = j.value("nozzleTemperature", 0);
+        l.conditions.bedTemperature = j.value("bedTemperature", 0);
+        l.conditions.fanPercent = j.value("fanPercent", 0);
+        l.conditions.printSeconds = j.value("printSeconds", 0.0f);
         l.segments = j.value("segments", std::vector<ToolpathSegment>{});
         l.comments = j.value("comments", std::vector<std::string>{});
     }

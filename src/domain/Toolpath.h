@@ -5,7 +5,8 @@
 //
 // The shared geometric core for toolpath data — deliberately lean
 // (geometry/motion only, no print settings, no start/end gcode). This is
-// what makes it genuinely two-directional:
+// what makes it genuinely two-directional (only the temperatures and fan
+// of a layer are kept with it, because they are planned with the speeds):
 //   - GCodeToolpathLoader parses gcode text -> Toolpath (visualizer path)
 //   - ToolpathEnginePlugin's P6 produces this same type as its output
 //     (Kinetica pipeline path)
@@ -55,16 +56,27 @@ namespace domain::v1 {
     {
         ToolpathVertex start;
         ToolpathVertex end;
-        float extrusionDelta = 0.0f;   // 0 = travel, >0 = actual E delta
+        float extrusionDelta = 0.0f;   // 0 = travel, >0 = mm of filament
         float extrusionWidth = 0.0f;   // resolved, absolute mm
         ToolpathMoveType moveType = ToolpathMoveType::Unknown;
 
         bool isExtruding() const { return extrusionDelta > 0.0f; }
     };
 
+    // What the printer is set to while it prints a layer. All 0 if it is not
+    // known, for example for a toolpath from a G-code file.
+    struct LayerConditions
+    {
+        int nozzleTemperature = 0;   // C
+        int bedTemperature = 0;
+        int fanPercent = 0;          // of the fan that cools the print
+        float printSeconds = 0.0f;   // for the printed lines at their feed rates, without travel
+    };
+
     struct ToolpathLayer
     {
         float z = 0.0f;
+        LayerConditions conditions;
         std::vector<ToolpathSegment> segments;
         std::vector<std::string> comments;   // raw, unrecognized gcode comments
     };

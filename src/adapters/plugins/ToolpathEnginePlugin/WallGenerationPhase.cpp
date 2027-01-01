@@ -132,7 +132,7 @@ namespace kinetica {
                 domain::v1::ToolpathSegment seg;
                 seg.start.position = points[i];
                 seg.end.position = points[(i + 1) % points.size()];
-                seg.extrusionDelta = 1.0f;   // placeholder, real E-value resolution comes later
+                seg.extrusionDelta = 1.0f;   // not 0, so that it counts as printed. FlowAndSpeedPhase sets the amount
                 seg.extrusionWidth = extrusionWidth;
                 seg.moveType = moveType;
 
