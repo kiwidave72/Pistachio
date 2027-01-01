@@ -9,7 +9,7 @@ How Pistachio describes a printer, its toolheads, the filament and the print set
 **From Dave:**
 
 - Support printers with a single toolhead, several toolheads, extra axes, and several gantries.
-- Start with the single toolhead.
+- Start with the single toolhead, on a CoreXY style printer. Our plugin only supports that, and another type of printer gets another plugin. See [One plugin for each type of printer](Pistachio-Slicer.md#one-plugin-for-each-type-of-printer).
 - Use PrusaSlicer for A/B testing, with an adapter that bridges the two ways of storing profiles.
 - A/B test with the Prusa CORE One profile `preset-printer-coreone-oak.yaml` from PrusaSlicer 3.0.0-beta1.
 - Pass Prusa's profiles through and rely on them by default. When Pistachio implements a setting, the adapter gets an explicit override for it.
@@ -58,7 +58,7 @@ They are all in the folder that the app starts in. Every file starts with a head
 - **A file that can't be used** (not valid JSON, no header, the wrong type, or a newer version) is left alone and never overwritten. The app uses the defaults, and the settings window says why.
 - **Code:** a plugin adds a file with `IConfigPort::registerFile()`, and the file has profiles if `firstProfiles` is not empty. The four profile files are registered in `PrinterSettings.cpp`.
 
-**One file for each type, not for each profile.** This is how Dave's "each type of profile needs to be a single file" was read.
+**One file for each type, not for each profile** (**from Dave**). All filaments are in one file, for example.
 
 ### In the settings window
 
@@ -128,16 +128,24 @@ The settings get them with `IConfigPort::useOverrides()`. `getFrom()` still give
 
 **Current limits:** projects can't be renamed or deleted. Any toolhead can be picked for any printer. Nothing about the extruder, such as direct drive or Bowden, and retraction is in the toolhead yet.
 
+### Filaments that affect the toolhead (Proposed)
+
+**From Dave:** some filaments affect the toolhead settings. Today they don't: picking another filament changes nothing in the toolhead profile or in the project's other choices.
+
+Dave's proposed solution for now, which is not final: **ask the user**. This may need a dialog with a table of the settings, with the name, the values, and what would be used or ignored.
+
+Still to work out: which toolhead settings a filament can hold, when the dialog comes up, and where the answer is kept. The project's overrides would be a natural place, because they leave both profiles as they are.
+
 ## The profile model
 
 Four kinds of profile, so that each can be changed on its own:
 
 | Profile | Holds |
 | --- | --- |
-| Printer | Bed, motion systems, which toolheads are mounted and where, G-code flavor, start and end G-code |
+| Printer | Type of printer, bed, motion systems with their maximum speed and acceleration, which toolheads are mounted and where, G-code flavor, start and end G-code |
 | Toolhead (**from Dave**) | Extruder and retraction, hot end, nozzle, max flow, line width %, speeds %, and the filament assigned to it |
-| Filament | Type, color, diameter, nozzle and bed temperature, cooling, max flow |
-| Print | Layer heights, walls, top and bottom layers, infill, max speed |
+| Filament | Type, color, diameter, nozzle and bed temperature, cooling, max flow, pressure advance |
+| Print | Layer heights, walls, top and bottom layers, infill, max speed, and a few accelerations |
 
 ```text
 Printer
@@ -148,21 +156,26 @@ Print
 
 - **The printer says where a toolhead is mounted:** its number (T0, T1), its offset, and which motion system carries it. The toolhead profile says what it is. So the same toolhead can be used on two printers, or twice on one. The number of toolheads is built, the offset and motion system are not.
 - **The filament is assigned to the toolhead**, and a project can replace it for one place. Two identical toolheads can then share a profile and still print different colors.
+- **Speed and acceleration:** the printer has the limits, and the print profile what is wanted within them. See [Acceleration and smooth motion](Pistachio-Slicer.md#acceleration-and-smooth-motion).
+- **Resonance:** the printer profile could also hold the frequencies to stay away from, see [Smooth and quiet motion](Pistachio-Slicer.md#smooth-and-quiet-motion).
+- **Pressure advance** depends on the nozzle too: Prusa uses another value for each nozzle size. So it is one of the settings where [the filament and the toolhead](#filaments-that-affect-the-toolhead-proposed) meet.
 - **Changing a nozzle** means picking another toolhead profile, for example "Stealthburner 0.4" or "Stealthburner 0.6".
 - The project stores which printer, toolheads and print profile it uses, and any filaments it replaces.
 
-### One shape for all four printer styles
+### Printer types
 
-A printer has a list of **motion systems** and a list of **toolheads**. A motion system is a set of axes that move together. Each toolhead rides on one motion system.
+**From Dave:** each type of printer gets its own plugin, and the one we have is for a CoreXY printer with a single toolhead. So one plugin does not have to handle every row of the table below.
 
-| Style | Motion systems | Toolheads |
+**Proposed:** the profile files still describe all types in the same way, so that the settings window, the projects and the shared slicing phases don't need a version for each. A printer has a list of **motion systems** and a list of **toolheads**. A motion system is a set of axes that move together. Each toolhead rides on one motion system.
+
+| Type | Motion systems | Toolheads |
 | --- | --- | --- |
-| Single toolhead | 1, with X Y Z | 1 |
+| Single toolhead, CoreXY (the plugin we have) | 1, with X Y Z | 1 |
 | Several toolheads (tool changer) | 1, with X Y Z | 2 or more |
 | Multi-axis | 1, with X Y Z and rotary axes such as A and B | 1 or more |
 | Several gantries | 2 or more | 1 or more on each |
 
-The first version uses the lists, but refuses a profile that does not have exactly one motion system with X Y Z, and one toolhead. More styles can then be added without changing the code that reads it.
+The printer profile says which type it is, and that chooses the plugin. The CoreXY plugin refuses any other type, and a profile that does not have exactly one motion system with X Y Z, and one toolhead. Neither the type nor the check is built: today the number of toolheads can be set to 16, and slicing uses the first one.
 
 Left for later: rotary axes that turn the bed and not the tool, axes shared by two gantries, and collision shapes.
 
@@ -175,7 +188,7 @@ These become more settings in the same files, not new formats. A printer gets a 
 
 ### Resolved settings
 
-Slicing engines should not read keys such as `slicer.toolheads.0`. One step, **resolve**, combines the chosen printer, toolhead, filament and print profiles into plain numbers for each toolhead, with percentages turned into mm and mm/s, checks them, and hands the same result to every engine. The Prusa adapter only sends the settings on its override list, and the Prusa profile decides the rest.
+Slicing engines should not read keys such as `slicer.toolheads.0`. One step, **resolve**, combines the chosen printer, toolhead, filament and print profiles into plain numbers for each toolhead, with percentages turned into mm and mm/s, checks them, and hands the same result to the [steps of slicing](Pistachio-Slicer.md#kinetica-and-the-slicer-engine) and to the Prusa adapter. The Prusa adapter only sends the settings on its override list, and the Prusa profile decides the rest.
 
 ```text
 printer + toolhead + filament + print profiles
@@ -187,7 +200,7 @@ printer + toolhead + filament + print profiles
         resolved settings
            /          \
           v            v
-      Kinetica    Prusa adapter --> overrides on the Prusa profile --> PrusaSlicer
+    Kinetica      Prusa adapter --> overrides on the Prusa profile --> PrusaSlicer
 ```
 
 Checks for a single toolhead:
@@ -380,7 +393,7 @@ The scores of 25 models, and what still differs, are in [Pistachio-ABTesting](Pi
 Both are built:
 
 - **Matched (the default):** the Prusa profile with all overrides on the list, and the extras that Kinetica lacks turned off. This checks Kinetica.
-- **As tuned (`--ab-own-settings`):** the Prusa profile with no overrides. This shows how far Kinetica is from a good print.
+- **As tuned (`--ab-own-settings`):** the Prusa profile with no overrides. This shows how far our toolpaths are from a good print.
 
 Every setting that we implement moves the two closer together.
 
@@ -397,11 +410,11 @@ No PrusaSlicer setting was found for several gantries or rotary axes, so those p
 
 Comparing the two slicers is in [Pistachio-ABTesting](Pistachio-ABTesting.md). Running PrusaSlicer and reading its G-code were steps 2 and 3 of the order of work in [Pistachio-Design](Pistachio-Design.md#order-of-work-proposed), and are done.
 
-After that: several toolheads (needs a toolhead for each part, and layers matched by height), then several gantries and multi-axis.
+After that, each with [a plugin of its own](Pistachio-Slicer.md#one-plugin-for-each-type-of-printer) (**from Dave**): several toolheads (needs a toolhead for each part, and layers matched by height), then several gantries and multi-axis.
 
 ## Open questions
 
-- How should a filament change the settings of its toolhead? **From Dave:** some filaments affect the toolhead settings. Today they don't: picking another filament changes nothing in the toolhead profile or in the project's other choices. To be decided later.
+- How should a filament change the settings of its toolhead? The [proposed solution](#filaments-that-affect-the-toolhead-proposed) is to ask the user.
 - Which filament is used for the A/B test? Today it is the one of the project's first toolhead, which is ABS by default, so Prusa's `Generic ABS`. Generic PLA is proposed. It does not matter for walls and solid layers, because the shrinkage is turned off.
 - Should Pistachio's own defaults change to the CORE One (bed 250 x 220 x 270, 0.4 mm nozzle)? The A/B tests now need this by hand or on the command line.
 - Should the profile files be in git? They are not ignored and not added yet.

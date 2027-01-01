@@ -10,12 +10,13 @@ The design documents are in the [docs](docs) folder. Start with [Pistachio-Desig
 | --- | --- |
 | [Pistachio-Design](docs/Pistachio-Design.md) | Purpose, structure, order of work, open questions |
 | [Pistachio-Core](docs/Pistachio-Core.md) | Services, events, plugins, workspaces and the refactoring plan |
-| [Pistachio-Slicer](docs/Pistachio-Slicer.md) | The Kinetica slicing engine |
+| [Pistachio-Slicer](docs/Pistachio-Slicer.md) | Kinetica, which makes the toolpaths, and the steps from there to G-code |
 | [Pistachio-CAD](docs/Pistachio-CAD.md) | Sketching, constraints, features and the CAD roadmap |
 | [Pistachio-STEP](docs/Pistachio-STEP.md) | Opening STEP files. Proposed: true curves from the model to the G-code |
 | [Pistachio-Profiles](docs/Pistachio-Profiles.md) | Printer, toolhead, filament and print profiles, and slicing with PrusaSlicer |
+| [Pistachio-Settings](docs/Pistachio-Settings.md) | Which slicing settings we support, next to PrusaSlicer's |
 | [Pistachio-Automation](docs/Pistachio-Automation.md) | Proposed: automatic tests, an MCP server and querying several running apps |
-| [Pistachio-ABTesting](docs/Pistachio-ABTesting.md) | Comparing our slicer with PrusaSlicer |
+| [Pistachio-ABTesting](docs/Pistachio-ABTesting.md) | Comparing our toolpaths with PrusaSlicer's |
 | [AI rules](ai_rules.md) | Rules for AI tools working on this code |
 
 Older versions are kept in [archived-docs](archived-docs).
@@ -67,7 +68,8 @@ For Visual Studio 2022, use `-G "Visual Studio 17 2022"`.
 - The program icon, for the `.exe` and the taskbar, is `Assets/Icons/Pistachio.ico`. The logo in the title bar is a 48 pixel PNG of the same picture, stored as bytes in `PistachioIcon.embed`.
 - The title bar and the taskbar show the name of the open workspace file, such as "Pistachio - voron.json". A workspace that has never been saved shows only "Pistachio".
 - **File > Open G-code** shows the toolpaths of a G-code file from PrusaSlicer. It has to be a text file (`.gcode`), not `.bgcode`.
-- Printer, toolhead, filament and print settings are saved in `pistachio.printer.json`, `pistachio.toolhead.json`, `pistachio.filament.json` and `pistachio.print.json`, in the folder the app starts in. They are created when missing.
+- Printer, toolhead, filament and print settings are saved in `pistachio.printer.json`, `pistachio.toolhead.json`, `pistachio.filament.json` and `pistachio.print.json`, in the folder the app starts in. They are created when missing. Each file holds a list of profiles, which you manage in the settings window.
+- Each project picks its printer, toolheads, filaments and print profile in the profile panel, next to the parts. Values changed there count for that project only.
 - `pistachio_cli.exe` does the same work without a window, and compares our slicer with PrusaSlicer 3.0. See [Command line](docs/Pistachio-Core.md#command-line) and [Running a test](docs/Pistachio-ABTesting.md#running-a-test).
 - **File > Recent Files** reopens any of the last 10 workspaces loaded. The list is kept in `pistachio.config.json`.
 

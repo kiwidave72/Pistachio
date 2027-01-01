@@ -49,6 +49,7 @@ The second form compares with G-code that was saved earlier, and does not run Pr
 
 By default PrusaSlicer gets Pistachio's layer height, line width, number of walls, infill and number of solid layers, and prints nothing that Kinetica can't make yet, such as supports and gap fill. Everything else comes from the Prusa profile. The overrides are in `PrusaSettings.cpp`.
 
+- Pistachio's settings are those of [the profile of the plate's project](Pistachio-Profiles.md#the-profile-of-a-project), with its overrides.
 - `--nozzle 0.4` and `--layer-height 0.2` change our settings for one run. The line width follows from the nozzle size.
 - The nozzle of the Prusa profile is a part of the preset name, and is not changed. Use the same size.
 - `--ab-own-settings` uses the Prusa profile as it is.
@@ -82,7 +83,7 @@ From code, call `IAbTestService::start()` and wait for the event `abtest.finishe
 | Outlines, holes and inner walls | Each on its own: the distance between the walls of both slicers, every 0.5 mm along the wall and in both directions. The average, the biggest and where that is, and the part that is **the same**, which means less than 0.05 mm apart |
 | Solid layers | If the same area is filled: the part of the solid lines with a solid line of the other slicer within 0.5 mm. Bridges and top layers count as solid. The lines themselves don't start at the same place, so they are not expected to line up |
 | Slicing time | Of each slicer |
-| Print time and filament | Only from PrusaSlicer. Kinetica does not work these out yet |
+| Print time and filament | Only from PrusaSlicer. Ours come from [planning the whole bed](Pistachio-Slicer.md#kinetica-and-the-slicer-engine), which is not built |
 
 **Reading the wall distance:** it is measured between the middles of the lines. If the slicers use different line widths, half of the difference is expected. With 0.224 and 0.45 mm lines that is 0.11 mm. Distances over 2 mm count as 2 mm, for example where a wall is missing.
 
@@ -164,5 +165,5 @@ All proposed, in this order:
 
 ## Open questions
 
-- Which differences matter most to you: the shape of the walls, print time, or filament? Print time and filament need speeds and extrusion amounts in Kinetica first.
+- Which differences matter most to you: the shape of the walls, print time, or filament? Print time and filament need speeds and flow first.
 - Should A and B be free to choose, so that Kinetica can also be compared with itself? The plugin always uses Kinetica as A today.

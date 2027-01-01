@@ -2,11 +2,11 @@
 
 ## Overview
 
-Kinetica is a Spatial Motion Engine.
+**Kinetica is a Spatial Motion Engine, not a slicer** (**from Dave**). It turns the shape of an object into a toolpath with every detail of the print, and that toolpath can then be used to print with filament.
 
-Unlike traditional slicers, Kinetica does not treat G-code as the primary output.
+Slicing has three steps (**from Dave**): each part, then the whole bed, then the G-code. This document covers all three, see [Kinetica and the slicer engine](#kinetica-and-the-slicer-engine).
 
-Instead, Kinetica converts geometry into machine-independent motion representations which can later be compiled into:
+A toolpath can be used for:
 
 - Planar G-code
 - Non-planar toolpaths
@@ -14,7 +14,9 @@ Instead, Kinetica converts geometry into machine-independent motion representati
 - Streaming motion systems
 - Simulation backends
 
-The planar slicer runs today, up to walls, infill, solid layers and bridges. It does not write G-code yet. [Pipeline Overview](#pipeline-overview) lists what is built, and [Left to do](#left-to-do) what is not.
+Kinetica makes flat toolpaths today, with walls, infill, solid layers and bridges. That is most of step 1. Steps 2 and 3 are not built, so there is no G-code yet. [Pipeline Overview](#pipeline-overview) lists what is built, and [Left to do](#left-to-do) what is not.
+
+It is for CoreXY printers with a single toolhead. Another type of printer gets a plugin of its own (**from Dave**), see [One plugin for each type of printer](#one-plugin-for-each-type-of-printer).
 
 Sections marked **Proposed** are not decided yet.
 
@@ -34,11 +36,80 @@ Backend
 
 ---
 
+# Kinetica and the Slicer Engine
+
+**Slicing has three steps (from Dave, 28 December 2026):**
+
+| Step | What it does | Status |
+| --- | --- | --- |
+| 1. Each part | Goes over each part on its own, and looks at repairing it for further processing | Layers, walls, infill, solid layers and bridges are built. So are small repairs of layers, but not of the mesh |
+| 2. The whole bed | Looks at all parts together, to print them in an optimised way: speeds, travel distance, seam locations, and when to change tools | Not built |
+| 3. G-code | Turns all that into G-code | Not built |
+
+```text
+STL (STEP later)
+      |
+      v
+1. each part:       repair, layers, walls, infill, supports
+      |
+      v
+2. the whole bed:   order, travel, seams, tool changes, speeds   <--- the chosen printer
+      |
+      v
+3. G-code
+```
+
+**CoreXY comes first (from Dave).** Printers that can tilt the bed or the toolhead are needed too, but [later](#later-tilting-the-bed-or-toolhead).
+
+**Also from Dave, about Kinetica:**
+
+- It is the Spatial Motion Engine, and only comes up with the toolpath. That needs all the details of a printed object, including supports and the interfaces of the supports if they are needed.
+- Its input is STL files and STEP files. Both reach it as triangles today.
+- It might need to look at how stable an object is while it is printed, and if it needs extra supports so that it does not fall over. Purge towers are a great example of structures that can fall over and fail a print.
+- One part of it does not need to know much about the printer's profile, and the other does: how many toolheads there are, and how they are docked or changed. Steps 1 and 2 follow the same line.
+
+**Who does step 2 is open.** Dave first gave speeds, start and end locations, flow and tool changes to a separate **slicer engine**, which works from Kinetica's toolpath. In the three steps they come before the G-code, as a part of planning the bed. **Proposed:** Kinetica does steps 1 and 2, because planning motion is its job, and step 3 is a small G-code writer for each type of printer.
+
+## What each step does (Proposed)
+
+| Step | Work | Phases |
+| --- | --- | --- |
+| 1. Each part | Check and repair the mesh. Find overhangs and spots that are not stable. Make the layers, walls, infill, supports and brim | 0 to 6 |
+| 2. The whole bed | Put the parts together by height. Choose the print order, travel, seams, tool changes, the purge tower and the skirt. Set speeds, acceleration, flow, temperatures and fan. Check that everything fits and nothing collides | 7 and 8 |
+| 3. G-code | Write it out for the printer, with its start and end code. No choices are made here | 9 |
+
+- **Speeds belong in step 2**, because the best order and the cooling time of a layer both depend on them. The flow limit does too, because it caps the speed.
+- **Step 1 does not read the printer profile.** It needs a few print settings, such as layer height, line width and number of walls.
+- **One exception to the order:** supports that would run into a neighbouring part can only be found in step 2. They then have to be made again.
+- **Stability starts as a check of the shape.** At each height, look at the area that touches the plate, where the centre of mass is, and how tall the print is by then. The answer can be a brim or extra supports. A purge tower is placed in step 2, so it is checked there. Fast moves push on a tall print too, so step 1 may have to pass on a limit, such as "slower above 80 mm".
+
+## What this asks of the code
+
+- **Putting parts together** happens at the end of phase 6b today, by layer number. Step 2 has to do it by height, see [Known gaps](#known-gaps-in-the-built-phases).
+- **Loops are not marked.** A layer is a flat list of lines. To choose a seam, step 2 must know which lines form one loop, and which part they belong to.
+- **The extrusion amount is a placeholder.** Each printed line has the amount 1, because a line with 0 counts as travel. Step 2 has to fill in the real amount, and the speed, which has a place in the format already.
+- **Order between toolheads has no place.** `ToolheadToolpath` holds one toolpath for each toolhead, but nothing uses it, and it does not say when to change.
+- **Kinds of line are ready.** The format already has support, support interface, skirt and wipe tower.
+
+## Later: tilting the bed or toolhead
+
+**From Dave:** this needs to be done, but not now. CoreXY has to work first. It might take several passes of generating layers to get an optimised toolpath for tilting beds and toolheads.
+
+**Proposed**, to be worked out then:
+
+- The tilt changes the direction of the layers, so it has to be chosen before step 1 makes them. The plugin for that type of printer would say how far it can tilt.
+- With several passes, step 1 makes layers for a first choice of tilt, step 2 judges the result, and step 1 runs again with a better choice.
+- Tilting can replace supports. Overhangs can be found before there are layers, from the slope of the triangles.
+
+See also [Non-Planar and Multi-Axis](#non-planar-and-multi-axis).
+
+---
+
 # Core Concepts
 
 ## Project
 
-Top-level document.
+One of the projects in a workspace.
 
 Contains:
 
@@ -46,6 +117,8 @@ Contains:
 - Build Plates
 - Shared Profiles
 - Generated Outputs
+
+Today a project has its build plates and [its profile](Pistachio-Profiles.md#the-profile-of-a-project), which is a choice of shared profiles with overrides. The STL library is shared by the whole app, and generated outputs are not kept.
 
 ```text
 Project
@@ -115,9 +188,9 @@ The phase numbers match the ones in the code (`src/adapters/plugins/ToolpathEngi
 
 | Phase | What it does | Status |
 | --- | --- | --- |
-| 0 Import | Collects the geometry of every part on the plate | Built |
+| 0 Import | Collects the geometry of every part on the plate | Built for STL, and for STEP files as fine triangles. **Needed soon (from Dave):** the true curves of a STEP file |
 | 1 Validation | Counts mesh errors. Does not fix them | Built |
-| 2 Acceleration | Sorts triangles by height, so each layer only checks nearby ones | Built |
+| 2 Acceleration | Sorts triangles by height, so each layer only checks nearby ones | Built with Z-buckets. **Needed soon (from Dave): a BVH as well** |
 | 3 Slicing | Cuts the mesh into line segments at each layer | Built, planar only |
 | 4 Extraction | Joins the segments into closed loops | Built |
 | 5 Topology | Works out which loops are outlines and which are holes | Built |
@@ -127,11 +200,13 @@ The phase numbers match the ones in the code (`src/adapters/plugins/ToolpathEngi
 | 6c Solid top and bottom layers | Fills the first and last layers of a surface completely, as bridges where nothing holds them | Built |
 | 6d Supports | Holds up overhangs | Planned |
 | 6e Skirt or brim | Primes the nozzle, or helps the part stick to the bed | Planned |
-| 7 Motion planning | Orders the paths and adds the travel moves between them | Planned |
+| 7 Motion planning | Orders the paths, adds the travel moves between them, and sets speeds and flow | Planned |
 | 8 Motion validation | Checks that the machine can follow the paths | Planned |
 | 9 Backend compilation | Writes G-code or other machine output | Planned |
 
-So phases 0 to 6c run today. The order of 6d and 6e is **proposed**.
+**Needed soon:** the true curves of STEP files and a BVH, for better curves. See [Better curves](#better-curves-needed-soon).
+
+So phases 0 to 6c run today, all for step 1. Phases 7 and 8 are step 2 and phase 9 is step 3, see [What each step does](#what-each-step-does-proposed). The order of 6d and 6e is **proposed**.
 
 ## Which settings each phase uses
 
@@ -158,42 +233,104 @@ Phases 0 to 5R never look at the nozzle. 6c runs inside the same step as 6b in t
 ## Known gaps in the built phases
 
 - **Infill choice:** the infill type setting is read, but only rectilinear exists. Any other name is refused with a message.
-- **Speeds:** the settings exist, but no phase reads them.
+- **Speeds, temperatures, fan and max flow:** the settings exist, but no phase reads them.
 - **Parts that start above the plate:** each part's layers are counted from its own lowest point, and parts are combined by layer number and not by height. So a part that starts at 5 mm lands in the first layers. This also stands in the way of printing one object made of several parts, such as the [Pistachio cubes](../Assets/TestParts/README.md#pistachio-cube).
 - **Meshes are not repaired:** see [Phase 1](#phase-1--validation).
 
 ## Left to do
 
-**From Dave, 2026-12-27:** stop after bridges for now. This is what is left before Kinetica can make a print like PrusaSlicer's. The order is **proposed**.
+**From Dave, 2026-12-27:** stop after bridges for now. This is what is left before Pistachio can make a print like PrusaSlicer's. The order, and what a first print needs, are **proposed**.
 
-**To get a first print**
+### Better curves, needed soon
 
-| What | Why |
+**From Dave, 28 December 2026:** we need these soon. The goal is better looking parts, with better toolpaths for curves, and better support for modern G-code for curves.
+
+| What | Status |
 | --- | --- |
-| Extrusion amounts | Every line has a placeholder today. The amount follows from line width, layer height and filament diameter |
-| Speeds | The settings exist, but the toolpath has no speeds |
-| Travel moves and retraction (phase 7) | Paths are not connected yet, and their order is not planned |
-| Seams | Every wall starts wherever its outline starts |
-| Skirt or brim (6e) | Primes the nozzle and helps parts stick |
-| G-code output (phase 9) | With the start and end code of the printer, temperatures and fan |
+| [Z-buckets](#built-z-buckets) and a [BVH](#planned-bvh), both | Z-buckets are built, the BVH is not |
+| [STEP files](#planned-step-files) | They open as fine triangles. Their true curves are [planned](Pistachio-STEP.md#steps), not built |
 
-**To print better**
+**Also from Dave:** a STEP file holds a true mathematical object, and curves can be derived from it.
 
-| What | Why |
-| --- | --- |
-| Supports (6d) | Overhangs are printed in the air |
-| Gap fill | Nothing is printed where less than one line fits between the innermost walls |
-| Bridge flow, speed and cooling | Bridges are printed like other solid lines |
-| Overhanging walls | They are not marked, so they can't be printed slower |
-| Walls of variable width | PrusaSlicer's profile uses them by default (Arachne). The A/B test turns them off |
-| More infill types | Only straight lines exist |
+**What the research found** ([Smoother curves from STEP files](https://claude.ai/artifact/Ua2ZsZqZuCdKMGchXe8NEj), calculated and run through Kinetica's own code, nothing was printed):
 
-**To print with several tools or colors**
+- **STEP files help most, already with finer triangles.** Our first loader allowed triangles that are 0.1 mm off the real curve, and PrusaSlicer 0.005 mm. The STEP plugin now uses 0.005 mm too, and 0.05 mm for very large files. With 0.005 mm, the wall of a cylinder with a radius of 5 mm went from 0.036 mm off to 0.006 mm.
+- **A BVH does not make flat layers smoother.** It finds the same triangles as the Z-buckets. It is needed for tilted and curved layers, and for collisions.
+- **Arcs in the G-code** mostly make the file smaller on the CORE One, see [Curves in the G-code](#curves-in-the-g-code).
+
+**Proposed:**
+
+1. **The toolpath can hold lines, arcs and splines** from the start, so that curves are not lost on the way. Today it only holds straight lines, and so do the walls.
+2. **The G-code writer turns them into what the printer handles best:** fine lines or arcs today, and splines if a printer has them.
+3. **Keep the triangles, and add the curves.** Fine triangles are built. Next, each triangle remembers its STEP face, and the true curve comes from that face. Cutting the exact surfaces directly was much slower in the tests. The plan is in [Pistachio-STEP](Pistachio-STEP.md#the-plan-in-short).
+
+**Proposed order of work:** STEP files with fine triangles (done), the first print with fine lines, arcs as an option, then the BVH. The steps for the true curves are in [Pistachio-STEP](Pistachio-STEP.md#steps), and the new toolpath is best done before the first G-code writer. This puts the BVH later than the "soon" Dave asked for, and Dave has not answered yet. The first print does not need any of this.
+
+Curves also matter for [smooth and quiet motion](#smooth-and-quiet-motion), and for [infill](#infill-made-from-curves).
+
+### The three steps
+
+The lists follow the [three steps](#kinetica-and-the-slicer-engine), for a CoreXY printer with a single toolhead.
+
+**Step 1: each part**
+
+| What | First print? | Why |
+| --- | --- | --- |
+| Repair of the mesh | Open | **From Dave:** step 1 looks at repairing the part. Today only layers are repaired, in phases 4 and 5R. A clean STL prints without it |
+| Brim (6e) | Yes, or a skirt | Helps parts stick |
+| Supports and their interfaces (6d) | No | Overhangs are printed in the air |
+| Stability check | No | Tall or narrow prints can fall over (**from Dave**) |
+| Gap fill | No | Nothing is printed where less than one line fits between the innermost walls |
+| Overhanging walls | No | They are not marked, so they can't be printed slower |
+| Walls of variable width | No | PrusaSlicer's profile uses them by default (Arachne). The A/B test turns them off |
+| More infill types | No | Only straight lines exist. **From Dave:** patterns [made from splines](#infill-made-from-curves) would be a big win against vibration |
+
+**Step 2: the whole bed**
+
+| What | First print? | Why |
+| --- | --- | --- |
+| Print order, travel moves and retraction (phase 7) | Yes | Paths are not connected yet, and their order is not planned |
+| Seams | Yes | Every wall starts wherever its outline starts |
+| Extrusion amounts | Yes | Every line has a placeholder today. The amount follows from line width, layer height and filament diameter |
+| Speeds | Yes | The settings exist, but the toolpath has no speeds |
+| Acceleration | Yes | There is no setting yet. See [Acceleration and smooth motion](#acceleration-and-smooth-motion) |
+| Temperatures and fan | Yes | The settings exist, but nothing uses them |
+| Skirt (6e) | Yes, or a brim | Primes the nozzle |
+| Layers matched by height | Only for parts that start above the plate | They are matched by number, see [Known gaps](#known-gaps-in-the-built-phases) |
+| Bridge flow, speed and cooling | No | Bridges are printed like other solid lines |
+
+**Step 3: G-code**
+
+| What | First print? | Why |
+| --- | --- | --- |
+| G-code output (phase 9) | Yes | With the start and end code of the printer |
+
+**Starting with extrusion amounts and speeds (Proposed).** **From Dave, 2026-12-28:** "i think we have enough profile settings" for extrusion amounts, and for speeds, temperatures and fan. A check of the code agrees, except for a few small settings:
+
+| Missing setting | Profile | Proposed default |
+| --- | --- | --- |
+| Filament diameter | Filament | 1.75 mm |
+| Flow multiplier | Filament | 1 |
+| First layer speed | Print | 45 mm/s |
+| First layer nozzle temperature | Filament | The same as the normal one |
+| Minimum layer time | Filament | 8 s. A layer of a 20 mm cube is estimated to take 4 to 6 s |
+| Fan speed in % | Filament | Off for the first layer. Today's fan setting is on the toolhead, but PLA and ABS need different cooling |
+
+The proposal also has:
+
+- new profiles for the CORE One, a 0.4 mm toolhead and PLA, next to the ones that exist. The first profiles do not fit that printer: see [the A/B test profile](Pistachio-Profiles.md#the-ab-test-profile).
+- a check that refuses values that can't work, such as a nozzle hotter than the hot end allows.
+- a 20 mm cube in one filament as the first test, with its filament use and speeds compared with PrusaSlicer's.
+
+A file that can be printed also needs travel moves with retraction, start and end G-code, and the G-code output. None of this is built.
+
+**To print with several tools or colors**, which is another type of printer than the CoreXY plugin is for
 
 | What | Why |
 | --- | --- |
 | A toolhead for each part | A part does not say which toolhead prints it |
-| Layers matched by height | They are matched by number, see [Known gaps](#known-gaps-in-the-built-phases) |
+| Layers matched by height | See step 2 above |
+| Tool changes and a purge tower | Step 2 has to choose when to change (**from Dave**), and a purge tower must not fall over |
 
 **Small differences from PrusaSlicer**, found with the [A/B tests](Pistachio-ABTesting.md#the-solid-layers-of-25-models)
 
@@ -234,7 +371,9 @@ The STL files themselves are loaded earlier, by the STL library. See [Pistachio-
 
 ## Planned: STEP files
 
-**From Dave:** we also need to look at STEP files, because they have better resolution than STL files. A STEP file holds the exact curves, so we can choose how finely to turn it into triangles.
+**Needed soon (from Dave)**, to get [better curves](#better-curves-needed-soon). The first step is built.
+
+**From Dave:** we also need to look at STEP files, because they have better resolution than STL files. A STEP file holds the exact curves, so we can choose how finely to turn it into triangles, or later derive curves from it without triangles.
 
 **Built so far:** STEP files open as fine triangles, from the library folder or dropped, when the STEP plugin is installed. See [Opening STEP files](Pistachio-STEP.md#opening-step-files). Keeping the exact curves is planned in [Pistachio-STEP](Pistachio-STEP.md#steps). The [test parts](../Assets/TestParts/README.md) come in both formats, for trying this out.
 
@@ -321,7 +460,7 @@ Bucket
 
 ## Planned: BVH
 
-**From Dave:** a bounding volume hierarchy (BVH) replaces the Z-buckets. The details below are **proposed**.
+**Needed soon (from Dave):** a bounding volume hierarchy (BVH), and the Z-buckets too. An earlier version of this document said that the BVH replaces them. They are built already, so this was read as adding a BVH next to them. When each one is used is open. The goal is [better curves](#better-curves-needed-soon). The details below are **proposed**.
 
 A BVH is a tree of boxes inside boxes. The outer box holds the whole model, and each box is split into two smaller ones until only a few triangles are left. A search skips every box that the layer does not touch.
 
@@ -342,12 +481,11 @@ The cut itself should still use the part's real position on the plate, as it doe
 
 Today phase 0 moves every vertex to its place on the plate before phase 2 runs, so phase 2 never sees the original model. It has to be built from the mesh in the mesh cache instead. The triangle numbers are the same in both.
 
-### Replacing the Z-buckets
+### Adding it next to the Z-buckets
 
 1. Build the BVH inside the acceleration phase, next to the Z-buckets.
 2. Slice the Voron parts with both, and check that the segments are identical. Sort the triangles found into file order first: phase 4 starts each loop from the first segment in the list, so a different order can give different loops.
-3. Compare the speed.
-4. Remove the Z-buckets.
+3. Compare the speed. This also helps to decide when to use which.
 
 ## Deliverables
 
@@ -535,6 +673,30 @@ The toolpath format already has move types for skin, support, skirt and travel. 
 - **Gaps up to 0.098 mm wide are closed** first, because they are too narrow to print.
 - **Outlines are cleaned up** first: points that bend them by less than 0.005 mm are left out. STL slices have many points that almost touch, and moving those gives spikes.
 
+## Infill made from curves
+
+**From Dave, 28 December 2026:** infill patterns made from splines would be a big win. A bed full of parts that all have 40 % infill can vibrate a lot.
+
+Infill is a good place for it: it is hidden, so its shape can be chosen for the motion. Today it has straight lines with a sharp turn at every wall, and many small parts mean many of those turns.
+
+**The trap: tight waves are worse than straight lines.** At 40 % infill and a line width of 0.45 mm, the lines are only about 1.1 mm apart, so a tight wave looks natural there. For a wave that goes 1.25 mm to each side, at a forward speed of 150 mm/s and with an acceleration limit of 3000 mm/s²:
+
+| Length of the wave | Shakes the head at | Acceleration it needs | Fastest speed within the limit |
+| --- | --- | --- | --- |
+| 5 mm | 30 Hz | 44,000 mm/s² | 39 mm/s |
+| 20 mm | 7.5 Hz | 2,800 mm/s² | 156 mm/s |
+
+These are sums for an ideal wave, not measurements. Printers often resonate somewhere from 30 to 100 Hz, so the short wave is slow and also close to that.
+
+**Proposed:**
+
+1. **Long, gentle curves** that flow through the part, side by side. Lines that are only shifted copies come closer together where the curve is steep, which is one more reason to keep it gentle.
+2. **Rounded turns** at the walls.
+3. **Speed that fits the pattern**, so that wave length and speed together stay away from the frequency where the printer resonates. That frequency would be in the printer profile.
+4. **Infill on every second layer, twice as thick**, where the nozzle allows it. That halves the moves. With layers of 0.2 mm it gives lines 0.4 mm thick, which is the most that PrusaSlicer combines by default with a 0.4 mm nozzle. It needs twice the flow, so the flow limit counts.
+
+None of these needs new firmware. They can be compared with straight and gyroid infill from PrusaSlicer, for vibration, print time and strength.
+
 ## Solid top and bottom layers
 
 `SolidLayersPhase` splits the space inside the walls into solid parts and a rest for infill. A part is solid if one of the next layers above (`slicer.topLayerCount`) or below (`slicer.bottomLayerCount`) has no material there. It is also solid if a wall of one of those layers runs there, which keeps slopes closed. PrusaSlicer does the same with `ensure_vertical_shell_thickness`.
@@ -592,6 +754,8 @@ using the same motion model.
 
 ## Core Structures
 
+**Proposed:** next to straight lines, a path can also have arcs and splines, see [Better curves](#better-curves-needed-soon). The structures below do not show that yet.
+
 This is the goal. Today's `Toolpath` stores segments grouped by layer, with no nozzle direction. The extrusion amount is a placeholder, and feed rates are not set.
 
 ```cpp
@@ -632,6 +796,8 @@ Planned:
 ---
 
 # Phase 7 — Motion Planning
+
+This is step 2 of the [three steps](#kinetica-and-the-slicer-engine), the whole bed. It is not built.
 
 ## Goal
 
@@ -675,7 +841,7 @@ Convert:
 Sharp corners
 ```
 
-into smoother motion.
+into smoother motion. See [Acceleration and smooth motion](#acceleration-and-smooth-motion).
 
 ### Extrusion Planning
 
@@ -686,6 +852,62 @@ Flow
 Speed
 ```
 
+### Acceleration and smooth motion
+
+**From Dave, 28 December 2026:** when we start on extruding filament, we need to look at the physics of moving a toolhead: accelerating, slowing down, and making these changes smooth.
+
+**How printers and slicers do it today.** The slicer sets the limits, and the firmware of the printer plans the real motion:
+
+| Who | What it does |
+| --- | --- |
+| Firmware | Ramps each move up to its speed and down again at a constant acceleration, and looks ahead to choose the speed for each corner: gentle ones stay fast, sharp ones slow down. [Klipper describes it well](https://www.klipper3d.org/Kinematics.html). Prusa's [settings for the CORE One firmware](https://github.com/prusa3d/Prusa-Firmware-Buddy/blob/master/include/marlin/Configuration_COREONE.h) are of the same kind: a maximum acceleration, a corner limit (junction deviation), and S-curve acceleration turned off |
+| Firmware | **Input shaping** cancels the vibration that these changes cause. [Prusa has it for the CORE One](https://help.prusa3d.com/article/input-shaper-core-one-mk4-s-mk3-9-s-mk3-5-s-xl-mini_451816) |
+| Firmware | **Pressure advance** changes how the filament is pushed while the head speeds up and slows down, so that corners don't bulge. In Prusa's firmware it is set with [`M572`](https://help.prusa3d.com/article/pressure-advance_814986) |
+| PrusaSlicer | Sets a speed and an acceleration for each kind of line, such as outer walls, infill, bridges and the first layer. It writes the acceleration to the G-code when it changes (`M204`) |
+| PrusaSlicer | Knows the limits of the printer. It uses them to estimate the print time, and can also write them to the G-code |
+| PrusaSlicer | Has a [pressure equalizer](https://help.prusa3d.com/article/pressure-equalizer_331504), which changes the speed to soften sudden changes in flow between lines |
+
+So G-code only has a target speed for each move. How the head gets there is up to the printer.
+
+**Proposed for Pistachio**, in this order:
+
+1. **Do the same.** Step 2 gives each line of the toolpath a speed and an acceleration, within the limits of the printer, toolhead and filament. The firmware does the smoothing.
+2. **A motion model of our own**, which works out the real speed along the path as the firmware would. The print time and the minimum layer time need it: on a small part the head often does not reach the speed that was asked for. It can be checked against PrusaSlicer's time estimate.
+3. **Plan with the model.** Round corners a little within a set tolerance, order lines so that the head stops less, and keep the flow even. This is where Pistachio can do better than PrusaSlicer. Non-planar and multi-axis printing need it more, because limits for each axis alone don't say how fast the nozzle can follow a curve while it tilts.
+
+**On a CoreXY printer** two motors move the head together: one follows X + Y and the other X - Y. On a diagonal move, one motor does all the work and turns 1.4 times as fast as on a straight move at the same speed. The model has to know this if it checks the motors and not only the head.
+
+All of this is in step 2, the whole bed.
+
+### Smooth and quiet motion
+
+**From Dave, 28 December 2026:** an exact shape is not the only goal. The noise of the motors and the effects of vibration matter too.
+
+A curve made of straight lines has a small change of direction at every joint. For a circle with a radius of 5 mm at 100 mm/s, before the firmware smooths anything:
+
+| Path | Sideways change of speed at each joint | Joints per second |
+| --- | --- | --- |
+| Lines within 0.005 mm of the curve (0.45 mm long) | About 9 mm/s | About 220 |
+| Lines of 0.1 mm | About 2 mm/s | About 1,000 |
+| A true arc or spline | None, only the steady pull of the curve | None |
+
+So lines that are exact enough for the shape can still be too coarse for smooth motion.
+
+**Proposed, without new firmware:**
+
+1. Choose the length of lines by how smooth the motion is, and not only by the shape. Very short lines have a limit too: the printer has to keep up with them.
+2. Slow down gradually into tight curves.
+3. Round the sharp turns in infill and travel moves.
+4. Avoid speeds that make a printer resonate, with a setting in the printer profile.
+
+**What curves don't solve:** starts, stops and sharp corners are usually the biggest shakes, and need gentler changes of acceleration (S-curves). Motor noise also comes from the motor drivers, and from speeds at which the motors themselves resonate.
+
+**Measure first:** print the same circle with coarse lines, fine lines and arcs, with an accelerometer on the toolhead. That shows how much there is to win before anybody changes firmware.
+
+### Settings for motion
+
+Ask for a few accelerations and work out the rest, see [Pistachio-Settings](Pistachio-Settings.md#speed-and-acceleration-40). Where each limit is kept is in [the profile model](Pistachio-Profiles.md#the-profile-model).
+
 ## Deliverables
 
 - MotionPlanner
@@ -693,6 +915,8 @@ Speed
 ---
 
 # Phase 8 — Motion Validation
+
+This is the end of step 2 of the [three steps](#kinetica-and-the-slicer-engine), the whole bed. It is not built.
 
 ## Goal
 
@@ -758,6 +982,8 @@ Orientation limits
 
 # Phase 9 — Backend Compilation
 
+This is step 3 of the [three steps](#kinetica-and-the-slicer-engine). It is not built.
+
 ## Goal
 
 Generate machine-specific output.
@@ -784,6 +1010,32 @@ Current target.
 G0
 G1
 ```
+
+### Curves in the G-code
+
+What free firmware does with arcs and splines, read from its source code:
+
+| Firmware | Arcs (`G2`, `G3`) | Splines (`G5`) |
+| --- | --- | --- |
+| [LinuxCNC](https://linuxcnc.org/docs/html/gcode/g-code.html) | **True arcs**, planned as one curved move | Turned into [small arcs](https://github.com/LinuxCNC/linuxcnc/blob/master/src/emc/task/emccanon.cc) that join smoothly |
+| [Marlin](https://github.com/MarlinFirmware/Marlin/blob/bugfix-2.1.x/Marlin/src/module/planner_bezier.cpp) | Short lines | Optional, short lines |
+| [Prusa, CORE One](https://github.com/prusa3d/Prusa-Firmware-Buddy/blob/master/include/marlin/Configuration_COREONE_adv.h) | Short lines, up to 0.02 mm off | Switched off |
+| [Klipper](https://github.com/Klipper3d/klipper/blob/master/klippy/extras/gcode_arcs.py) | Short lines, 1 mm long unless set finer. Has to be turned on | None found |
+| [RepRapFirmware (Duet)](https://github.com/Duet3D/RepRapFirmware) | Short lines, up to 0.005 mm off | Not checked |
+| [grblHAL](https://github.com/grblHAL/core/blob/master/motion_control.c), for CNC | Short lines | Has code for splines, short lines |
+
+- **On the CORE One, fine lines are as good as arcs or better** for the shape. Arcs make the file smaller.
+- **Proposed:** each printer's G-code writer chooses: fine lines or arcs for most, true arcs for LinuxCNC.
+
+**Later: true splines.** **From Dave:** for splines we would need to write our own firmware, or branch off Klipper. That is an observation and not a decision to do it. **Proposed:** leave firmware out of the plan until the [measurement](#smooth-and-quiet-motion) shows that it is worth it. The options, smallest first:
+
+1. Fine lines from Pistachio. Works on every printer.
+2. A Klipper add-on for `G5`, like the one for arcs. It still makes short lines, but the files are smaller.
+3. A Klipper branch with true splines and S-curves. The work is in its motion planner, and the branch has to be kept up to date.
+4. LinuxCNC, which has true arcs already, and is made for machines with more axes too. It needs a custom-built printer.
+5. Our own firmware. This also means heater safety, homing and motor drivers for every board, so it is best avoided.
+
+Options 2 and 3 need a printer that runs Klipper. The CORE One comes with Prusa's firmware. If the toolpath keeps real curves, any of these can be chosen later.
 
 ### Deliverables
 
@@ -831,6 +1083,21 @@ Example:
 ```text
 X,Y,Z,E,F,T
 ```
+
+---
+
+# One plugin for each type of printer
+
+**From Dave, 28 December 2026:** the slicer and profile for a single toolhead are for a **CoreXY** style printer, and our plugin only supports that. Another type of printer gets another plugin. The Prusa CORE One of the [A/B tests](Pistachio-Profiles.md#the-ab-test-profile) is a CoreXY printer.
+
+Which part of the work such a plugin covers is not decided. **Proposed:** step 1 is shared. The plugin has the G-code writer of step 3, and tells step 2 what the printer can do: its limits, its toolheads and how they change. See [Kinetica and the slicer engine](#kinetica-and-the-slicer-engine).
+
+What the code says about this:
+
+- **No built phase knows the type of printer.** Phases 0 to 6c only read layer, wall and infill settings, and the nozzle and line width. Steps 2 and 3 are not built, so nothing has to be taken apart.
+- **It needs new interfaces.** `ports::ISlicingEngine` covers the whole way from plate to toolpath, and all phases are in one plugin, `pistachio_kinetica`. Plugins can't link to each other, so the steps have to talk through interfaces in `src/ports`.
+- **Something has to choose the plugin.** Today [the last engine that registers itself is used](Pistachio-Core.md#calls-and-events-proposed). The printer profile would need a printer type.
+- **The shared part only holds for flat layers.** Phases 3 to 6c assume them, see [Non-Planar and Multi-Axis](#non-planar-and-multi-axis). A 5-axis printer needs other versions of these phases, or a bend step around them.
 
 ---
 
@@ -893,7 +1160,7 @@ Reusing walls and infill needs each part's finished paths to be saved before the
 
 Layer height is the awkward one. People often change it together with the nozzle, and then every part has to be prepared again. We start with the current setting and redo the work in the background when it changes. See [The spatial nozzle](#the-spatial-nozzle).
 
-Once the [BVH](#planned-bvh) replaces the Z-buckets, phase 2 only has to run again when the file changes.
+Where the [BVH](#planned-bvh) is used and not the Z-buckets, phase 2 only has to run again when the file changes.
 
 ## What we gain
 
@@ -958,21 +1225,23 @@ For non-planar printing, a spatial layer height would be the distance between tw
 
 ## Three stages (Proposed)
 
-Splitting the work this way gives three stages. The real nozzle comes in at the second, and the printer at the third:
+Splitting the work this way gives three stages. The first two are both part of step 1 of the [three steps](#kinetica-and-the-slicer-engine), which works on each part. The real nozzle comes in at the second stage, and the printer at the third:
 
 | Stage | What happens | Phases |
 | --- | --- | --- |
 | 1. Spatial | Cut the shape into layers, and find outlines and holes. No nozzle or printer | 0 to 5R |
-| 2. Toolpaths | Walls, infill and the rest, with the settings of a toolhead | 6 to 8 |
-| 3. Output | G-code for one printer, or something else such as a simulation | 9 |
+| 2. Toolpaths | Walls, infill, supports and the rest, with the settings of a toolhead | 6 |
+| 3. Output | Steps 2 and 3: plan the whole bed, then write the G-code for one printer | 7 to 9 |
 
 Today stages 1 and 2 run together when Slice is pressed, and stage 3 does not exist.
 
 ### A word for "slice"
 
-**From Dave:** the command to "slice" the build plate then needs a different word, because it makes toolpaths, and no G-code yet. No word is chosen.
+**From Dave:** the command to "slice" the build plate then needs a different word, because it makes toolpaths, and no G-code yet. It is **Generate Toolpaths** for now (**from Dave**, 28 December 2026).
 
-**Proposed:** **Plan**, as in "Plan plate". The flow would be Prepare (by itself), Plan, Export. The tooltip would still say "slice", for people who come from another slicer. Also considered: Generate paths (clear, but longer), Compile (sounds like programming) and Build (easily confused with the build plate). Until this is decided, the app and these documents say Slice.
+The app still says Slice, and so do these documents where they describe the app as it is. The flow becomes Prepare (by itself), Generate Toolpaths, Export. **Proposed:** the tooltip still says "slice", for people who come from another slicer.
+
+Also considered: Plan, Compile (sounds like programming) and Build (easily confused with the build plate).
 
 ## Order of work
 
@@ -982,11 +1251,15 @@ Today stages 1 and 2 run together when Slice is pressed, and stage 3 does not ex
 4. Show outlines and warnings on the build plate.
 5. Write the tighter packing method.
 
-The [BVH](#planned-bvh) can be done before or after these steps. Giving each toolhead its own layer heights can wait until parts can be assigned to a toolhead.
+The [BVH](#planned-bvh) does not depend on these steps, and is [needed soon](#better-curves-needed-soon). Giving each toolhead its own layer heights can wait until parts can be assigned to a toolhead.
 
 ## Open questions
 
-- Which word replaces Slice? See [above](#a-word-for-slice).
+- Does Kinetica do step 2, the whole bed, or does a separate slicer engine? How the two are separated and built is not decided either (**from Dave**). See [Kinetica and the slicer engine](#kinetica-and-the-slicer-engine).
+- Does the first print need repair of the mesh?
+- When are the Z-buckets used, and when the [BVH](#planned-bvh)? And can the BVH wait until after the first print, as [proposed](#better-curves-needed-soon)?
+- Will we also print on a machine with Klipper? That decides if a [spline add-on](#curves-in-the-g-code) is of any use.
+- Which part does the plugin for a printer type cover? See [One plugin for each type of printer](#one-plugin-for-each-type-of-printer).
 - Which nozzle applies when there are several toolheads? A part does not say which toolhead prints it.
 - Should prepared results be saved to disk, so that opening a workspace is fast too? The proposal is to start in memory only.
 
@@ -1045,7 +1318,7 @@ The toolpath view can be extended, so no second viewer is needed. It already dra
 
 - Finish the flat slicer first. What is left is in [Left to do](#left-to-do).
 - Give toolpath points a tool direction early, because it gets harder to change once more code uses the format.
-- Replace the Z-buckets with a BVH.
+- Add a [BVH](#planned-bvh) next to the Z-buckets.
 
 ---
 
@@ -1109,4 +1382,4 @@ Backend
 
 Kinetica is not a slicer.
 
-Kinetica is a Spatial Motion Engine that converts geometry into executable motion.
+Kinetica is a Spatial Motion Engine that converts geometry into toolpaths.
