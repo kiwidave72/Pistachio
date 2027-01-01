@@ -554,6 +554,14 @@ namespace adapters {
             });
 
         ImGui_ImplGlfw_InitForOpenGL(m_window, false); // Don't install callbacks, we did it manually
+
+        // The backend asks the GLFW inside imgui.dll for the clipboard. GLFW is a
+        // static library, so that is a second copy which was never initialised, and
+        // it always answers with nothing. Use the copy that owns the window.
+        ImGuiIO& clipboardIo = ImGui::GetIO();
+        clipboardIo.ClipboardUserData = m_window;
+        clipboardIo.GetClipboardTextFn = [](void* window) { return glfwGetClipboardString(static_cast<GLFWwindow*>(window)); };
+        clipboardIo.SetClipboardTextFn = [](void* window, const char* text) { glfwSetClipboardString(static_cast<GLFWwindow*>(window), text); };
         ImGui_ImplOpenGL3_Init("#version 330");
 
         // WORKAROUND: Ensure the window has input focus
