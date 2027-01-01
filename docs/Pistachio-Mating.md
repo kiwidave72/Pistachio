@@ -1,0 +1,266 @@
+# Pistachio Mating
+
+How Pistachio finds out which parts belong together, such as a toolhead and the rail it rides on, and moves them into place. This is the design of 2 January 2027. Nothing here is built. **From Dave** marks what Dave has asked for. Everything else is **proposed**, except [what was tested](#tested-on-the-real-files).
+
+## What we want
+
+**From Dave:**
+
+- A resolver that sees, with some degree of accuracy, when a part or a group of parts should align or mate with another, and transforms it into place.
+- It looks for common part names, sizes and the part tree.
+- Example: it sees that the AntHead CAD is a toolhead, and that it should replace the StealthChanger in the Voron 2.4 model. The big hint is the X linear rail and carriage that they share.
+- It does not belong on the build plate. The plate is for preparing prints.
+
+## The plan in short
+
+- **Look for connectors, not for whole parts that look alike.** A connector is a place where parts are made to meet: a rail block, a hole pattern, a pin in a bushing.
+- **Names and the tree find candidates. Shape decides.** In the tested files, the exact position came from shapes. Names only said where to look.
+- **The result is a suggestion** with its reasons, which the user accepts. Only then is it saved.
+- **A short description per mod** says what shapes can't: what it is, and what it replaces.
+- **It gets its own assembly view.** It is the missing step between the [library](Pistachio-Library.md) and the [digital twin](Pistachio-Twin.md): the twin says which mods are on the printer, and the resolver says where they go.
+
+## Tested on the real files
+
+Done on 2 January 2027 with the STEP files of [Voron-2](https://github.com/VoronDesign/Voron-2) (`fa5d851`), [StealthChanger](https://github.com/DraftShift/StealthChanger) (`2bbd25f`) and [AntHead](https://github.com/PrintersForAnts/AntHead) (`901ba39`). These were small scripts with OpenCASCADE, outside the app. A person chose which connectors to compare, so this tests the matching, not a finished resolver.
+
+**Two things in the files differ from the example:**
+
+- **The Voron 2.4 file has no StealthChanger in it.** It has the normal Stealthburner toolhead. The StealthChanger has to be mated to the Voron first, or skipped.
+- **The AntHead file has no rail block in it.** It has printed mounts for one, `MGN12_Carriage_Mount` and `MGN9H_Carriage_Mount`, with the matching screw holes. So there is no shared part to find, only a shared hole pattern.
+
+So there are two ways to get an AntHead onto the Voron:
+
+```text
+Route 1, AntHead in place of the StealthChanger
+
+  Voron X rail, MGN12H block <-- four screws --> AntHead 2020 carriage, AntHead
+
+Route 2, AntHead as one of the tools of the StealthChanger
+
+  Voron X rail, MGN12H block == the same block --> StealthChanger shuttle
+      <-- three pins in bushings --> AntHead backplate <-- three screws --> AntHead
+```
+
+Route 1 is what the example asks for, and gives a printer with one fixed toolhead. Route 2 keeps the tool changer. StealthChanger ships a backplate for AntHead, so both are real choices, and the resolver should show both.
+
+| Mate | What matched | Result |
+| --- | --- | --- |
+| StealthChanger to Voron | Both files hold the same MGN12H block: the same 9 parts, with the same size, volume and number of faces | All 9 parts agree to far below 0.001 mm. The rail was not used for the match, and its height and depth came out the same too |
+| AntHead carriage to the rail block | Four M3 holes in a 20 x 20 mm square, and two flat faces | Both faces give the same depth |
+| Backplate to shuttle | Three 4 mm pins and three bushings with a 4 mm hole | The two StealthChanger files already share an origin. The pins are 0.1 mm off the middle of the bushings, all three to the same side |
+| AntHead to backplate | Three M3 holes: two 25 mm apart, and one 10.1 mm above the middle | The pattern is the same. The depth comes from one pair of faces only, and a spacer of 4.6 mm in the file could change it |
+
+**Check with the nozzle.** The nozzle was not used for any match, so it shows if the result makes sense:
+
+| Toolhead on the Voron | X | Y | Height of the tip |
+| --- | --- | --- | --- |
+| Stealthburner, as in the Voron file | 127.0 | 131.0 | 26.9 |
+| AntHead, route 1 | 127.0 | 130.8 | 26.9 |
+| AntHead, route 2 | 127.0 | 126.0 | 34.2 |
+
+Route 1 puts the AntHead nozzle where the Stealthburner's was. Route 2 is 7 mm higher and 5 mm further forward, which is build height and bed size that the [printer profile](Pistachio-Twin.md#from-the-twin-to-a-printer-profile) would need to know. It rests on the one depth that is not confirmed.
+
+**What the tests teach:**
+
+- **Names are often useless.** The shared rail block is made of `PRODUCT_NAME_1` to `PRODUCT_NAME_9`. Other names are `SF`, `(Unsaved)` and `=>[0:1:1:16]`. But its parent is called `MGN12H` in both files, and that is a strong hint.
+- **Screws prove nothing.** The only shapes that AntHead shares with the other files are screws and threaded inserts.
+- **A single pattern can lie.** The 2510 fan in the AntHead file also has holes in a 20 x 20 mm square.
+- **Symmetry leaves a choice.** The four holes fit in four turns of 90 degrees. Only one has the nozzle pointing down.
+- **Sizes separate lookalikes.** The MGN9H mount is almost the same part as the MGN12 mount, but its holes are 16 x 15 mm, so it does not match. The Voron also has six MGN9H blocks, which are not on the X axis beam.
+- **A file holds choices, not one machine.** AntHead has 30 main bodies in the same place, for three hot end lengths, two extruders, and four logos or none. One of them has to be picked.
+- **Collisions help to pick.** In route 1, one of the two toolhead board mounts overlaps the X extrusion by almost 5 mm, and the other one clears it. This used bounding boxes only.
+
+## Words
+
+| Word | Meaning |
+| --- | --- |
+| **Group** | A part with everything in it, such as the whole toolhead. It moves as one |
+| **Connector** | A place on a group made to meet another: its kind, size, position, and the direction it faces |
+| **Mate** | Two connectors that belong together, with the transform that joins them |
+| **Role** | What a group does: toolhead, carriage, shuttle, rail, dock |
+| **Route** | One mate, or a chain of them, from the new group to the printer |
+
+Kinds of connector to start with:
+
+| Connector | Measured as | What it fixes |
+| --- | --- | --- |
+| Rail block | Size (MGN9C, MGN9H, MGN12C, MGN12H) from its shape | Everything, but it slides along its rail |
+| Hole pattern | Hole sizes, distances, and the flat face around them | Everything, but it can be symmetric |
+| Pins in bushings | Diameters and distances | Everything but the depth, which needs a stop |
+| Extrusion | Profile (2020), and the length | Everything but the place along it |
+| The same part in both groups | Shape of the part | Everything, if the part has no symmetry |
+
+## How it finds a match
+
+1. **Describe every part once**, and save that with the [saved copy](Pistachio-STEP.md#saved-copies) of the file: size, volume, number of faces, holes and pins with their axes, flat faces.
+2. **Put fasteners aside.** Screws, nuts, inserts, magnets and shims never start a match. They do help to recognise a hole.
+3. **Find connectors**, from shapes, and from names such as `MGN12`, `2020` and `M3`.
+4. **Guess the role** of each group: from its [description](#what-a-mod-declares), or else from names in the tree (`Toolhead`, `X Carriage`, `Shuttle`) and what is in it. A group with a nozzle, a hot end and fans is a toolhead.
+5. **Pair connectors** of the same kind and size, one from each group. This is where most wrong pairs drop out.
+6. **Compute the transform** for each pair, including every turn that its symmetry allows.
+7. **Check each result** with things that were not used to find it: a second connector, the nozzle direction, belts, collisions.
+8. **Try chains** if there is no direct mate, or if another file offers one. Only groups that the user has in the library are used, and a chain has at most three steps.
+9. **Show the best routes**, each with its reasons.
+
+The names in the tree set the order in which pairs are tried. A bad name makes the search slower, and does not hide a match.
+
+**What each hint is good for:**
+
+| Hint | Use | Weak because |
+| --- | --- | --- |
+| Name of the part | Finds candidates, roles and sizes | Free text, often generated by the CAD program, other languages |
+| Path in the tree | Tells the X block from the six on the other axes, and shows what belongs to a group | Every author builds the tree differently |
+| Size and shape | Proves that it is the same part | Another brand or an older version of the same rail block is a slightly different shape |
+| Hole pattern | Works between parts that are not alike at all | Common patterns, symmetry |
+| Name of the repository and file | `Backplates/Anthead.step` in StealthChanger names the other side | Only there if the author thought of it |
+
+## Confidence and accuracy
+
+These are two different questions, and are shown apart:
+
+- **Confidence:** is this the right mate?
+- **Accuracy:** if it is, how well do the two sides line up, in millimetres?
+
+A wrong mate can line up perfectly, as the fan shows.
+
+**Confidence is a level with reasons, not a percentage.** A number like "87 %" would be made up until there are enough solved examples to measure it.
+
+| Level | Needed | What the app does |
+| --- | --- | --- |
+| **Certain** | The same connector or a declared one, **and** two independent checks, **and** no second answer | Offers it as the answer, ready to accept |
+| **Likely** | A matching connector and one independent check, or several possible variants | Shows the choices side by side |
+| **Possible** | Names or sizes only, or a symmetry that is not solved | A hint in the list. Nothing moves until the user picks it |
+| Rejected | The two groups overlap where they may not, or sizes differ | Shown only if the user asks why |
+
+From the tests, StealthChanger to Voron would be **certain**. AntHead to the rail block would be **certain** for the position, and **likely** for which variant. AntHead to the backplate would be **likely**, because of the one depth.
+
+To order the results in a level, each check adds points, with the same shape counting most and a name least. The points are not shown as a chance of being right. The weights need to be tuned on solved examples, see [Order of work](#order-of-work).
+
+**What accuracy can we claim?**
+
+| Source | Expected | Based on |
+| --- | --- | --- |
+| The same part in two STEP files | Below 0.001 mm | Tested, one pair |
+| Hole patterns in STEP files | About 0.01 mm between the sides, and up to the 0.1 mm play that designers leave | Tested, three pairs |
+| STL and 3MF files | Worse, because holes have to be guessed from triangles | Not tested |
+
+This is how well the **drawings** line up. A printed part differs by a tenth of a millimetre or more, and the real offsets of a toolhead are still [measured on the printer](Pistachio-Twin.md#from-the-twin-to-a-printer-profile). How often the resolver picks the right mate is **not known**. Three repositories are too few to say.
+
+## What a mod declares
+
+Shapes can show that something fits. They can't say that it should replace what is there. A short file says that once for each mod, and is the description that the [twin needs as well](Pistachio-Twin.md#managing-mods):
+
+```json
+{
+  "header": { "type": "mating", "name": "AntHead", "version": 1 },
+  "source": { "url": "https://github.com/PrintersForAnts/AntHead", "commit": "901ba39" },
+  "groups": [
+    {
+      "id": "anthead-2020",
+      "file": "CAD/AntHead_Assembly v105.zip",
+      "role": "toolhead",
+      "connectors": [
+        {
+          "id": "x-block",
+          "kind": "holePattern",
+          "fits": "MGN12H",
+          "part": "2020_Anthead_Carriage_Assembly/MGN12_Carriage_Mount"
+        },
+        {
+          "id": "three-screws",
+          "kind": "holePattern",
+          "fits": "anthead-screws",
+          "part": "2020_Anthead_Carriage_Assembly/AntHead_Carriage_Front_Plate"
+        }
+      ],
+      "variants": { "hotendLength": [ "SF", "HF", "UHF" ], "logo": [ "Voron", "Micron" ] },
+      "replaces": [ { "on": "x-block", "roles": [ "toolhead", "carriage", "shuttle" ] } ]
+    }
+  ]
+}
+```
+
+- **`fits` is a shared name**, such as `MGN12H` or `stealthchanger-v1.1`. Two mods that never heard of each other mate because both use it. StealthChanger V1.1 does not fit older versions, so the version is part of the name.
+- **`replaces` uses roles, not file names.** So the AntHead also replaces a toolhead that nobody had thought of.
+- **What is replaced:** everything that rides on the block goes, and the block and its rail stay. In the Voron file that is 122 of the 131 parts under `X Carriage`. They are switched off, and never deleted. Belts are never switched off without asking.
+- **Where the files are:** repositories are [read only](Pistachio-Library.md#what-is-built), so the descriptions are kept by Pistachio. We ship a few, and the user can add more. An author could put one in the repository, and it would be found there.
+- **It is optional.** Without one, the resolver still finds what fits, and asks what should be replaced. The answer can be saved as a new description.
+- **It is not trusted blindly.** The holes are still measured, and a description that does not fit its files is reported.
+
+## The transform
+
+- A connector has a **frame**: a point, the direction it faces, and a direction for the turn. For four holes, that is the middle of the square on the contact face, pointing out of the part.
+- `transform = target frame x half turn x inverse of the part's frame`. The half turn is there because the two faces look at each other.
+- For holes, pins and shared parts, the best fit over all points is used, and the largest distance that is left is the accuracy shown.
+- **Only moves and turns, never scaling or mirroring.** If only a mirrored fit works, it is the wrong part.
+- It is computed in the coordinates of the file, in double precision. Pistachio [moves STEP and 3MF files to their middle](Pistachio-STEP.md#opening-step-files), so `originInFile` has to be added back.
+- A chain multiplies its transforms. The accuracies add up, so a long chain is less exact.
+- **A rail mate can slide.** The block may move along X between the limits of the rail. The position in the file is only where the author left it. This is the joint that the [twin](Pistachio-Twin.md#why-openusd-fits) needs for its axes.
+
+## What is saved
+
+**Proposed:** an assembly file of its own, `<name>.assembly.json`, until the twin exists. Then the same facts go into the layers of the twin. A workspace does not change.
+
+| Saved for each mate | Why |
+| --- | --- |
+| Both sides: repository, commit, file and its hash, path in the tree, connector | To find them again. The [number of a nested part](Pistachio-STEP.md#saved-copies) can change with the reader, so the path and the shape are saved |
+| The transform, as position and quaternion | The assembly opens without running the resolver |
+| Confidence level, accuracy and the reasons | To see later why it is there |
+| Who decided: resolver, description or user | A choice of the user is never changed without asking |
+| What is switched off, and the chosen variant | So that it can be undone |
+
+When a repository is updated, only mates whose file changed are checked again. If the result differs, both are shown and the user chooses.
+
+## In the app
+
+- **An assembly view**, next to the plates and not on one. It has no bed limits, no Arrange and no slicing.
+- **Add to assembly...** on a file in the library. The new group appears in a see-through color at the best route, with the level, the accuracy, and a list such as "4 holes of 20 x 20 mm match, nozzle points down, 1 part overlaps".
+- **Accept**, **Next**, **Pick the faces myself** and **Reject**. Picking by hand uses the same connectors and is the way out when the resolver is wrong.
+- **Replaced parts** are listed before accepting, each with a tickbox.
+- **To the plate:** the printed parts of an accepted mod can be sent to a build plate. There they are normal parts again, laid flat, and their place in the assembly is not used.
+
+## In the code
+
+| Part | What it does |
+| --- | --- |
+| `domain::v1::Connector`, `Mate`, `Assembly` | Plain data, without OpenCASCADE types |
+| `ports::IMateResolver` | Takes two groups, returns routes with level, reasons and transform. Changes nothing |
+| `ports::IPartFeatures` | Holes, pins, flat faces and shape of each nested part. `pistachio_step` fills it from true faces, and another source could do it from triangles |
+| `pistachio_mating` | Service plugin with the resolver, so that it also runs from `pistachio_cli` and in tests |
+| UI plugin | The assembly view |
+
+## What is missing
+
+| Part | Today | Needed |
+| --- | --- | --- |
+| [STEP reader](Pistachio-STEP.md#opening-step-files) | One mesh, with the nested parts already moved into place | The transform of each nested part, and which ones are the same shape |
+| Faces | Only triangles are kept | Flat faces and cylinders with position, axis and radius. This is [step 2 of the curves plan](Pistachio-STEP.md#steps), so it is needed twice |
+| Nested parts | Can be hidden, not moved | Move a group of them together. Can stay inside the assembly view |
+| `Transform` | Three angles in degrees, and floats | A quaternion in double precision for mates |
+| Identity of a part | Hash of the file, or its path | [Repository, path and commit](Pistachio-Library.md#knowing-that-it-is-the-same-part-proposed), and the path inside the file |
+| Zip files | Not read | The Voron 2.4 and the AntHead assembly only come as STEP files in zip files |
+| Collision check | Only parts over the edge of the plate | Boxes first, then triangles. [Manifold](Pistachio-Manifold.md) needs the outline of a toolhead too |
+| Assembly view | Plates only | New |
+| Descriptions of mods | None | A few written by us, to start with |
+
+**Size:** comparing all parts with all others is not a problem, as the shape comparison of five files with about 1,800 parts took seconds. Reading is the slow part: these tests needed several minutes for the Voron and the AntHead file. So the description of the parts has to be saved.
+
+## Order of work
+
+1. **Features and transforms from the STEP reader**, saved with the copy. Also needed for better curves.
+2. **Resolver without a window:** `pistachio_cli --mate <file> --to <file>` prints the routes. Starts with the same part, rail blocks and hole patterns.
+3. **Solved examples:** the mates in this document first, then StealthChanger's other backplates, which each name the toolhead they fit, and pairs that must **not** match. Counting right and wrong answers gives the first honest number for how often it is right.
+4. **Descriptions** for Voron 2.4, StealthChanger and AntHead, with roles, variants and what is replaced.
+5. **Assembly view** with accept, next and picking by hand.
+6. **Chains**, then saving to the twin, and values for the printer profile.
+7. **STL files**, with holes guessed from triangles.
+
+Steps 1 to 3 show if the idea works before any window is built.
+
+## Open questions
+
+- Should AntHead **replace** the StealthChanger (route 1, one toolhead), or be **mounted on it** (route 2, tool changer)? **Proposed:** show both, and let the user choose.
+- Dave's Voron 2.4 model with a StealthChanger: is there a file of that, or is it built from the separate ones? The file in the Voron repository does not have one.
+- Is the assembly file a step on the way to OpenUSD, or do we wait for the twin?
+- Who writes the descriptions of mods? The same question is open for the [twin](Pistachio-Twin.md#open-questions).
+- What should the assembly view be called?
