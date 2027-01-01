@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -23,7 +24,7 @@ namespace {
     constexpr const char* k_unfinishedExtension = ".tmp";
 
     // Change the last digits when the layout of the file changes.
-    constexpr char k_format[8] = { 'P', 'S', 'T', 'E', 'P', 'C', '0', '1' };
+    constexpr char k_format[8] = { 'P', 'S', 'T', 'E', 'P', 'C', '0', '2' };
 
     // So many vertices after each other have this color.
     struct ColorRun
@@ -32,7 +33,7 @@ namespace {
         VertexColor color{};
     };
 
-    // As stored in the file, followed by the name.
+    // As stored in the file, followed by the name and the placement.
     struct PartRecord
     {
         int32_t parent = -1;
@@ -231,7 +232,8 @@ std::shared_ptr<Mesh> adapters::StepFileCache::load(const Key& key) const
         for (uint32_t i = 0; i < partCount; ++i)
         {
             const PartRecord part = reader.get<PartRecord>();
-            mesh->parts.push_back({ reader.text(part.nameLength), part.parent, part.nested });
+            std::string name = reader.text(part.nameLength);
+            mesh->parts.push_back({ std::move(name), part.parent, part.nested, reader.get<glm::dmat4>() });
             mesh->partRanges.push_back({ part.first, part.count });
         }
         if (!reader.isAtEnd()) throw std::runtime_error("it is too long");
@@ -280,6 +282,7 @@ bool adapters::StepFileCache::save(const Key& key, const Mesh& mesh, std::uintma
             writer.put(PartRecord{ part.parent, part.nested, range.first, range.count,
                 static_cast<uint32_t>(part.name.size()) });
             writer.put(part.name.data(), part.name.size());
+            writer.put(part.placement);
         }
         writer.put(checksum(writer.bytes.data(), writer.bytes.size()));
 

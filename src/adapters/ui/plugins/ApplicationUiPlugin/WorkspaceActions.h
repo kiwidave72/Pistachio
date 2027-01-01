@@ -53,6 +53,10 @@ public:
     // All of them in one undo step.
     void setPartsVisible(const std::vector<ports::PartChoice>& parts, bool visible);
     void setPlateVisible(const std::string& buildPlateId, bool visible);
+    // Saves a part nested in an object, or those in it, as files of their own in the
+    // file cache, in the background. Then shows a notice with what was saved and
+    // where. The workspace stays as it is, so there is nothing to undo.
+    void extractParts(const std::string& modelHash, int nestedPart, ports::ExtractAs as);
     // Adds a project with one empty plate, and makes it the current one.
     void addProject();
     // The printer, toolheads and print profile of the project.
