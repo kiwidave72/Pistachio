@@ -32,6 +32,7 @@ private:
     void renderSelected(ports::IRepositoryService& service, const ports::RepositoryInfo& info);
     void renderPlainFolder(const ports::RepositoryInfo& info);   // ends the id of renderSelected()
     void renderRemove(const ports::RepositoryInfo& info);
+    static void renderFieldMenu(char* text, std::size_t size);
     void renderButtons(ports::IRepositoryService& service, const ports::RepositoryInfo& info);
     void renderBranch(ports::IRepositoryService& service, const ports::RepositoryInfo& info);
     void renderLog(const ports::GitLog& log);

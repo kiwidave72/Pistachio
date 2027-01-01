@@ -8,15 +8,6 @@
 void PlateCycler::update()
 {
     bool inEditableScene = m_views.isEditableActive();
-    // ImGuiKey_LeftCtrl/RightCtrl are NOT usable here -- same
-    // io.KeyMap[] gap as ImGuiKey_LeftAlt/RightAlt (see the class
-    // comment in PlateCycler.h for the full story). Ctrl
-    // isn't in that map either, so IsKeyDown() for it would always
-    // return false; io.KeyCtrl (a separate legacy boolean) IS
-    // correctly maintained by ImGuiHost.cpp's callback regardless,
-    // so it's used here instead. Q was added to io.KeyMap[] in
-    // ImGuiHost.cpp specifically for this, so ImGuiKey_Q works
-    // normally via IsKeyDown()/IsKeyPressed().
     bool modifierHeld = ImGui::GetIO().KeyCtrl;
     bool qHeld = ImGui::IsKeyDown(ImGuiKey_Q);
 
