@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <utility>
 
 using ports::RepositoryInfo;
@@ -257,6 +258,23 @@ void RepositoriesTab::renderSelected(ports::IRepositoryService& service, const R
     ImGui::PopID();
 }
 
+// The right mouse button on the field above it, for those who don't use Ctrl+C
+// and Ctrl+V. Both are about all of the text.
+void RepositoriesTab::renderFieldMenu(char* text, std::size_t size)
+{
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 6.0f));
+    if (ImGui::BeginPopupContextItem())
+    {
+        if (ImGui::MenuItem("Copy", nullptr, false, text[0] != 0)) ImGui::SetClipboardText(text);
+        if (ImGui::MenuItem("Paste"))
+            if (const char* copied = ImGui::GetClipboardText(); copied && *copied)
+                std::snprintf(text, size, "%.*s", static_cast<int>(std::strcspn(copied, "\r\n")), copied);
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar(2);
+}
+
 void RepositoriesTab::renderButtons(ports::IRepositoryService& service, const RepositoryInfo& info)
 {
     const std::string id = info.repository.id;
@@ -382,6 +400,7 @@ void RepositoriesTab::renderAddPage(ports::IRepositoryService& service, ImVec2 s
     ImGui::SetNextItemWidth(size.x - 84.0f - 164.0f);
     if (std::exchange(m_focusUrl, false)) ImGui::SetKeyboardFocusHere();
     const bool entered = ImGui::InputTextWithHint("##url", "https://github.com/VoronDesign/Voron-2", m_url, sizeof(m_url), ImGuiInputTextFlags_EnterReturnsTrue);
+    renderFieldMenu(m_url, sizeof(m_url));
     ImGui::SameLine();
     const bool canCheck = urlProblem.empty() && !preview.isBusy;
     if (!canCheck) ImGui::BeginDisabled();
@@ -437,6 +456,7 @@ void RepositoriesTab::renderChoices(ports::IRepositoryService& service, const po
     ImGui::SameLine(84.0f);
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 164.0f);
     ImGui::InputText("##folder", m_folder, sizeof(m_folder));
+    renderFieldMenu(m_folder, sizeof(m_folder));
     ImGui::SameLine();
     if (ImGui::Button("Browse...", ImVec2(76.0f, 0.0f)))
         m_action = [this, name = domain::v1::repositoryNameFromUrl(preview.url)]()

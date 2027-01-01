@@ -509,50 +509,19 @@ namespace adapters {
 
         io.Fonts->Build();
 
-        // CRITICAL FIX: Initialize ImGui KeyMap for keyboard navigation
-        // This must be done BEFORE we install callbacks
-        io.KeyMap[ImGuiKey_Tab] = GLFW_KEY_TAB;
-        io.KeyMap[ImGuiKey_LeftArrow] = GLFW_KEY_LEFT;
-        io.KeyMap[ImGuiKey_RightArrow] = GLFW_KEY_RIGHT;
-        io.KeyMap[ImGuiKey_UpArrow] = GLFW_KEY_UP;
-        io.KeyMap[ImGuiKey_DownArrow] = GLFW_KEY_DOWN;
-        io.KeyMap[ImGuiKey_PageUp] = GLFW_KEY_PAGE_UP;
-        io.KeyMap[ImGuiKey_PageDown] = GLFW_KEY_PAGE_DOWN;
-        io.KeyMap[ImGuiKey_Home] = GLFW_KEY_HOME;
-        io.KeyMap[ImGuiKey_End] = GLFW_KEY_END;
-        io.KeyMap[ImGuiKey_Insert] = GLFW_KEY_INSERT;
-        io.KeyMap[ImGuiKey_Delete] = GLFW_KEY_DELETE;
-        io.KeyMap[ImGuiKey_Backspace] = GLFW_KEY_BACKSPACE;
-        io.KeyMap[ImGuiKey_Space] = GLFW_KEY_SPACE;
-        io.KeyMap[ImGuiKey_Enter] = GLFW_KEY_ENTER;
-        io.KeyMap[ImGuiKey_Escape] = GLFW_KEY_ESCAPE;
-        io.KeyMap[ImGuiKey_KeyPadEnter] = GLFW_KEY_KP_ENTER;
-        io.KeyMap[ImGuiKey_A] = GLFW_KEY_A;
-        io.KeyMap[ImGuiKey_C] = GLFW_KEY_C;
-        io.KeyMap[ImGuiKey_V] = GLFW_KEY_V;
-        io.KeyMap[ImGuiKey_X] = GLFW_KEY_X;
-        io.KeyMap[ImGuiKey_Y] = GLFW_KEY_Y;
-        io.KeyMap[ImGuiKey_Z] = GLFW_KEY_Z;
-        io.KeyMap[ImGuiKey_Q] = GLFW_KEY_Q;   // needed by the Ctrl+Q build-plate cycler (PlateCycler)
-
-        // Install GLFW callbacks that forward to ImGui
-        // Store the window pointer for use in lambda callbacks
-        GLFWwindow* win = m_window;
-
-        // Install key callback that forwards to ImGui
-        glfwSetKeyCallback(m_window, [](GLFWwindow* window, int key, int scancode, int action, int mods) {
-            // Let ImGui handle navigation keys
-            ImGuiIO& io = ImGui::GetIO();
-            if (action == GLFW_PRESS) {
-                io.KeysDown[key] = true;
-            }
-            if (action == GLFW_RELEASE) {
-                io.KeysDown[key] = false;
-            }
-            io.KeyCtrl = io.KeysDown[GLFW_KEY_LEFT_CONTROL] || io.KeysDown[GLFW_KEY_RIGHT_CONTROL];
-            io.KeyShift = io.KeysDown[GLFW_KEY_LEFT_SHIFT] || io.KeysDown[GLFW_KEY_RIGHT_SHIFT];
-            io.KeyAlt = io.KeysDown[GLFW_KEY_LEFT_ALT] || io.KeysDown[GLFW_KEY_RIGHT_ALT];
-            io.KeySuper = io.KeysDown[GLFW_KEY_LEFT_SUPER] || io.KeysDown[GLFW_KEY_RIGHT_SUPER];
+        // Queued as events, like the mouse below. So a key that is pressed and
+        // released within one frame still counts. Ctrl+V can be that fast, and
+        // the clipboard history of Windows always is. Don't write io.KeysDown[]
+        // or io.KeyMap[] as well, ImGui takes only one of the two ways.
+        glfwSetKeyCallback(m_window, [](GLFWwindow* window, int key, int scancode, int action, int) {
+            // Not the modifiers that come with the event: they can still have a
+            // key that was just released, and Ctrl would then stay down.
+            const auto isDown = [window](int left, int right) { return glfwGetKey(window, left) == GLFW_PRESS || glfwGetKey(window, right) == GLFW_PRESS; };
+            const int mods = (isDown(GLFW_KEY_LEFT_CONTROL, GLFW_KEY_RIGHT_CONTROL) ? GLFW_MOD_CONTROL : 0)
+                | (isDown(GLFW_KEY_LEFT_SHIFT, GLFW_KEY_RIGHT_SHIFT) ? GLFW_MOD_SHIFT : 0)
+                | (isDown(GLFW_KEY_LEFT_ALT, GLFW_KEY_RIGHT_ALT) ? GLFW_MOD_ALT : 0)
+                | (isDown(GLFW_KEY_LEFT_SUPER, GLFW_KEY_RIGHT_SUPER) ? GLFW_MOD_SUPER : 0);
+            ImGui_ImplGlfw_KeyCallback(window, key, scancode, action, mods);
             });
 
         // Install char callback for text input
@@ -590,7 +559,7 @@ namespace adapters {
         // WORKAROUND: Ensure the window has input focus
         glfwFocusWindow(m_window);
 
-        std::printf("[ImGuiHost] Manually installed keyboard callbacks and KeyMap\n");
+        std::printf("[ImGuiHost] Installed the keyboard and mouse callbacks\n");
 
         // windows icons
         {

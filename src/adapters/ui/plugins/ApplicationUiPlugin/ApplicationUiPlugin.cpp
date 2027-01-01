@@ -212,18 +212,11 @@ private:
     }
 
     // Menus show a shortcut but do not run it, so the keys are checked here.
-    // ImGuiHost's key callback fills io.KeysDown[] by GLFW key code, and keeps
-    // io.KeyCtrl and io.KeyShift up to date. S is read from KeysDown[] because
-    // it is not in io.KeyMap[]: mapping it would also wake the old Ctrl+S
-    // handler in ImGuiAdapter.
     void handleShortcuts()
     {
         const ImGuiIO& io = ImGui::GetIO();
-        const bool sliceKeysDown = io.KeyCtrl && io.KeyShift && io.KeysDown[GLFW_KEY_S];
-        const bool slicePressed = sliceKeysDown && !m_sliceKeysWereDown;
-        m_sliceKeysWereDown = sliceKeysDown;
-
-        if (slicePressed && !io.WantTextInput)
+        // Once, however long the keys are held.
+        if (io.KeyCtrl && io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_S, false) && !io.WantTextInput)
             m_ui->actions.slice();
     }
 
@@ -343,7 +336,6 @@ private:
     ports::ITaskProgressReporter* m_taskReporter = nullptr;
     ports::EventSubscriptions m_subscriptions;
     int m_frameCount = 0;
-    bool m_sliceKeysWereDown = false;   // so that holding the keys slices once
 };
 
 // -----------------------------------------------------------------------
