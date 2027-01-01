@@ -15,6 +15,7 @@
 #include <TDocStd_Document.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
+#include <gp_Trsf.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
@@ -99,6 +100,15 @@ namespace {
         color.Values(red, green, blue, Quantity_TOC_sRGB);
         const auto byte = [](double value) { return static_cast<uint8_t>(std::lround(std::clamp(value, 0.0, 1.0) * 255.0)); };
         return { byte(red), byte(green), byte(blue), 255 };
+    }
+
+    glm::dmat4 toMatrix(const TopLoc_Location& place)
+    {
+        const gp_Trsf transform = place.Transformation();
+        glm::dmat4 matrix(1.0);
+        for (int row = 1; row <= 3; ++row)
+            for (int column = 1; column <= 4; ++column) matrix[column - 1][row - 1] = transform.Value(row, column);
+        return matrix;
     }
 
     void addFace(const TopoDS_Face& face, const VertexColor& color, domain::v1::Mesh& mesh)
@@ -189,10 +199,11 @@ namespace {
             return style && style->IsSetColorSurf() ? toScreenColor(style->GetColorSurf()) : around;
         }
 
-        int beginPart(std::string name)
+        int beginPart(std::string name, const TopLoc_Location& place)
         {
             const int part = static_cast<int>(m_mesh.parts.size());
-            m_mesh.parts.push_back({ name.empty() ? "Part " + std::to_string(part + 1) : std::move(name), m_parent, 0 });
+            m_mesh.parts.push_back({ name.empty() ? "Part " + std::to_string(part + 1) : std::move(name), m_parent, 0,
+                toMatrix(place) });
             m_mesh.partRanges.push_back({ static_cast<uint32_t>(m_mesh.indices.size()), 0 });
             m_parent = part;
             return part;
@@ -213,7 +224,7 @@ namespace {
 
         void addPart(const TDF_Label& label, std::string name, const TopLoc_Location& place, const VertexColor& around)
         {
-            const int part = beginPart(std::move(name));
+            const int part = beginPart(std::move(name), place);
             addContents(label, place, around);
             endPart(part);
         }
@@ -228,7 +239,7 @@ namespace {
             {
                 // One body is the part itself.
                 int number = countBodies(shape) > 1 ? 1 : 0;
-                addShape(shape, around, number);
+                addShape(shape, around, number, place);
                 return;
             }
 
@@ -244,8 +255,9 @@ namespace {
             }
         }
 
-        // `body` is the number of the next body, or 0 if bodies are not parts.
-        void addShape(const TopoDS_Shape& shape, const VertexColor& around, int& body)
+        // `body` is the number of the next body, or 0 if bodies are not parts. `place`
+        // is that of the part they are in, because a body has no coordinates of its own.
+        void addShape(const TopoDS_Shape& shape, const VertexColor& around, int& body, const TopLoc_Location& place)
         {
             const VertexColor color = colorOf(shape, around);
             if (shape.ShapeType() == TopAbs_FACE)
@@ -260,8 +272,8 @@ namespace {
             }
 
             const bool isPart = body > 0 && shape.ShapeType() == TopAbs_SOLID;
-            const int part = isPart ? beginPart("Body " + std::to_string(body++)) : -1;
-            for (TopoDS_Iterator child(shape); child.More(); child.Next()) addShape(child.Value(), color, body);
+            const int part = isPart ? beginPart("Body " + std::to_string(body++), place) : -1;
+            for (TopoDS_Iterator child(shape); child.More(); child.Next()) addShape(child.Value(), color, body, place);
             if (isPart) endPart(part);
         }
 

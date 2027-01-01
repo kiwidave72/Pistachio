@@ -9,7 +9,8 @@
 
 // The extracted parts are binary STL files named after the hash of their contents,
 // as FolderScanner gives it. Next to them is one JSON file for each object that
-// parts were extracted from, named after the hash of its file, with the names.
+// parts were extracted from, named after the hash of its file, with the name and
+// the place of every part.
 //
 // Unlike the saved copies of StepFileCache, nothing is deleted to make room:
 // workspaces can use these files.

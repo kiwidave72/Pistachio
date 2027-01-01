@@ -328,8 +328,8 @@ void WorkspaceActions::extractParts(const std::string& modelHash, int nestedPart
             })
         .completed([this, result](bool)
             {
-                std::string text = "Extracted " + partCount(result->saved) + " to the file cache";
-                if (result->alreadyThere > 0) text += ", " + partCount(result->alreadyThere) + " already there";
+                std::string text = "Extracted " + partCount(result->parts) + " to the file cache: " + std::to_string(result->files)
+                    + (result->files == 1 ? " file, " : " files, ") + std::to_string(result->newFiles) + " new";
                 if (!result->problem.empty()) text += "\nStopped: " + result->problem;
                 if (!result->folder.empty()) text += "\n" + result->folder;
                 showNotice(text);

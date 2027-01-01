@@ -119,35 +119,53 @@ A file of its own, `pistachio.library.json`, next to the other settings files. I
 
 Saves the parts nested in a STEP or 3MF file as files of their own, in a file cache next to the library.
 
-**From Dave:** only when the user asks for it, files named after their hash, no second file if it is already there, and the origin of the parent object, so that no positions are lost.
+**From Dave:** only when the user asks for it, files named after their hash, and no second file if it is already there. The same sub-part in several places is one file, and its positions are stored. Positions always come from the source model.
 
 | How to ask for it | What is saved |
 | --- | --- |
-| Right-click the object in the parts tree, **Extract the parts in it** | One file for each innermost part |
-| The same on an assembly in it | One file for each innermost part of that assembly |
+| Right-click the object in the parts tree, **Extract the parts in it** | The innermost parts, one file for each shape |
+| The same on an assembly in it | The innermost parts of that assembly |
 | Right-click a nested part, **Extract this part** | One file, with everything that is in it |
-| `pistachio_cli --extract` | One file for each innermost part of every STEP and 3MF file on the plate |
+| `pistachio_cli --extract` | The innermost parts of every STEP and 3MF file on the plate |
 
-It runs in the background. Then a notice says how many files were saved, how many were already there, and where they are. The workspace does not change. Hidden parts are extracted too.
+It runs in the background. Then a notice says how many parts were extracted, to how many files, how many of those are new, and where they are. The workspace does not change. Hidden parts are extracted too.
 
 **The files** are in `%LOCALAPPDATA%\Pistachio\ExtractedParts`:
 
-- **`<hash>.stl`** is an extracted part. The name is the hash of the file's own contents, the same one that workspaces use to find a part.
-- **`<hash>.json`** belongs to the object, and is named after the hash of its STEP or 3MF file. It lists the name of every extracted part, the assemblies it is in, and its STL file. Extracting more from the same object adds to it.
+- **`<hash>.stl`** is the shape of a part, in the part's own coordinates. The name is the hash of the file's own contents, the same one that workspaces use to find a part.
+- **`<hash>.json`** belongs to the object, and is named after the hash of its STEP or 3MF file. It lists every extracted part: its name, the assemblies it is in, its STL file and its place. Extracting more from the same object adds to it.
 
-**The origin** of each STL file is the origin of the object in Pistachio, which is the middle of its bounding box. The coordinates are copied exactly. So a part with the same position, rotation and scale as the object is exactly where it was in it. `originInFile` in the JSON file is where that origin is in the coordinates of the STEP or 3MF file.
+**The place** of a part is the one in the STEP or 3MF file, not one that Pistachio worked out or that the user gave it on the plate. Three screws are one STL file and three entries like this one:
 
-**Duplicates:** a file that is already there is kept, also if it came from another object. Because the position is part of the file, the same screw in two places gives two files. Only the same shape in the same place gives one.
+```json
+{
+  "name": "Screw",
+  "in": [ "Sub" ],
+  "nestedParts": 0,
+  "file": "4a773e17a6392445.stl",
+  "position": [ 105.0, 6.0, 7.0 ],
+  "axes": [ [ 1.0, 0.0, 0.0 ], [ 0.0, 1.0, 0.0 ], [ 0.0, 0.0, 1.0 ] ]
+}
+```
+
+- `position` is where the origin of the part is in the source file, in mm.
+- `axes` are the directions of its X, Y and Z axis there. They hold the rotation, and also scaling and mirroring, which a 3MF file can have.
+- A point of the STL file is at `position + x * axes[0] + y * axes[1] + z * axes[2]` in the source file.
+- `originInFile` of the object is where the origin of the object in Pistachio is in the source file: the middle of its bounding box. Subtract it to get the place in the object.
+
+**The same shape** means the same size, and every corner within 0.001 mm of a corner of the other one, each in its own coordinates. So it is also found if the source file has the part twice under two names.
 
 **Limits:**
 
 - STL has no colors, so those are lost.
-- **Arrange moves the parts.** Adding files to a plate arranges it, so extracted parts that are dropped on a plate do not keep their places yet. **Proposed:** replace an object on the plate by its extracted parts, each at the transform of the object.
+- **Arrange moves the parts.** Adding files to a plate arranges it, so extracted parts that are dropped on a plate do not keep their places yet. **Proposed:** replace an object on the plate by its extracted parts, each in its place from the list.
 - The library does not show the extracted parts. **Proposed:** list them with the names from the JSON files.
 - Nothing is deleted to make room, unlike the [saved copies of STEP files](Pistachio-STEP.md#saved-copies), because a workspace can use these files.
+- If the source file has copies of a shape at different places without saying that they are the same part, each gets a file, because their own coordinates differ. The bodies inside one part are an example.
+- The same part in two different source files can get two files, because of rounding.
 - A new version of the STEP reader can give slightly different triangles, and then the parts get new files.
 
-**In the code:** `ports::IPartFileCache`, implemented by `PartFileCache` in `pistachio_application`. `ownRanges()` in `domain/MeshParts.h` finds what belongs to one part only. Loose surfaces next to the bodies of a part get a file of their own, so nothing is left out. `adapters::scanning::FileHash` is the hash, shared with `FolderScanner`.
+**In the code:** both readers put the place in `MeshPart::placement`, and the saved copies of STEP files keep it. `ports::IPartFileCache`, implemented by `PartFileCache` in `pistachio_application`. `ownRanges()` in `domain/MeshParts.h` finds what belongs to one part only. Loose surfaces next to the bodies of a part get a file of their own, so nothing is left out. `adapters::scanning::FileHash` is the hash, shared with `FolderScanner`.
 
 ## Knowing that it is the same part (proposed)
 

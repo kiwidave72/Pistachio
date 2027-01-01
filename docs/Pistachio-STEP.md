@@ -36,7 +36,7 @@ As an example of a big file, the whole Voron 2.4 assembly (242 MB, 107,855 faces
 
 ### Saved copies
 
-The first time a STEP file is opened, Pistachio saves the finished triangles, colors, names and nested parts. After that it reads this copy instead of the STEP file.
+The first time a STEP file is opened, Pistachio saves the finished triangles, colors, names, and nested parts with their places. Copies from before the places were added are made again once, the next time the file is opened. After that it reads this copy instead of the STEP file.
 
 - **Where:** `%LOCALAPPDATA%\Pistachio\StepCache`, one file for each STEP file. Every copy can be deleted at any time, and the STEP file is then read again.
 - **When a copy is used:** its name is the hash of the STEP file, so a changed file never gets an old copy, and a file that was moved or renamed keeps its copy. It also has to come from the same version of the reader. A damaged copy is ignored and made again.

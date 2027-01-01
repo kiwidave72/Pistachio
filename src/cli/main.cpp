@@ -279,8 +279,8 @@ namespace {
             const ports::ExtractResult result = partFiles.extract(part->modelHash,
                 ports::IPartFileCache::k_wholeObject, ports::ExtractAs::SeparateFiles);
             if (!result.problem.empty()) throw std::runtime_error("can't extract the parts of " + part->name + ": " + result.problem);
-            fprintf(out, "Extracted %d part(s) of %s to %s, %d already there\n", result.saved, part->name.c_str(),
-                result.folder.c_str(), result.alreadyThere);
+            fprintf(out, "Extracted %d part(s) of %s to %d file(s) in %s, %d new\n", result.parts, part->name.c_str(),
+                result.files, result.folder.c_str(), result.newFiles);
         }
         if (done.empty()) fprintf(out, "No STEP or 3MF file on %s has parts to extract\n", plate.name.c_str());
     }

@@ -22,8 +22,9 @@ namespace ports {
 
     struct ExtractResult
     {
-        int saved = 0;
-        int alreadyThere = 0;   // a file with the same contents was there, and was kept
+        int parts = 0;
+        int files = 0;          // fewer than parts if some have the same shape
+        int newFiles = 0;       // the others were there already, and were kept
         std::string folder;     // UTF-8
 
         // Why it stopped, in words for the user. Empty if all went well.
@@ -40,9 +41,10 @@ namespace ports {
         virtual ~IPartFileCache() = default;
 
         // Extracts a part by its place in Mesh::parts, from the model with this
-        // file hash, which has to be loaded. Hidden parts are extracted too. Every
-        // file has the origin of the whole object, so at the same transform as the
-        // object it is exactly where the part was. Can be called on any thread.
+        // file hash, which has to be loaded. Hidden parts are extracted too. Parts
+        // with the same shape share one file, in the part's own coordinates. Where each
+        // of them is comes from the STEP or 3MF file, and goes in the list next to the
+        // files. Can be called on any thread.
         // Progress goes from 0 to 1.
         virtual ExtractResult extract(const std::string& modelHash, int nestedPart, ExtractAs as,
             const std::function<void(float)>& progress = {}) = 0;

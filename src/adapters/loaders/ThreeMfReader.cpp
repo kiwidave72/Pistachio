@@ -600,7 +600,7 @@ namespace {
 
             for (const Entry& entry : entries)
             {
-                const int part = entries.size() > 1 ? beginPart(entry.name) : -1;
+                const int part = entries.size() > 1 ? beginPart(entry.name, transform * entry.placement->transform) : -1;
                 addObject(entry.placement->object, transform * entry.placement->transform);
                 if (part >= 0) endPart(part);
             }
@@ -625,7 +625,7 @@ namespace {
             for (const Volume& volume : notes->volumes)
             {
                 if (!volume.isModel) continue;
-                const int part = count > 1 ? beginPart(volume.name) : -1;
+                const int part = count > 1 ? beginPart(volume.name, transform) : -1;
                 addTriangles(object, volume.first, size_t{ volume.last } + 1, transform);
                 if (part >= 0) endPart(part);
             }
@@ -672,10 +672,12 @@ namespace {
             }
         }
 
-        int beginPart(const std::string& name)
+        // The transform is from the units of the file.
+        int beginPart(const std::string& name, const glm::dmat4& transform)
         {
             const int part = static_cast<int>(m_mesh.parts.size());
-            m_mesh.parts.push_back({ name.empty() ? "Part " + std::to_string(part + 1) : name, m_parent, 0 });
+            m_mesh.parts.push_back({ name.empty() ? "Part " + std::to_string(part + 1) : name, m_parent, 0,
+                glm::scale(transform, glm::dvec3(1.0 / m_contents.millimetres)) });
             m_mesh.partRanges.push_back({ static_cast<uint32_t>(m_mesh.indices.size()), 0 });
             m_parent = part;
             return part;
