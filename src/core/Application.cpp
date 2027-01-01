@@ -1,81 +1,50 @@
+
 #include "core/Application.h"
+#include "domain/WorkspaceStore.h"
 #include <algorithm>
 #include <variant>
 #include "adapters/persistence/JsonSketchDocumentAdapter.h"
 #include <iostream>
 #include <sstream>
-#include <imgui.h>
-#include "imgui_internal.h"
-
 #include <cmath>
 #include <ctime>
 
 namespace core {
 
     Application::Application()
-        : m_statusMessage("Ready"),
+        : Runtime("pistachio.config.json"),
         m_isLoading(false),
-        m_loadingProgress(0.0f) {
-
-        // Register a few host-level settings.
-        // These persist even if the UI plugin hot-reloads.
-        using ports::SettingInfo;
-        using ports::SettingType;
-
-        m_config.registerSetting(SettingInfo(
-            "pistachio.UI", "theme", "Theme", "UI theme name", "UI", SettingType::String, "Pistachio", false
-        ));
-
-        m_config.registerSetting(SettingInfo(
-            "pistachio.Sketch", "grid.spacing", "Grid spacing", "Grid spacing in sketch units", "Sketch", SettingType::Float, 10.0, false
-        ));
-        m_config.registerSetting(SettingInfo(
-            "pistachio.Sketch", "snap.enabled", "Snap", "Enable snapping in the sketch canvas", "Sketch", SettingType::Bool, true, false
-        ));
-
-        m_config.registerSetting(SettingInfo(
-            "pistachio.Render", "msaa.samples", "MSAA samples", "Multisample AA samples (restart may be required)", "Rendering", SettingType::Int, 4, true
-        ));
+        m_loadingProgress(0.0f){
     }
-
     Application::~Application() {
         if (m_loadingThread.joinable()) {
             m_loadingThread.join();
         }
+        releaseUIAdapter();
     }
 
-    void Application::setResolverAdapter(std::unique_ptr<ports::ISketchResolverPort> resolver) {
-        m_resolverAdapter = std::move(resolver);
-    }
+    bool Application::registerServices() {
+        m_modelCache = std::make_unique<domain::v1::ModelCache>();
+        services().registerService<domain::v1::ModelCache>(m_modelCache.get());
 
-    void Application::setUIAdapter(std::unique_ptr<ports::IUIPort> uiAdapter) {
-        m_uiAdapter = std::move(uiAdapter);
-    }
+        m_workspaceStore = std::make_unique<domain::v1::WorkspaceStore>(&eventBus());
+        services().registerService<domain::v1::WorkspaceStore>(m_workspaceStore.get());
 
-    void Application::setRenderer(std::unique_ptr<ports::IRendererPort> renderer) {
-        m_renderer = std::move(renderer);
-    }
+        m_viewportRendererRegistry = std::make_unique<core::ViewportRendererRegistry>();
+        services().registerService<ports::IViewportRendererRegistry>(m_viewportRendererRegistry.get());
 
-    void Application::addFileLoader(std::unique_ptr<ports::IFileLoaderPort> loader) {
-        m_loaders.push_back(std::move(loader));
-    }
+        m_toolpathStore = std::make_unique<domain::v1::ToolpathStore>(&eventBus());
+        services().registerService<domain::v1::ToolpathStore>(m_toolpathStore.get());
 
-    void Application::addExporter(std::unique_ptr<ports::IExporterPort> exporter) {
-        m_exporters.push_back(std::move(exporter));
-    }
+        if (m_slicerAdapter && !m_slicerAdapter->initialize(config())) {
+            updateStatus("Error: Failed to initialize slicer");
+            std::cout << "[X] Slicer initialization failed" << std::endl;
+            return false;
+        }
 
-    bool Application::initialize() {
-        std::cout << "\n=== APPLICATION INITIALIZATION ===" << std::endl;
-
-        // Load persisted config (values only). Settings metadata is registered
-        // by the host and by plugins at runtime.
-        (void)m_config.loadFromFile(m_configPath);
-
-        // ------------------------------------------------------------
-        // 1) Renderer FIRST (creates window + GL context)
-        // ------------------------------------------------------------
+        // Creates its own window and GL context, before the UI adapter.
         if (m_renderer && !m_renderer->initialize()) {
-            m_statusMessage = "Error: Failed to initialize renderer";
+            updateStatus("Error: Failed to initialize renderer");
             std::cout << "[X] Renderer initialization failed" << std::endl;
             return false;
         }
@@ -88,31 +57,41 @@ namespace core {
                 << std::endl;
         }
 
-        // ------------------------------------------------------------
-        // 2) UI adapter AFTER window/context exists
-        // ------------------------------------------------------------
-        if (!m_uiAdapter) {
-            m_statusMessage = "Error: No UI adapter set";
-            std::cout << "[X] No UI adapter" << std::endl;
-            return false;
-        }
-        std::cout << "[OK] UI adapter set" << std::endl;
-
-        if (!m_uiAdapter->initialize()) {
-            m_statusMessage = "Error: Failed to initialize UI";
-            std::cout << "[X] UI initialization failed" << std::endl;
-            return false;
-        }
-        std::cout << "[OK] UI initialized" << std::endl;
-
         // Ensure there's always a sketch document so the 2D sketch UI has something to show.
         if (!m_sketchDoc) {
             createDefaultSketchDocument();
         }
-
-        m_statusMessage = "Application initialized";
-        std::cout << "=================================\n" << std::endl;
         return true;
+    }
+
+    void Application::beforeShutdown() {
+        if (m_loadingThread.joinable()) {
+            m_loadingThread.join();
+        }
+
+        if (m_renderer) {
+            m_renderer->shutdown();
+        }
+    }
+
+    void Application::setSlicerAdapter(std::unique_ptr<ports::ISlicerPort> slicer) {
+        m_slicerAdapter = std::move(slicer);
+    }
+
+    void Application::setResolverAdapter(std::unique_ptr<ports::ISketchResolverPort> resolver) {
+        m_resolverAdapter = std::move(resolver);
+    }
+
+    void Application::setRenderer(std::unique_ptr<ports::IRendererPort> renderer) {
+        m_renderer = std::move(renderer);
+    }
+
+    void Application::addFileLoader(std::unique_ptr<ports::IFileLoaderPort> loader) {
+        m_loaders.push_back(std::move(loader));
+    }
+ 
+    void Application::addExporter(std::unique_ptr<ports::IExporterPort> exporter) {
+        m_exporters.push_back(std::move(exporter));
     }
 
     void Application::createDefaultSketchDocument() {
@@ -174,56 +153,6 @@ namespace core {
         updateStatus("Created default sketch document");
     }
 
-    void Application::run() {
-        if (!m_uiAdapter) return;
-
-        std::cout << "Starting main loop...\n" << std::endl;
-
-        while (!m_uiAdapter->shouldClose()) {
-            m_uiAdapter->beginFrame();
-
-            // UI adapter will call renderer in DrawViewport()
-            m_uiAdapter->render();
-
-            m_uiAdapter->endFrame();
-        }
-    }
-
-    void Application::shutdown() {
-        if (m_loadingThread.joinable()) {
-            m_loadingThread.join();
-        }
-
-        if (m_renderer) {
-            m_renderer->shutdown();
-        }
-
-        if (m_uiAdapter) {
-            m_uiAdapter->shutdown();
-        }
-
-        // Best-effort persist user config values.
-        (void)m_config.saveToFile(m_configPath);
-
-        m_statusMessage = "Application shut down";
-    }
-
-    void Application::updateStatus(const std::string& message) {
-        std::lock_guard<std::mutex> lock(m_statusMutex);
-        m_statusMessage = message;
-    }
-
-    void Application::setRibbonbarCallback(const std::function<void()>& ribbonbarCallback)
-    {
-        if (m_uiAdapter)
-            m_uiAdapter->setRibbonbarCallback(ribbonbarCallback);
-    }
-
-    void Application::saveConfigNow()
-    {
-        (void)m_config.saveToFile(m_configPath);
-    }
-
     bool Application::loadFile(const std::string& filepath) {
         return loadFileAsync(filepath);
     }
@@ -244,6 +173,8 @@ namespace core {
         // Start loading in background thread
         m_loadingThread = std::thread(&Application::loadFileThreaded, this, filepath);
 
+         
+
         return true;
     }
 
@@ -252,11 +183,13 @@ namespace core {
         m_loadingProgress = 0.0f;
 
         auto loader = findLoaderForFile(filepath);
+
         if (!loader) {
             updateStatus("Error: No loader found for file: " + filepath);
             m_isLoading = false;
             return;
         }
+             
 
         try {
             updateStatus("Loading file...");
@@ -291,27 +224,28 @@ namespace core {
         m_loadingProgress = 100.0f;
         m_isLoading = false;
     }
+    
 
     bool Application::exportFile(const std::string& filepath, const std::string& format) {
         if (!m_currentModel || m_currentModel->isEmpty()) {
-            m_statusMessage = "Error: No model to export";
+            updateStatus("Error: No model to export");
             return false;
         }
 
         auto exporter = findExporterForFormat(format);
         if (!exporter) {
-            m_statusMessage = "Error: No exporter found for format: " + format;
+            updateStatus("Error: No exporter found for format: " + format);
             return false;
         }
 
         try {
             if (exporter->exportModel(*m_currentModel, filepath)) {
-                m_statusMessage = "Exported: " + filepath;
+                updateStatus("Exported: " + filepath);
                 return true;
             }
         }
         catch (const std::exception& e) {
-            m_statusMessage = "Error exporting file: " + std::string(e.what());
+            updateStatus("Error exporting file: " + std::string(e.what()));
         }
 
         return false;
@@ -324,12 +258,9 @@ namespace core {
     ports::IRendererPort* Application::getRenderer() const {
         return m_renderer.get();
     }
-
-    std::string Application::getStatus() const {
-        std::lock_guard<std::mutex> lock(m_statusMutex);
-        return m_statusMessage;
+    ports::ISlicerPort* Application::getSlicer()  {
+        return m_slicerAdapter.get();
     }
-
     bool Application::isLoading() const {
         return m_isLoading;
     }
@@ -355,114 +286,6 @@ namespace core {
         }
         return nullptr;
     }
-
-    void Application::setupToolbarMenus() {
-        m_uiAdapter->setMenubarCallback([this]()
-            {
-
-                if (ImGui::BeginMenu("File"))
-                {
-                    if (ImGui::MenuItem("Open")) {}
-                    ImGui::Separator();
-                    if (ImGui::MenuItem("Save", "Ctrl+S")) {
-                        // Save to the current file (test.pistachio.json for now)
-                        if (saveSketchDocument("test.pistachio.json")) {
-                            updateStatus("Sketch saved successfully");
-                        }
-                    }
-                    if (ImGui::MenuItem("Save as ...")) {
-                        // TODO: Show file dialog to choose save location
-                        // For now, save to a timestamped file
-                        auto now = std::time(nullptr);
-                        char filename[256];
-                        std::strftime(filename, sizeof(filename), "sketch_%Y%m%d_%H%M%S.pistachio.json", std::localtime(&now));
-                        if (saveSketchDocument(filename)) {
-                            updateStatus(std::string("Sketch saved as: ") + filename);
-                        }
-                    }
-                    ImGui::Separator();
-                    if (ImGui::MenuItem("Import Sketch")) {}
-                    ImGui::Separator();
-                    if (ImGui::MenuItem("Exit"))
-                    {
-                        this->shutdown();
-                    }
-                    ImGui::EndMenu();
-                }
-                if (ImGui::BeginMenu("Sketch"))
-                {
-                    ImGui::EndMenu();
-                }
-                if (ImGui::BeginMenu("Options"))
-                {
-                    ImGui::EndMenu();
-                }
-                if (ImGui::BeginMenu("Tools"))
-                {
-                    // NOTE: you probably want tools here
-                    ImGui::EndMenu();
-                }
-                if (ImGui::BeginMenu("Views"))
-                {
-                    auto getBool = [&](const char* ns, const char* key, bool defVal) {
-                        nlohmann::json v = m_config.get(ns, key);
-                        return v.is_boolean() ? v.get<bool>() : defVal;
-                        };
-
-                    auto toggle = [&](const char* key, const char* label) {
-                        bool open = getBool("pistachio.UI", key, true);
-                        if (ImGui::MenuItem(label, nullptr, open))
-                            m_config.set("pistachio.UI", key, !open);
-                        };
-
-                    toggle("views.fileOperations", "File Operations");
-                    toggle("views.status", "Status");
-                    toggle("views.modelInfo", "Model Info");
-                    toggle("views.viewport3d", "3D Viewport");
-                    toggle("views.sketchEditor", "Sketch Editor");
-
-                    ImGui::Separator();
-                    if (ImGui::MenuItem("Settings"))
-                        m_config.set("pistachio.UI", "config.windowOpen", true);
-
-                        ImGui::EndMenu();
-                    }
-
-                    if (ImGui::BeginMenu("Help"))
-                    {
-                        if (ImGui::MenuItem("About"))
-                        {
-                            //exampleLayer->ShowAboutModal();
-                        }
-                        ImGui::EndMenu();
-                    }
-
-                    if (ImGui::BeginMenu("Plugins"))
-                    {
-                        auto st = m_uiAdapter->getUiPluginStatus();
-                        bool enabled = st.enabled;
-                        if (ImGui::MenuItem("Enabled", nullptr, &enabled))
-                        {
-                            m_uiAdapter->setUiPluginEnabled(enabled);
-                        }
-                        if (ImGui::MenuItem("Hot Reload", "Ctrl+R"))
-                        {
-                            m_uiAdapter->requestHotReloadUiPlugin();
-                        }
-                        ImGui::Separator();
-                        ImGui::TextDisabled("ID: %s", st.id.c_str());
-                        ImGui::TextDisabled("Name: %s", st.name.c_str());
-                        ImGui::TextDisabled("Version: %s", st.version.c_str());
-                        ImGui::TextDisabled("Group: %s", st.featureGroup.c_str());
-                        if (!st.lastError.empty())
-                            ImGui::TextColored(ImVec4(1,0.4f,0.4f,1), "Error: %s", st.lastError.c_str());
-                        ImGui::EndMenu();
-                    }
-
-
-            });
-    }
-
     bool Application::runSolver() {
         std::cout << "\n=== RUNING BASIC RESOLVER ===" << std::endl;
 
@@ -580,6 +403,48 @@ namespace core {
     std::shared_ptr<domain::sketch::Document> Application::getSketchDocument() const
     {
         return m_sketchDoc;
+    }
+
+    void Application::registerSettings() {
+        // Register a few host-level settings.
+        // These persist even if the UI plugin hot-reloads.
+        using ports::SettingInfo;
+        using ports::SettingType;
+        using ports::NamespaceInfo;
+
+        config().registerNamespace(NamespaceInfo("pistachio.UI.theme.selections", "pistachio", "", "", 0));
+       
+        config().registerSetting(SettingInfo(
+            "pistachio.UI.theme.selections.0", "name", "name", "UI theme name", "UI", SettingType::String, "DARK", "", false
+        ));
+        config().registerSetting(SettingInfo(
+            "pistachio.UI.theme.selections.1", "name", "name", "UI theme name", "UI", SettingType::String, "WHITE", "", false
+        ));
+
+        config().registerSetting(SettingInfo(
+            "pistachio.UI", "theme", "Theme", "UI theme name", "UI", SettingType::Enum, "DARK", "pistachio.UI.theme.selections", false
+        ));
+
+
+
+
+
+      
+
+        config().registerSetting(SettingInfo(
+            "pistachio.Sketch", "grid.spacing", "Grid spacing", "Grid spacing in sketch units", "Sketch", SettingType::Float, 10.0, "", false
+        ));
+        config().registerSetting(SettingInfo(
+            "pistachio.Sketch", "snap.enabled", "Snap", "Enable snapping in the sketch canvas", "Sketch", SettingType::Bool, true, "", false
+        ));
+
+        config().registerSetting(SettingInfo(
+            "pistachio.Render", "msaa.samples", "MSAA samples", "Multisample AA samples (restart may be required)", "Rendering", SettingType::Int, 4,"", true
+        ));
+
+        /* config().registerSetting(SettingInfo(
+             "plugin.Render", "plugin.msaa.samples", "MSAA samples", "Multisample AA samples (restart may be required)", "Render", SettingType::Int, 4, true
+         ));*/
     }
 
 } // namespace core

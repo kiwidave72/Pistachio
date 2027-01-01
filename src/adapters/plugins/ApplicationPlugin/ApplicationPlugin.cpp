@@ -1,0 +1,116 @@
+#include "rootstock/core/ServiceModuleApi.h"
+#include "adapters/plugins/ApplicationPlugin/MeshLodService.h"
+#include "adapters/plugins/ApplicationPlugin/NavigationManager.h"
+#include "adapters/plugins/ApplicationPlugin/PrinterSettings.h"
+#include "adapters/plugins/ApplicationPlugin/RecentWorkspaces.h"
+#include "adapters/plugins/ApplicationPlugin/SliceService.h"
+#include "adapters/plugins/ApplicationPlugin/StlLibrary.h"
+#include "adapters/plugins/ApplicationPlugin/WorkspaceHistory.h"
+#include "adapters/plugins/ApplicationPlugin/WorkspaceService.h"
+#include "adapters/loaders/PartMeshLoader.h"
+#include "rootstock/core/ServiceRegistry.h"
+#include "rootstock/core/TaskRunner.h"
+#include "domain/ModelCache.h"
+#include "rootstock/core/IConfigPort.h"
+#include "rootstock/core/IEventBus.h"
+
+#include <cstdio>
+#include <memory>
+
+// -----------------------------------------------------------------------
+// ApplicationPlugin (pistachio_application)
+//
+// Home of Pistachio's business logic: workspaces, build plates, parts and
+// the STL library. It is a service plugin, so it must not use ImGui or
+// OpenGL and has to work without a window. Anything that draws belongs in
+// ApplicationUiPlugin.
+//
+// See "Splitting SlicerCorePlugin" in docs/Pistachio-Core.md.
+// -----------------------------------------------------------------------
+
+class ApplicationPlugin final : public IServiceModule
+{
+public:
+    void onLoad(core::IApplication& app) override
+    {
+        printf("[Application] onLoad\n");
+
+        auto& services = app.services();
+        auto* cache = services.resolve<domain::v1::ModelCache>();
+        auto* config = services.resolve<ports::IConfigPort>();
+        auto* taskRunner = services.resolve<TaskRunner>();
+        auto* eventBus = services.resolve<ports::IEventBus>();
+        if (!cache || !config || !taskRunner)
+        {
+            printf("[Application] no model cache, config or task runner, services not registered\n");
+            return;
+        }
+
+        registerPrinterSettings(*config);
+        adapters::registerPartFileSettings(*config);
+
+        m_workspaces = std::make_unique<WorkspaceService>(*cache, *config, services);
+        m_history = std::make_unique<WorkspaceHistory>(*cache, *config, eventBus);
+        m_navigation = std::make_unique<NavigationService>();
+        m_library = std::make_unique<StlLibrary>(*cache, *config, *taskRunner, eventBus);
+        m_recent = std::make_unique<RecentWorkspaces>(*config);
+        m_slicing = std::make_unique<SliceService>(services);
+        m_meshLod = std::make_unique<MeshLodService>();
+
+        services.registerService<ports::IWorkspaceService>(m_workspaces.get());
+        services.registerService<ports::IWorkspaceHistory>(m_history.get());
+        services.registerService<ports::INavigationService>(m_navigation.get());
+        services.registerService<ports::IStlLibrary>(m_library.get());
+        services.registerService<ports::IRecentWorkspaces>(m_recent.get());
+        services.registerService<ports::ISliceService>(m_slicing.get());
+        services.registerService<ports::IMeshLodService>(m_meshLod.get());
+    }
+
+    void onUnload(core::IApplication& app) override
+    {
+        printf("[Application] onUnload\n");
+
+        auto& services = app.services();
+        services.unregisterService<ports::IWorkspaceService>(m_workspaces.get());
+        services.unregisterService<ports::IWorkspaceHistory>(m_history.get());
+        services.unregisterService<ports::INavigationService>(m_navigation.get());
+        services.unregisterService<ports::IStlLibrary>(m_library.get());
+        services.unregisterService<ports::IRecentWorkspaces>(m_recent.get());
+        services.unregisterService<ports::ISliceService>(m_slicing.get());
+        services.unregisterService<ports::IMeshLodService>(m_meshLod.get());
+
+        m_meshLod.reset();
+        m_slicing.reset();
+        m_recent.reset();
+        m_library.reset();
+        m_navigation.reset();
+        m_history.reset();
+        m_workspaces.reset();
+    }
+
+private:
+    std::unique_ptr<WorkspaceService> m_workspaces;
+    std::unique_ptr<WorkspaceHistory> m_history;
+    std::unique_ptr<NavigationService> m_navigation;
+    std::unique_ptr<StlLibrary> m_library;
+    std::unique_ptr<RecentWorkspaces> m_recent;
+    std::unique_ptr<SliceService> m_slicing;
+    std::unique_ptr<MeshLodService> m_meshLod;
+};
+
+// -----------------------------------------------------------------------
+// Required exports
+// -----------------------------------------------------------------------
+IServiceModule* rootstock_create_service_module()
+{
+    return new ApplicationPlugin();
+}
+
+void rootstock_destroy_service_module(IServiceModule* m) { delete m; }
+
+static const ServicePluginManifestV1 g_manifest = {
+    sizeof(ServicePluginManifestV1), 1,
+    "pistachio.application", "Pistachio Application", "0.1.0", "Application"
+};
+
+const ServicePluginManifestV1* rootstock_get_service_manifest() { return &g_manifest; }

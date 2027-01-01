@@ -4,25 +4,33 @@
 #include <string>
 #include <thread>
 #include <atomic>
-#include <mutex>
-#include "ports/IUIPort.h"
+#include "domain/DataContext.h"
 #include "ports/IFileLoaderPort.h"
+#include "ports/IMeshFileLoaderPort.h"
 #include "ports/IExporterPort.h"
 #include "ports/IRendererPort.h"
 #include "ports/ISketchResolverPort.h"
-#include "ports/IConfigPort.h"
+#include "ports/ISlicerPort.h"
+#include "rootstock/core/Runtime.h"
 
-// Host-owned config store
-#include "core/ConfigStore.h"
+#include "core/ViewportRendererRegistry.h"
+
+#include "domain/ToolpathStore.h"
 #include "domain/Model.h"
 #include "domain/SketchModel.h"
 
+namespace domain::v1 { class WorkspaceStore; }
+namespace domain::v1 { class ToolpathStore; }
+
 namespace core {
 
-    class Application {
+
+    // What Pistachio adds to the runtime: its data, its settings, and the
+    // adapters for files, slicing and sketches.
+    class Application : public Runtime {
     public:
         Application();
-        ~Application();
+        ~Application() override;
 
         Application(const Application&) = delete;
         Application& operator=(const Application&) = delete;
@@ -30,54 +38,51 @@ namespace core {
         Application& operator=(Application&&) = delete;
 
         void setResolverAdapter(std::unique_ptr<ports::ISketchResolverPort> resolver);
-        void setUIAdapter(std::unique_ptr<ports::IUIPort> uiAdapter);
+        void setSlicerAdapter(std::unique_ptr<ports::ISlicerPort> slicer);
+
         void setRenderer(std::unique_ptr<ports::IRendererPort> renderer);
         void addFileLoader(std::unique_ptr<ports::IFileLoaderPort> loader);
         void addExporter(std::unique_ptr<ports::IExporterPort> exporter);
 
-        bool initialize();
-        void run();
-        void shutdown();
-
-        void setupToolbarMenus();
-        void setRibbonbarCallback(const std::function<void()>& ribbonbarCallback);
         bool loadFile(const std::string& filepath);
         bool loadFileAsync(const std::string& filepath);
         bool exportFile(const std::string& filepath, const std::string& format);
+
+
         std::shared_ptr<domain::Model> getCurrentModel() const;
         ports::IRendererPort* getRenderer() const;
+        ports::ISlicerPort* getSlicer() ;
 
-        // Host-owned configuration registry (persists across UI hot-reloads)
-        ports::IConfigPort* getConfig() { return &m_config; }
-        const ports::IConfigPort* getConfig() const { return &m_config; }
-
-        // Optional helper for plugins: persist configuration immediately.
-        void saveConfigNow();
-
-        std::string getStatus() const;
         bool isLoading() const;
         float getLoadingProgress() const;
 
+    protected:
+        void registerSettings() override;
+        bool registerServices() override;
+        void beforeShutdown() override;
+
     private:
-        std::unique_ptr<ports::IUIPort> m_uiAdapter;
+
+        std::unique_ptr<domain::v1::ModelCache> m_modelCache;
+        std::unique_ptr<domain::v1::WorkspaceStore> m_workspaceStore;
+        std::unique_ptr<core::ViewportRendererRegistry> m_viewportRendererRegistry;
+        std::unique_ptr<domain::v1::ToolpathStore> m_toolpathStore;
+
         std::unique_ptr<ports::IRendererPort> m_renderer;
         std::vector<std::unique_ptr<ports::IFileLoaderPort>> m_loaders;
         std::vector<std::unique_ptr<ports::IExporterPort>> m_exporters;
         std::shared_ptr<domain::Model> m_currentModel;
         std::unique_ptr<ports::ISketchResolverPort> m_resolverAdapter;
+        std::unique_ptr<ports::ISlicerPort> m_slicerAdapter;
 
-        core::ConfigStore m_config;
-        std::string m_configPath = "pistachio.config.json";
-
-        std::string m_statusMessage;
         std::atomic<bool> m_isLoading;
         std::atomic<float> m_loadingProgress;
-        mutable std::mutex m_statusMutex;
         std::thread m_loadingThread;
 
-        void updateStatus(const std::string& message);
+
         void loadFileThreaded(const std::string& filepath);
-        
+        void meshLoadFileThreaded(const std::string& filepath);
+
         ports::IFileLoaderPort* findLoaderForFile(const std::string& filepath);
         ports::IExporterPort* findExporterForFormat(const std::string& format);
 

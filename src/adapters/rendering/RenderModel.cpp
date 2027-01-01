@@ -1,0 +1,322 @@
+﻿#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
+
+#include "domain/DataContext.h"
+
+#include "adapters/rendering/RenderModel.h"
+#include "adapters/rendering/MeshBuffers.h"
+#include "domain/AxisConvention.h"
+#include "domain/MeshParts.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <limits>
+
+namespace {
+    // Same lift/light constants used by the other GL mesh renderers
+    // (StlPreviewRenderer, BuildPlateRenderer) — kept identical so parts
+    // and the build plate are lit consistently across viewports.
+    constexpr glm::vec3 kLightDir{ -0.4f, -0.8f, -0.4f };
+
+    // glad's function-pointer table is a set of globals private to whichever
+    // module (DLL) it's statically linked into. Each plugin links its own
+    // copy of glad, and nothing in this module had ever called
+    // gladLoadGLLoader() before RenderModel::createVertixBuffer() made this
+    // module's first raw GL call (glGenVertexArrays et al) during plugin
+    // load — so every pointer in that table was still null and the call
+    // crashed. Same lazy-load-once guard used by StlPreviewRenderer::ensureGl()
+    // / CameraGizmoGLRender / BuildPlateRenderer, just scoped to this file.
+    bool ensureGladLoadedForThisModule()
+    {
+        static bool ready = false;
+        if (ready) return true;
+
+#ifdef _WIN32
+        auto loader = [](const char* name) -> void*
+            {
+                void* p = (void*)wglGetProcAddress(name);
+                if (!p)
+                {
+                    static HMODULE gl32 = LoadLibraryA("opengl32.dll");
+                    if (gl32) p = (void*)GetProcAddress(gl32, name);
+                }
+                return p;
+            };
+
+        if (!gladLoadGLLoader((GLADloadproc)loader))
+        {
+            printf("[RenderModel] gladLoadGLLoader failed\n");
+            return false;
+        }
+#endif
+
+        if (!glad_glGenBuffers)
+        {
+            printf("[RenderModel] GL not available after gladLoadGLLoader\n");
+            return false;
+        }
+
+        ready = true;
+        return true;
+    }
+}
+
+// -----------------------------------------------------------------------
+// RenderModel Implementation � lifted from BuildPlateRenderer.cpp,
+// unchanged except draw() (the IDrawable override), added new alongside
+// the existing render() (which is untouched � BuildPlateRenderer keeps
+// working exactly as before, once it's updated to include this header
+// instead of declaring RenderModel itself).
+// -----------------------------------------------------------------------
+
+bool RenderModel::raycastBoundsOnly(const glm::vec3& rayOrigin, const glm::vec3& rayDirection, glm::mat4 modelMatrix, bool debug) const
+{
+    if (!model || !model->mesh)
+    {
+        if (debug) printf("[RenderModel::raycastBoundsOnly] instanceId=%s NO model/mesh -- always misses\n", instanceId.c_str());
+        return false;
+    }
+
+    const auto& b = model->mesh->bounds;
+    glm::vec3 center = (b.max + b.min) * 0.5f;
+    float radius = glm::length(b.max - b.min) * 0.5f;
+
+    glm::vec4 worldCenter4 = modelMatrix * glm::vec4(center, 1.0f);
+    glm::vec3 worldCenter = glm::vec3(worldCenter4) / worldCenter4.w;
+
+    glm::vec3 scale(glm::length(glm::vec3(modelMatrix[0])), glm::length(glm::vec3(modelMatrix[1])), glm::length(glm::vec3(modelMatrix[2])));
+    float worldRadius = radius * (std::max)({ scale.x, scale.y, scale.z });
+
+    glm::vec3 oc = rayOrigin - worldCenter;
+    float b2 = glm::dot(oc, rayDirection);
+    float c = glm::dot(oc, oc) - worldRadius * worldRadius;
+    float discriminant = b2 * b2 - c;
+
+    if (debug)
+    {
+        printf("[RenderModel::raycastBoundsOnly] instanceId=%s localBounds(min=%.2f,%.2f,%.2f max=%.2f,%.2f,%.2f) "
+            "localRadius=%.2f scale=(%.3f,%.3f,%.3f) worldCenter=(%.2f,%.2f,%.2f) worldRadius=%.2f discriminant=%.2f -> %s\n",
+            instanceId.c_str(), b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z,
+            radius, scale.x, scale.y, scale.z,
+            worldCenter.x, worldCenter.y, worldCenter.z, worldRadius, discriminant,
+            (discriminant >= 0.0f) ? "PASS" : "FAIL");
+    }
+
+    return discriminant >= 0.0f;
+}
+
+bool RenderModel::create(std::shared_ptr<domain::v1::Model> sourceModel, glm::vec2& center, bool isBuildPlateModel)
+{
+    if (!sourceModel->mesh)
+        return false;
+
+    model = std::make_shared<domain::v1::Model>();
+    model->fileName = sourceModel->fileName;
+    model->fileLocation = sourceModel->fileLocation;
+    model->label = sourceModel->label;
+    model->Id = sourceModel->Id;
+    model->mesh = sourceModel->mesh;
+    if (ensureGladLoadedForThisModule()) buffers = MeshBuffers::shared(model->mesh);
+
+    return true;
+}
+
+// -----------------------------------------------------------------------
+// getModelMatrix -- mirrors StandardModelRenderStrategy / PlateModelRenderStrategy
+// in ports/ModelRenderStrategies.h. Both now share the same
+// domain::v1::axisFixMatrix() (see domain/AxisConvention.h) instead of
+// separately hand-typing the rotation, so they can't drift apart the way
+// they used to be able to.
+// -----------------------------------------------------------------------
+glm::mat4 RenderModel::getModelMatrix(const Transform& transform, glm::vec2 center, bool isPlate) const
+{
+    glm::mat4 axisFix = domain::v1::axisFixMatrix();
+
+    if (isPlate)
+    {
+        glm::vec3 worldPos(center.x + transform.position.x, 0.0f, center.y + transform.position.z);
+        glm::mat4 worldPosMat = glm::translate(glm::mat4(1.0f), worldPos);
+        return worldPosMat * axisFix;
+    }
+
+    // See StandardModelRenderStrategy::computeModelMatrix in
+    // ports/ModelRenderStrategies.h for why this isn't a straight pass-
+    // through of transform.position.y/.z -- transform.position is
+    // domain-space (Z = height, X/Y = footprint), and needs the same
+    // axis conversion mesh vertices get via axisFix, not a raw copy into
+    // world Y/Z.
+    glm::vec3 worldPos(center.x + transform.position.x, transform.position.z, center.y - transform.position.y);
+    glm::mat4 worldPosMat = glm::translate(glm::mat4(1.0f), worldPos);
+
+    glm::mat4 rotScale(1.0f);
+    rotScale = glm::rotate(rotScale, glm::radians(transform.rotation.x), glm::vec3(1, 0, 0));
+    rotScale = glm::rotate(rotScale, glm::radians(transform.rotation.y), glm::vec3(0, 1, 0));
+    rotScale = glm::rotate(rotScale, glm::radians(transform.rotation.z), glm::vec3(0, 0, 1));
+    rotScale = glm::scale(rotScale, transform.scale);
+
+    return worldPosMat * axisFix * rotScale;
+}
+
+// -----------------------------------------------------------------------
+glm::mat4 RenderModel::getBoundingBoxMatrix(const Transform& transform, glm::vec2 layoutOffset) const
+{
+    glm::mat4 modelMatrix = getModelMatrix(transform, layoutOffset, false);
+    if (!model || !model->mesh) return modelMatrix;
+
+    const auto& bounds = model->mesh->bounds;
+
+    // BoundingBoxRenderer draws a unit (-0.5..0.5) cube — translate to the
+    // mesh-space bounds center and scale to the bounds size so the cube
+    // wraps the mesh exactly once transformed by modelMatrix.
+    glm::mat4 boxTransform = glm::translate(glm::mat4(1.0f), bounds.center());
+    boxTransform = glm::scale(boxTransform, bounds.size());
+
+    return modelMatrix * boxTransform;
+}
+
+// -----------------------------------------------------------------------
+void RenderModel::render(glm::vec3 color, const Transform& transform, GLuint shader, glm::mat4 view, glm::mat4 proj,
+    glm::vec3 camPos, glm::vec2 center, float ghostFactor, bool isPlate) const
+{
+    if (!ensureGladLoadedForThisModule()) return;
+    if (!buffers) return;
+
+    glm::mat4 modelMatrix = getModelMatrix(transform, center, isPlate);
+
+    glUseProgram(shader);
+    glUniformMatrix4fv(glGetUniformLocation(shader, "uModel"), 1, GL_FALSE, glm::value_ptr(modelMatrix));
+    glUniformMatrix4fv(glGetUniformLocation(shader, "uView"), 1, GL_FALSE, glm::value_ptr(view));
+    glUniformMatrix4fv(glGetUniformLocation(shader, "uProj"), 1, GL_FALSE, glm::value_ptr(proj));
+    glUniform3f(glGetUniformLocation(shader, "uCamPos"), camPos.x, camPos.y, camPos.z);
+    glUniform3f(glGetUniformLocation(shader, "uLightDir"), kLightDir.x, kLightDir.y, kLightDir.z);
+    glUniform3f(glGetUniformLocation(shader, "uBaseColor"), color.r, color.g, color.b);
+    glUniform1f(glGetUniformLocation(shader, "uGhostFactor"), ghostFactor);
+
+    buffers->draw();
+}
+
+// -----------------------------------------------------------------------
+// IDrawable::draw � the strategy-driven counterpart of render(), used by
+// AnimatedModel so animated/gizmo-driven draws share the same strategy
+// objects (StandardModelRenderStrategy / PlateModelRenderStrategy) as the
+// rest of the render pipeline instead of duplicating the matrix math here.
+// -----------------------------------------------------------------------
+void RenderModel::draw(const IModelRenderStrategy& strategy, const RenderDrawState& drawState,
+    const domain::v1::RenderCameraContext& cameraContext, const Transform& transform,
+    GLuint shader, glm::vec2 center)
+{
+    if (!ensureGladLoadedForThisModule()) return;
+
+    if (!buffers) return;
+
+    glm::mat4 modelMatrix = strategy.computeModelMatrix(transform, center);
+
+    glUseProgram(shader);
+    glUniformMatrix4fv(glGetUniformLocation(shader, "uModel"), 1, GL_FALSE, glm::value_ptr(modelMatrix));
+    glUniformMatrix4fv(glGetUniformLocation(shader, "uView"), 1, GL_FALSE, glm::value_ptr(cameraContext.view));
+    glUniformMatrix4fv(glGetUniformLocation(shader, "uProj"), 1, GL_FALSE, glm::value_ptr(cameraContext.proj));
+    glUniform3f(glGetUniformLocation(shader, "uCamPos"), cameraContext.camPos.x, cameraContext.camPos.y, cameraContext.camPos.z);
+
+    // Camera-relative, not the old fixed kLightDir: a light direction
+    // fixed in world space stays put in world space, so if the camera
+    // orbits underneath or around an object, the light can end up lighting
+    // the far/wrong side relative to whatever you're actually looking at
+    // (the "shading mixed up" symptom). Blending the camera's own forward
+    // direction with a strong downward bias keeps the light generally in
+    // front of wherever you're looking (so surfaces facing the camera stay
+    // lit) while still reading as "coming from above" regardless of orbit
+    // angle -- effectively a lamp mounted above the camera, always pointed
+    // roughly at whatever you're viewing.
+    glm::vec3 camForward = glm::normalize(cameraContext.target - cameraContext.camPos);
+    glm::vec3 lightDir = glm::normalize(camForward + glm::vec3(0.0f, -0.7f, 0.0f));
+    glUniform3f(glGetUniformLocation(shader, "uLightDir"), lightDir.x, lightDir.y, lightDir.z);
+
+    strategy.applyShaderUniforms(shader, drawState.color, drawState.ghostFactor);
+    glUniform1f(glGetUniformLocation(shader, "uMeshColors"), buffers->hasColors() ? 1.0f - drawState.tint : 0.0f);
+
+    const MeshBuffers& drawn = simplified ? simplified->buffers : *buffers;
+    if (hiddenParts.empty()) drawn.draw();
+    else drawn.draw(domain::v1::visibleRanges(simplified ? *simplified->mesh : *model->mesh, hiddenParts));
+}
+
+// -----------------------------------------------------------------------
+// Standard Moller-Trumbore ray/triangle intersection, in whatever space
+// the three vertices are given in (raycast() below passes world-space
+// verts, already transformed by modelMatrix).
+// -----------------------------------------------------------------------
+bool RenderModel::intersectTriangle(const glm::vec3& rayOrigin, const glm::vec3& rayDirection,
+    const glm::vec3& v0, const glm::vec3& v1, const glm::vec3& v2, float& t, float& u, float& v) const
+{
+    constexpr float kEpsilon = 1e-6f;
+
+    glm::vec3 edge1 = v1 - v0;
+    glm::vec3 edge2 = v2 - v0;
+    glm::vec3 h = glm::cross(rayDirection, edge2);
+    float a = glm::dot(edge1, h);
+    if (std::fabs(a) < kEpsilon) return false; // ray parallel to triangle
+
+    float f = 1.0f / a;
+    glm::vec3 s = rayOrigin - v0;
+    u = f * glm::dot(s, h);
+    if (u < 0.0f || u > 1.0f) return false;
+
+    glm::vec3 q = glm::cross(s, edge1);
+    v = f * glm::dot(rayDirection, q);
+    if (v < 0.0f || u + v > 1.0f) return false;
+
+    t = f * glm::dot(edge2, q);
+    return t > kEpsilon;
+}
+
+// -----------------------------------------------------------------------
+bool RenderModel::raycast(const glm::vec3& rayOrigin, const glm::vec3& rayDirection, RaycastHit& outHit, glm::mat4 modelMatrix) const
+{
+    if (!model || !model->mesh) return false;
+
+    const auto& mesh = *model->mesh;
+
+    bool found = false;
+    float closestT = (std::numeric_limits<float>::max)();
+    uint32_t closestTriangle = 0;
+    glm::vec3 closestNormal(0.0f);
+
+    for (const auto& range : domain::v1::visibleRanges(mesh, hiddenParts))
+    for (size_t i = range.first / 3; i < (range.first + range.count) / 3; ++i)
+    {
+        const glm::vec3& l0 = mesh.vertices[mesh.indices[i * 3 + 0]].position;
+        const glm::vec3& l1 = mesh.vertices[mesh.indices[i * 3 + 1]].position;
+        const glm::vec3& l2 = mesh.vertices[mesh.indices[i * 3 + 2]].position;
+
+        glm::vec3 v0 = glm::vec3(modelMatrix * glm::vec4(l0, 1.0f));
+        glm::vec3 v1 = glm::vec3(modelMatrix * glm::vec4(l1, 1.0f));
+        glm::vec3 v2 = glm::vec3(modelMatrix * glm::vec4(l2, 1.0f));
+
+        float t, u, v;
+        if (!intersectTriangle(rayOrigin, rayDirection, v0, v1, v2, t, u, v)) continue;
+        if (t >= closestT) continue;
+
+        found = true;
+        closestT = t;
+        closestTriangle = (uint32_t)i;
+        closestNormal = glm::normalize(glm::cross(v1 - v0, v2 - v0));
+    }
+
+    if (!found) return false;
+
+    outHit.hit = true;
+    outHit.renderModel = const_cast<RenderModel*>(this);
+    outHit.model = model;
+    outHit.point = rayOrigin + rayDirection * closestT;
+    outHit.normal = closestNormal;
+    outHit.distance = closestT;
+    outHit.triangleIndex = closestTriangle;
+
+    return true;
+}

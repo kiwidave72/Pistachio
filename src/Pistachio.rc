@@ -1,0 +1,3 @@
+// The program icon. GLFW looks for an icon with exactly this name and uses it
+// for the window and the taskbar. Windows shows it for the .exe.
+GLFW_ICON ICON "../Assets/Icons/Pistachio.ico"
