@@ -34,6 +34,10 @@ How it works now:
 
 The old menu code in `Application::setupToolbarMenus()` is commented out.
 
+The menus are in the title bar. The window below it has no menu bar of its own.
+
+**Text size:** text is 17 pixels and icons are 19, set by `k_textSize` and `k_iconSize` in `ImGuiHost`. There is no setting for it. A control with a fixed width has to leave room for text of that size.
+
 ### The host remembers which windows are open
 
 ImGui saves the position and size of a window in `imgui.ini`, but not whether it is open. The host adds that, in the same file:
@@ -229,6 +233,7 @@ The first four take the workspace to work on, and build plates are passed by id.
 | `ApplicationContext` | The services and stores that the parts share |
 | `WorkspaceActions` | What the menus and buttons do: new, open, save, undo, arrange, add and move parts, slice |
 | `PartMoveGizmo` | Handles to drag the selected parts over the plate |
+| `PartSearch` | Finds parts by name for the search box of the parts panel |
 | `PartsPanel` | The panel over the left side of the 3D view: the tree, the properties and the part preview |
 | `BuildPlateViews` | The one-plate and all-plates 3D scenes, their camera, and switching between them |
 | `BuildPlateViewport` | The "Build Plate" window: draws the view with the parts panel on top, and handles the mouse |
@@ -284,7 +289,7 @@ The parts panel floats over the 3D view, on the left with a margin, and the scen
 
 The preview at the bottom is always of the library file that was clicked last.
 
-"Build Plate" has no tab bar, title or close button. It docks itself in the host's main area (`IGuiHost::mainDockspaceId()`) every frame, so it always fills the space below the ribbon, whatever `imgui.ini` says. Nothing can be docked over it, because without tabs there would be no way back to the 3D view.
+"Build Plate" has no tab bar, title or close button. It docks itself in the host's main area (`IGuiHost::mainDockspaceId()`) every frame, so it always fills the space below the ribbon, whatever `imgui.ini` says. The 3D view starts right at the border line of the app window, without a gap. Nothing can be docked over it, because without tabs there would be no way back to the 3D view.
 
 ## Profile panel
 
@@ -297,7 +302,7 @@ The profile panel floats over the 3D view like the parts panel, to the right of 
 
 ## Dropping several models
 
-Models can be dragged onto the build plate from the parts panel or from Windows Explorer, see [Files from Windows Explorer](#files-from-windows-explorer). Dropping one STL file adds it to the current plate. Dropping more than one opens a dialog first (`DistributePartsDialog`), which asks how to spread them over the build plates:
+Models can be dragged onto the build plate from the parts panel or from Windows Explorer, see [Files from Windows Explorer](#files-from-windows-explorer). Dropping one STL or STEP file adds it to the current plate. Dropping more than one opens a dialog first (`DistributePartsDialog`), which asks how to spread them over the build plates:
 
 - **Fit to any plate** (the default) adds them to the current plate and arranges it. What does not fit goes to the other plates, and a new plate is added when none has room.
 - **One plate for each folder** makes a plate for every folder that directly holds some of the dropped files, nested folders included. A plate only gets parts from its own folder.
@@ -316,7 +321,7 @@ The dialog only asks. `WorkspaceActions::distributeParts()` acts on the answer, 
 
 STL and [STEP](Pistachio-STEP.md#opening-step-files) files can be dragged from Windows Explorer onto the build plate. They do not have to be in the STL library folder. One file is added to the current plate, and more than one opens the dialog above.
 
-- `ImGuiHost` gets the files from GLFW and hands them to `ContributionRegistry` for one frame. `BuildPlateViewport` takes them if the mouse is over the 3D view, and `ApplicationUiPlugin::dropFiles()` keeps the STL files. A drop anywhere else, or while the splash screen or the dialog is open, does nothing.
+- `ImGuiHost` gets the files from GLFW and hands them to `ContributionRegistry` for one frame. `BuildPlateViewport` takes them if the mouse is over the 3D view, and `ApplicationUiPlugin::dropFiles()` keeps the STL and STEP files. A drop anywhere else, or while the splash screen or the dialog is open, does nothing.
 - Dropped folders and other kinds of files are ignored. If nothing else was dropped, a notice says that only STL and STEP files work. Files that no model can be read from are listed in the notice too.
 - A part whose file is not in the STL library keeps the path of the file in the workspace, as `fileLocation`. Opening the workspace looks in the library first and then at that path. The file has to be unchanged, because a part is identified by the hash of its file. If it was moved or changed, the part stays in the workspace but is not shown.
 - The number of copies comes from the file name, as for library files: `clip_x2.stl` adds two. A number after a digit is a size, so `bracket_20x40.stl` adds one.
@@ -448,7 +453,7 @@ Opening a workspace does not run Arrange (**from Dave**), so parts stay where th
 
 Every build plate and every part on it has a tickbox in the tree of the parts window. Unticking it hides the plate or part and leaves it out of slicing. It stays in the workspace, and its name turns grey. The arrow in front of a plate's tickbox only expands or collapses its list of parts. Plates start expanded, and this is not saved.
 
-- **State:** `BuildPlate::visible` and `ModelInstance::visible`, changed through `setPlateVisible()` and `setPartVisible()` of `ports::IWorkspaceService`. Each change is one undo step. The workspace file has `"visible": false` for what is hidden, and nothing for the rest.
+- **State:** `BuildPlate::visible` and `ModelInstance::visible`, changed through `setPlateVisible()` and `setPartVisible()` of `ports::IWorkspaceService`. Each change is one undo step. `setPartsVisible()` changes any number of parts and nested parts in one step, for the eye button of the [search box](#parts-panel). The workspace file has `"visible": false` for what is hidden, and nothing for the rest.
 - **A hidden plate hides everything on it.** The parts keep their own tickboxes, so they come back as they were when the plate is shown again.
 - **All-plates view:** the plates are laid out as if the hidden ones were not there, also in the mini-map. The camera zooms to fit whenever a plate comes or goes, also by undo.
 - **One-plate view:** if the current plate is hidden, the view is empty except for a message and a **Show plate** button. Ctrl+Q skips hidden plates.
@@ -523,7 +528,7 @@ A workspace manager tracks the open workspaces and which one is active. New inte
 
 These exist to make STL files fast to load, and to let a build plate show many copies of a model while only one is held in memory.
 
-- **Folder scanner:** finds the STL files in a folder and hashes them. `CachedFolderScanner` saves the results in `.cache` and only hashes a file again if its size or modified time has changed.
+- **Folder scanner:** finds the STL and STEP files in a folder and hashes them. `CachedFolderScanner` saves the results in `.cache` and only hashes a file again if its size or modified time has changed.
 - **`ModelCache`:** holds the library's file list and the loaded models and meshes. Each part on a plate refers to its model by file hash.
 
 The cache is shared by the whole app today. It has some limits:

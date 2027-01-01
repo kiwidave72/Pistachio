@@ -236,7 +236,7 @@ The STL files themselves are loaded earlier, by the STL library. See [Pistachio-
 
 **From Dave:** we also need to look at STEP files, because they have better resolution than STL files. A STEP file holds the exact curves, so we can choose how finely to turn it into triangles.
 
-There is a STEP loader (`StepFileLoader`, with OpenCASCADE), but it is not in the normal build. The STL library and dropped files only accept STL. The [test parts](../Assets/TestParts/README.md) come in both formats, for trying this out.
+**Built so far:** STEP files open as fine triangles, from the library folder or dropped, when the STEP plugin is installed. See [Opening STEP files](Pistachio-STEP.md#opening-step-files). Keeping the exact curves is planned in [Pistachio-STEP](Pistachio-STEP.md#steps). The [test parts](../Assets/TestParts/README.md) come in both formats, for trying this out.
 
 ## Deliverables
 
