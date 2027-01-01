@@ -76,7 +76,7 @@ These are the settings that change what Kinetica makes:
 | Perimeter Speed | 60 % of the max speed | Toolhead | `perimeter_speed`, and those of outer walls, top layers and bridges | To mm/s |
 | Infill Speed | 100 % of the max speed | Toolhead | `infill_speed`, and that of solid layers | To mm/s |
 | First Layer Speed | 45 mm/s | Print | `first_layer_speed` | None |
-| Minimum Layer Time | 8 s | Filament | `slowdown_below_layer_time` | None |
+| Minimum Layer Time | 8 s | Filament | `slowdown_below_layer_time` | Rounded up to whole seconds |
 | Filament Temp, First Layer Temp | 230 °C, and 0 for the same | Filament | `temperature`, `first_layer_temperature` | None |
 | Bed Temp | 90 °C for ABS, 60 °C for PLA | Filament | `bed_temperature` and the one for the first layer | None |
 | Fan Speed | 100 %, 15 % for ABS | Filament | `max_fan_speed`, `min_fan_speed` | None |

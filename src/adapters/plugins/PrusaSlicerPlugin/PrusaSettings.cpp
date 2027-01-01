@@ -3,6 +3,7 @@
 #include "ports/BedSize.h"
 #include "ports/ProjectProfiles.h"
 
+#include <cmath>
 #include <iomanip>
 #include <locale>
 #include <sstream>
@@ -159,9 +160,12 @@ namespace prusa {
             "--infill-speed=" + infillSpeed,
             "--solid-infill-speed=" + infillSpeed,
             "--first-layer-speed=" + firstLayerSpeed,
-            "--first-layer-infill-speed=" + firstLayerSpeed,
+            "--first-layer-solid-infill-speed=" + firstLayerSpeed,
             "--enable-dynamic-overhang-speeds=0",
-            "--slowdown-below-layer-time=" + number(ports::getConfig<float>(config, filament, "min.layer.time")),
+            // PrusaSlicer only takes whole seconds.
+            "--slowdown-below-layer-time=" + std::to_string(static_cast<int>(
+                std::ceil(ports::getConfig<float>(config, filament, "min.layer.time")))),
+            "--cooling-slowdown-logic=uniform_cooling",   // all lines, as we do
             "--min-print-speed=20",
 
             "--temperature=" + temperature,
