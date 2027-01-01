@@ -60,6 +60,17 @@ The host draws the title bar, but does not know about workspaces. `pistachio_app
 - **Save** always asks for a file name, also when the workspace already has a file. There is no Save As, and nothing warns about unsaved changes.
 - Undoing New or Load brings the previous file name back. Undoing any other change keeps the name, also if the workspace was saved in between.
 
+### New Workspace in the File menu
+
+**File > New Workspace** replaces the open workspace with an empty one: one project with one empty plate. It does the same as **New** on the splash screen, and both call `WorkspaceActions::newWorkspace()`, which uses `IWorkspaceService::createNew()`.
+
+- It does not ask to save first. It is one undo step, so **Undo** brings the previous workspace and its file name back until the app closes.
+- The new workspace has no file name until it is saved. Files that were already saved are not changed.
+- In the toolpath view, the app switches to all plates, because the toolpath belongs to the previous workspace. Otherwise the view stays as it was.
+- The item is grayed out until the STL library scan at startup has finished.
+
+The app has one workspace open at a time. Opening a second one next to the first is planned, see [Several workspaces at once](#several-workspaces-at-once).
+
 ### UI plugins and service plugins are separate
 
 There are two plugin interfaces, `IUiModule` and `IServiceModule`, for two reasons:

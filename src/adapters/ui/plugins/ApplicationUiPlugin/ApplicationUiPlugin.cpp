@@ -181,7 +181,11 @@ private:
 
     void addMenus()
     {
-        m_registry->contributeMenu(k_pluginId, "File", 100)->addSubMenu(
+        auto* file = m_registry->contributeMenu(k_pluginId, "File", 100);
+        // Like the splash screen, not until the startup library scan has finished.
+        file->addItem("new_workspace", "New Workspace", 0, [this]() { m_ui->actions.newWorkspace(); },
+            {}, nullptr, [this]() { return m_ui->views.ready(); });
+        file->addSubMenu(
             "recent_workspaces", "Recent Files", 10,
             [this](ports::MenuContribution& menu) { m_ui->actions.populateRecentMenu(menu); },
             nullptr,

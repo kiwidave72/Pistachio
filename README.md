@@ -71,6 +71,7 @@ For Visual Studio 2022, use `-G "Visual Studio 17 2022"`.
 - Printer, toolhead, filament and print settings are saved in `pistachio.printer.json`, `pistachio.toolhead.json`, `pistachio.filament.json` and `pistachio.print.json`, in the folder the app starts in. They are created when missing. Each file holds a list of profiles, which you manage in the settings window.
 - Each project picks its printer, toolheads, filaments and print profile in the profile panel, next to the parts. Values changed there count for that project only.
 - `pistachio_cli.exe` does the same work without a window, and compares our slicer with PrusaSlicer 3.0. See [Command line](docs/Pistachio-Core.md#command-line) and [Running a test](docs/Pistachio-ABTesting.md#running-a-test).
+- **File > New Workspace** starts an empty workspace in place of the open one. It does not ask to save first, but **Undo** brings the previous workspace back until the app closes.
 - **File > Recent Files** reopens any of the last 10 workspaces loaded. The list is kept in `pistachio.config.json`.
 
 ### Third-party code

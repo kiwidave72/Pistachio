@@ -22,7 +22,8 @@ public:
     WorkspaceActions(ApplicationContext& ctx, BuildPlateViews& views, StartupSplash& splash, GLFWwindow* window)
         : m_ctx(ctx), m_views(views), m_splash(splash), m_window(window) {}
 
-    // Back to the single empty plate the app starts with. Can be undone.
+    // Back to the single empty plate the app starts with. Can be undone. Leaves
+    // the toolpath view, because its toolpath is not of the new workspace.
     void newWorkspace();
 
     // These return whether a workspace was loaded.
