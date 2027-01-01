@@ -86,7 +86,8 @@ Visual correctness must not be used to justify domain hacks.
 ## 6. CLI Tools & Slicing
 
 - External slicers, such as PrusaSlicer, are accessed via **CLI adapters**
-- Our own slicer, Kinetica, is a plugin behind the `ISlicingEngine` interface
+- Kinetica is our Spatial Motion Engine, not a slicer. It makes toolpaths, and is a plugin behind the `ISlicingEngine` interface
+- Slicing has three steps: each part, then the whole bed (speeds, travel, seams, tool changes), then G-code. Keep them apart
 - No slicer-specific logic in the domain
 - A/B slicing comparison is a first-class goal
 

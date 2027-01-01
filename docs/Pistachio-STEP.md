@@ -1,6 +1,6 @@
 # Pistachio STEP Files and True Curves
 
-How STEP files get into Pistachio, and how their true curves travel to the G-code. This is the plan of 29 December 2026. Everything here is **proposed**, except what is marked **from Dave**.
+How STEP files get into Pistachio, and how their true curves travel to the G-code. [Opening STEP files](#opening-step-files) is built. The rest is the plan of 29 December 2026, and is **proposed**, except what is marked **from Dave**.
 
 ## The plan in short
 

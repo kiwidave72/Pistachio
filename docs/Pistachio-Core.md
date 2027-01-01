@@ -34,6 +34,10 @@ How it works now:
 
 The old menu code in `Application::setupToolbarMenus()` is commented out.
 
+The menus are in the title bar. The window below it has no menu bar of its own.
+
+**Text size:** text is 17 pixels and icons are 19, set by `k_textSize` and `k_iconSize` in `ImGuiHost`. There is no setting for it. A control with a fixed width has to leave room for text of that size.
+
 ### The host remembers which windows are open
 
 ImGui saves the position and size of a window in `imgui.ini`, but not whether it is open. The host adds that, in the same file:
@@ -46,13 +50,14 @@ Open=1
 - A plugin asks `IGuiHost::wasWindowOpen(title, fallback)` when it loads, and calls `rememberWindowOpen(title, open)` when that changes.
 - The code that reads and writes the file is in `ImGuiHost`, because ImGui keeps calling it after a plugin has unloaded.
 - The host keeps the state while a plugin is unloaded, so a window is also still open after a hot reload.
-- The parts panel (`PartsPanel`) is the only one that uses this so far. It is still called "Slicer" in the file, from when it was a window of its own.
+- The two panels over the 3D view use this so far, through `FloatingPanel`. The parts panel is still called "Slicer" in the file, from when it was a window of its own.
 
 ### The title bar shows the open file
 
 The host draws the title bar, but does not know about workspaces. `pistachio_application_ui` gives it the file name with `IGuiHost::setDocumentName()`, and the host shows "Pistachio - voron.json" there and in the taskbar. Without a file it is only "Pistachio".
 
 - The path is `Workspace::filePath`. `IWorkspaceService` sets it on load and save, and clears it for a new workspace. It is not written to the workspace file.
+- **Save** always asks for a file name, also when the workspace already has a file. There is no Save As, and nothing warns about unsaved changes.
 - Undoing New or Load brings the previous file name back. Undoing any other change keeps the name, also if the workspace was saved in between.
 
 ### UI plugins and service plugins are separate
@@ -96,7 +101,7 @@ The names of the two `pistachio_application` projects are still **provisional**.
 | Pistachio | `pistachio_core` | Pistachio's data types and interfaces, such as workspace, plate, mesh and toolpath |
 | Pistachio | `pistachio_application` | Service plugin: workspaces, plates, parts and the STL library. No ImGui or OpenGL |
 | Pistachio | `pistachio_application_ui` | UI plugin: 3D views and panels for those |
-| Pistachio | `pistachio_kinetica` | Service plugin: slicing |
+| Pistachio | `pistachio_kinetica` | Service plugin: Kinetica, which makes the toolpaths, see [Pistachio-Slicer](Pistachio-Slicer.md) |
 | Pistachio | `pistachio_prusa` | Service plugin: slices a plate with PrusaSlicer, see [Pistachio-Profiles](Pistachio-Profiles.md#the-prusa-adapter) |
 | Pistachio | `pistachio_abtest` | Service plugin: compares the two, see [Pistachio-ABTesting](Pistachio-ABTesting.md) |
 | Pistachio | `pistachio_toolpath_visualization` | UI plugin: draws toolpaths |
@@ -157,9 +162,9 @@ Plugins bring everything to the application, by one of two routes:
 Slicing works this way (**done**). The Slice button used to raise an event, and if nothing was listening, nobody found out. Now there are two interfaces in `src/ports`:
 
 - `ports::ISliceService`, in `pistachio_application`, is what the UI and `pistachio_cli` call. It checks if the plate can be sliced, and returns the reason if it can't: the plate or all its parts are hidden, or no slicing plugin is loaded.
-- `ports::ISlicingEngine` is what a slicing plugin implements. `pistachio_kinetica` is the only one so far. The engine puts the toolpath in the toolpath store and raises `toolpathStore.updated`. A caller that wants the result for itself, such as an [A/B test](Pistachio-ABTesting.md), passes a callback, and then the toolpath store is not touched.
+- `ports::ISlicingEngine` is what a plugin that makes toolpaths implements. `pistachio_kinetica` is the only one so far. Planning the whole bed and writing G-code are [later steps](Pistachio-Slicer.md#kinetica-and-the-slicer-engine) and are not built. The engine puts the toolpath in the toolpath store and raises `toolpathStore.updated`. A caller that wants the result for itself, such as an [A/B test](Pistachio-ABTesting.md), passes a callback, and then the toolpath store is not touched.
 
-**Limit:** only one engine is used, the last one that registers itself. Choosing between several engines does not exist yet. PrusaSlicer is not one of them: it is a `ports::IExternalSlicer`, which writes a G-code file and is only used from the command line.
+**Limit:** only one engine is used, the last one that registers itself. Choosing between several engines does not exist yet, and is needed for [a plugin for each type of printer](Pistachio-Slicer.md#one-plugin-for-each-type-of-printer). PrusaSlicer is not one of them: it is a `ports::IExternalSlicer`, which writes a G-code file and is only used from the command line.
 
 ### Where settings are registered
 
@@ -211,7 +216,7 @@ Steps 1 to 5 are done, and step 6 is parked. The app should build and work after
 
 `pistachio_application` is in `src/adapters/plugins/ApplicationPlugin`. It provides these services, which `pistachio_application_ui` calls:
 
-- `ports::IWorkspaceService`: create, load, save, add parts, arrange, and give the plates [the size in the settings](#build-plate-size-and-grid). Arranging a plate moves the parts that do not fit to the other plates of the project, and adds a plate when none has room. Adding parts arranges the plate too. Opening a workspace does not: `load()` leaves every part where it was saved. Parts can also be added with a plate for each folder, see [Dropping several models](#dropping-several-models).
+- `ports::IWorkspaceService`: create, load, save, add projects and set [their profile](Pistachio-Profiles.md#the-profile-of-a-project), add, move, rename and hide parts, arrange, and give the plates [the size in the settings](#build-plate-size-and-grid). Arranging a plate moves the parts that do not fit to the other plates of the project, and adds a plate when none has room. Adding parts arranges the plate too. Opening a workspace does not: `load()` leaves every part where it was saved. Parts can also be added with a plate for each folder, see [Dropping several models](#dropping-several-models).
 - `ports::ISliceService`: checks if a plate can be sliced and starts it, see [Calls and events](#calls-and-events-proposed).
 - `ports::IWorkspaceHistory`: undo and redo, with a separate history for each workspace. It publishes `workspace.history.changed` after every change.
 - `ports::INavigationService`: the current project, build plate and selected parts of each workspace.
@@ -229,9 +234,12 @@ The first four take the workspace to work on, and build plates are passed by id.
 | `ApplicationContext` | The services and stores that the parts share |
 | `WorkspaceActions` | What the menus and buttons do: new, open, save, undo, arrange, add and move parts, slice |
 | `PartMoveGizmo` | Handles to drag the selected parts over the plate |
+| `PartSearch` | Finds parts by name for the search box of the parts panel |
 | `PartsPanel` | The panel over the left side of the 3D view: the tree, the properties and the part preview |
+| `ProfilePanel` | The panel next to it: the profile of the current project, its overrides and the Slice button |
+| `FloatingPanel` | What these two panels share |
 | `BuildPlateViews` | The one-plate and all-plates 3D scenes, their camera, and switching between them |
-| `BuildPlateViewport` | The "Build Plate" window: draws the view with the parts panel on top, and handles the mouse |
+| `BuildPlateViewport` | The "Build Plate" window: draws the view with the panels on top, and handles the mouse |
 | `CameraGizmoOverlay`, `MultiPlateMinimap` | Drawn on top of the viewport |
 | `PlateCycler` | Switching plates with Ctrl+Q |
 | `StartupSplash` | The startup splash screen |
@@ -284,7 +292,7 @@ The parts panel floats over the 3D view, on the left with a margin, and the scen
 
 The preview at the bottom is always of the library file that was clicked last.
 
-"Build Plate" has no tab bar, title or close button. It docks itself in the host's main area (`IGuiHost::mainDockspaceId()`) every frame, so it always fills the space below the ribbon, whatever `imgui.ini` says. Nothing can be docked over it, because without tabs there would be no way back to the 3D view.
+"Build Plate" has no tab bar, title or close button. It docks itself in the host's main area (`IGuiHost::mainDockspaceId()`) every frame, so it always fills the space below the ribbon, whatever `imgui.ini` says. The 3D view starts right at the border line of the app window, without a gap. Nothing can be docked over it, because without tabs there would be no way back to the 3D view.
 
 ## Profile panel
 
@@ -297,7 +305,7 @@ The profile panel floats over the 3D view like the parts panel, to the right of 
 
 ## Dropping several models
 
-Models can be dragged onto the build plate from the parts panel or from Windows Explorer, see [Files from Windows Explorer](#files-from-windows-explorer). Dropping one STL file adds it to the current plate. Dropping more than one opens a dialog first (`DistributePartsDialog`), which asks how to spread them over the build plates:
+Models can be dragged onto the build plate from the parts panel or from Windows Explorer, see [Files from Windows Explorer](#files-from-windows-explorer). Dropping one STL or STEP file adds it to the current plate. Dropping more than one opens a dialog first (`DistributePartsDialog`), which asks how to spread them over the build plates:
 
 - **Fit to any plate** (the default) adds them to the current plate and arranges it. What does not fit goes to the other plates, and a new plate is added when none has room.
 - **One plate for each folder** makes a plate for every folder that directly holds some of the dropped files, nested folders included. A plate only gets parts from its own folder.
@@ -404,7 +412,7 @@ The colors are the ones of PrusaSlicer's own preview, so that the two are easy t
 
 Kinetica makes outer walls, inner walls, infill, solid infill, top solid infill and bridges so far. An A/B test counts top solid infill and bridges as solid layers, and support interface as support.
 
-**Current limits:** only text G-code from PrusaSlicer can be read. Prusa's binary `.bgcode` files, which the CORE One profile makes by default, have to be converted to text first. PrusaSlicer 2.7 and later could do that in its File menu, which has not been checked in 3.0. Travel moves are not shown. The grid has the bed size from Pistachio's own settings, not from the file.
+**Current limits:** only text G-code from PrusaSlicer can be read. Prusa's binary `.bgcode` files, which the CORE One profile makes by default, have to be converted to text first. PrusaSlicer 2.7 and later could do that in its File menu, which has not been checked in 3.0. Travel moves are not shown. The plate has the bed size of the current project's printer, not the one in the file.
 
 ## Lighter all-plates view
 
@@ -442,13 +450,13 @@ Selected parts have handles in both 3D views: a red arrow to drag them along X, 
 
 Opening a workspace does not run Arrange (**from Dave**), so parts stay where they were saved.
 
-**Current limit:** adding parts runs Arrange on the plate they are added to, which replaces the positions that were set by hand there.
+**Current limit:** adding parts runs Arrange on the plate they are added to, which replaces the positions that were set there by hand, dragged or [typed](#parts-panel). Arrange also ignores the rotation and scale of a part.
 
 ## Hiding parts and plates
 
 Every build plate and every part on it has a tickbox in the tree of the parts window. Unticking it hides the plate or part and leaves it out of slicing. It stays in the workspace, and its name turns grey. The arrow in front of a plate's tickbox only expands or collapses its list of parts. Plates start expanded, and this is not saved.
 
-- **State:** `BuildPlate::visible` and `ModelInstance::visible`, changed through `setPlateVisible()` and `setPartVisible()` of `ports::IWorkspaceService`. Each change is one undo step. The workspace file has `"visible": false` for what is hidden, and nothing for the rest.
+- **State:** `BuildPlate::visible` and `ModelInstance::visible`, changed through `setPlateVisible()` and `setPartVisible()` of `ports::IWorkspaceService`. Each change is one undo step. `setPartsVisible()` changes any number of parts and nested parts in one step, for the eye button of the [search box](#parts-panel). The workspace file has `"visible": false` for what is hidden, and nothing for the rest.
 - **A hidden plate hides everything on it.** The parts keep their own tickboxes, so they come back as they were when the plate is shown again.
 - **All-plates view:** the plates are laid out as if the hidden ones were not there, also in the mini-map. The camera zooms to fit whenever a plate comes or goes, also by undo.
 - **One-plate view:** if the current plate is hidden, the view is empty except for a message and a **Show plate** button. Ctrl+Q skips hidden plates.
@@ -523,7 +531,7 @@ A workspace manager tracks the open workspaces and which one is active. New inte
 
 These exist to make STL files fast to load, and to let a build plate show many copies of a model while only one is held in memory.
 
-- **Folder scanner:** finds the STL files in a folder and hashes them. `CachedFolderScanner` saves the results in `.cache` and only hashes a file again if its size or modified time has changed.
+- **Folder scanner:** finds the STL and STEP files in a folder and hashes them. `CachedFolderScanner` saves the results in `.cache` and only hashes a file again if its size or modified time has changed.
 - **`ModelCache`:** holds the library's file list and the loaded models and meshes. Each part on a plate refers to its model by file hash.
 
 The cache is shared by the whole app today. It has some limits:

@@ -7,7 +7,7 @@ The system is intentionally designed for **fast iteration** using an **adapter-f
 
 This document describes **current behavior, architectural intent, and near-term direction**.
 
-**Status, December 2026:** the sketch tools exist in the code, but the app does not load their UI. CAD comes last in the [order of work](Pistachio-Design.md#order-of-work-proposed). The slicing parts of this document have moved on: Pistachio has its own slicing engine, and PrusaSlicer is used to compare it with. Sections 8 and 12 are updated for that.
+**Status, December 2026:** the sketch tools exist in the code, but the app does not load their UI. CAD comes last in the [order of work](Pistachio-Design.md#order-of-work-proposed). The slicing parts of this document have moved on: Pistachio makes its own toolpaths with Kinetica, and PrusaSlicer is used to compare it with. Sections 8 and 12 are updated for that.
 
 ---
 
@@ -220,7 +220,7 @@ Export functionality is experimental and not yet guaranteed slicer-safe.
 
 ## 8. Slicing & CLI Integration
 
-Slicing is done by our own engine, **Kinetica**, which is a plugin. See [Pistachio-Slicer](Pistachio-Slicer.md). External slicers are reached through **CLI adapters**, to compare with.
+Our own toolpaths are made by **Kinetica**, which is a plugin. See [Pistachio-Slicer](Pistachio-Slicer.md). External slicers are reached through **CLI adapters**, to compare with.
 
 - PrusaSlicer 3.0 is the reference slicer. See [the Prusa adapter](Pistachio-Profiles.md#the-prusa-adapter)
 - A/B comparisons run from the command line. See [Pistachio-ABTesting](Pistachio-ABTesting.md)
