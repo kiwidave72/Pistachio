@@ -231,7 +231,8 @@ Steps 1 to 5 are done, and step 6 is parked. The app should build and work after
 - `ports::ISliceService`: checks if a plate can be sliced and starts it, see [Calls and events](#calls-and-events-proposed).
 - `ports::IWorkspaceHistory`: undo and redo, with a separate history for each workspace. It publishes `workspace.history.changed` after every change.
 - `ports::INavigationService`: the current project, build plate and selected parts of each workspace.
-- `ports::IStlLibrary`: the STL folder setting, the background scan and the files found. It publishes `library.scan.finished` when a scan ends.
+- `ports::IRepositoryService`: the list of [git repositories](Pistachio-Library.md#in-the-code), and clone, fetch, pull, log and branches in the background. The git part itself is in the plugin `pistachio_git`.
+- `ports::IStlLibrary`: the STL folder setting, the background scan of that folder and the repositories, and the files found. It publishes `library.scan.finished` when a scan ends.
 - `ports::IRecentWorkspaces`: the list of recently opened or saved workspace files, kept in the config.
 - `ports::IMeshLodService`: simplified copies of meshes, only for drawing. See [Simplified parts](#simplified-parts-level-of-detail).
 
@@ -253,7 +254,8 @@ The first four take the workspace to work on, and build plates are passed by id.
 | `BuildPlateViewport` | The "Build Plate" window: draws the view with the panels on top, and handles the mouse |
 | `CameraGizmoOverlay`, `MultiPlateMinimap` | Drawn on top of the viewport |
 | `PlateCycler` | Switching plates with Ctrl+Q |
-| `StartupSplash` | The startup splash screen |
+| `StartupSplash` | The startup splash screen, with the tabs Workspaces and Repositories |
+| `RepositoriesTab`, `ReadmeText` | The Repositories tab, and the README in it |
 | `DistributePartsDialog` | Asks how to spread several dropped models over the plates |
 | `ModalPanel` | The panel that blocks the rest of the app, used by the splash screen and the dialog |
 
@@ -497,7 +499,7 @@ build\bin\Release\pistachio_cli.exe example-workspace.json --plate "Plate 1" --a
 ```
 
 - Run it from the repository folder, like the app. The settings and the build plate model are found there. `--help` lists the options.
-- It scans the STL library first, because a workspace finds its parts there by file hash. Parts from elsewhere are found by the path saved with them. `--library` uses another folder for that run.
+- It scans the STL library first, because a workspace finds its parts there by file hash. Parts from elsewhere are found by the path saved with them. `--library` uses only that folder for that run, and not the git repositories.
 - `--add part.step` adds an STL, [STEP](Pistachio-STEP.md#opening-step-files) or [3MF](Pistachio-3MF.md#opening-3mf-files) file to the plate and arranges it. Use it once for each file.
 - It never changes `pistachio.config.json`. It creates the [profile files](Pistachio-Profiles.md#how-profiles-are-stored) if they are missing, and does update the scan results in `.cache`.
 - Results go to stdout and errors to stderr. The exit code is 0 if everything worked, 1 if something failed, and 2 for a wrong command line. It stops with an error if a part is missing or is bigger than the plate.
@@ -542,7 +544,7 @@ A workspace manager tracks the open workspaces and which one is active. New inte
 
 These exist to make STL files fast to load, and to let a build plate show many copies of a model while only one is held in memory.
 
-- **Folder scanner:** finds the STL and STEP files in a folder and hashes them. `CachedFolderScanner` saves the results in `.cache` and only hashes a file again if its size or modified time has changed.
+- **Folder scanner:** finds the STL, STEP and 3MF files in a folder and hashes them. `CachedFolderScanner` saves the results in `.cache` and only hashes a file again if its size or modified time has changed.
 - **`ModelCache`:** holds the library's file list and the loaded models and meshes. Each part on a plate refers to its model by file hash.
 
 The cache is shared by the whole app today. It has some limits:

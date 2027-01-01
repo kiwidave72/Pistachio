@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <utility>
 
 #ifndef PISTACHIO_VERSION
 #define PISTACHIO_VERSION ""
@@ -32,14 +33,17 @@ namespace
     constexpr const char* k_bannerPath = "Assets/Images/splash.png";
     constexpr float k_bannerAspect = 1240.0f / 560.0f;
 
-    constexpr float k_width = 620.0f;
+    constexpr float k_width = 780.0f;
     constexpr float k_minBannerHeight = 110.0f;
+    constexpr float k_repositoriesHeight = 420.0f;
     constexpr float k_margin = 12.0f;      // to the edges of the workspace area
     constexpr float k_padding = 24.0f;
     constexpr float k_rowHeight = 24.0f;
     constexpr float k_closeSize = 26.0f;
+    constexpr float k_tabsHeight = 32.0f;
 
     constexpr ImU32 k_errorColor = IM_COL32(240, 130, 110, 255);
+    constexpr ImU32 k_tabLineColor = IM_COL32(150, 200, 110, 255);
     constexpr ImU32 k_rowHoverColor = IM_COL32(120, 170, 90, 70);
 
     // Icon plus label, with no frame until hovered.
@@ -82,8 +86,9 @@ namespace
     }
 }
 
-void StartupSplash::open(const std::string& libraryFolder)
+void StartupSplash::open(const std::string& libraryFolder, Tab tab)
 {
+    m_tab = tab;
     setFolder(libraryFolder);
     m_message.clear();
     m_open = true;
@@ -169,27 +174,49 @@ void StartupSplash::drawBanner(float width, float height)
     ImGui::Dummy(ImVec2(width, height));
 }
 
+// Two words that look like tabs. The selected one has a line under it.
+void StartupSplash::drawTabs(const State& state)
+{
+    const auto tab = [&](Tab which, const std::string& label)
+        {
+            const ImVec2 pos = ImGui::GetCursorScreenPos();
+            const ImVec2 size(ImGui::CalcTextSize(label.c_str()).x, k_tabsHeight);
+            ImGui::PushID(static_cast<int>(which));
+            if (ImGui::InvisibleButton("##tab", size)) m_tab = which;
+            ImGui::PopID();
+
+            const bool isSelected = m_tab == which;
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            dl->AddText(ImVec2(pos.x, pos.y + (size.y - ImGui::GetFontSize()) * 0.5f),
+                ImGui::GetColorU32(isSelected || ImGui::IsItemHovered() ? ImGuiCol_Text : ImGuiCol_TextDisabled), label.c_str());
+            if (isSelected)
+                dl->AddRectFilled(ImVec2(pos.x, pos.y + size.y - 3.0f), ImVec2(pos.x + size.x, pos.y + size.y), k_tabLineColor);
+            ImGui::SameLine(0.0f, k_padding);
+        };
+    tab(Tab::Workspaces, "Workspaces");
+    tab(Tab::Repositories, state.newCommits > 0 ? "Repositories (" + std::to_string(state.newCommits) + " new)" : "Repositories");
+}
+
 void StartupSplash::render(const State& state, const Actions& actions)
 {
     if (!m_open) return;
 
     const ImVec2 areaSize = ModalPanel::area().size;
-
-    static const std::vector<std::string> k_none;
-    const std::vector<std::string>& recent = state.recentPaths ? *state.recentPaths : k_none;
-
     const float lineHeight = ImGui::GetTextLineHeight();
-    const float frameHeight = lineHeight + 12.0f;
-    // Heading, folder field and status line, then heading and the lists.
-    const float bodyHeight = k_padding * 2.0f + 18.0f
-        + (lineHeight + 8.0f) + frameHeight + (6.0f + lineHeight)
+    // Tabs, folder field and status line, then heading and the lists.
+    const float workspacesHeight = (lineHeight + 12.0f) + (6.0f + lineHeight) + 18.0f
         + (lineHeight + 6.0f) + k_rowHeight * (float)k_maxRecentShown
         + (6.0f + lineHeight);
+    const float aroundTab = k_tabsHeight + k_padding * 2.0f;
     const float width = std::min(k_width, areaSize.x - k_margin * 2.0f);
-    const float bannerHeight = std::clamp(
-        areaSize.y - k_margin * 2.0f - bodyHeight, k_minBannerHeight, width / k_bannerAspect);
+    const float fullBanner = std::clamp(
+        areaSize.y - k_margin * 2.0f - aroundTab - workspacesHeight, k_minBannerHeight, width / k_bannerAspect);
 
-    const ImVec2 panelSize(width, bannerHeight + bodyHeight);
+    // The same size for both tabs. The repositories need more of it, and in a
+    // small window only the top of the banner is left.
+    const ImVec2 panelSize(width, fullBanner + aroundTab + workspacesHeight);
+    const float bannerHeight = m_tab == Tab::Workspaces ? fullBanner
+        : std::clamp(panelSize.y - aroundTab - k_repositoriesHeight, k_closeSize + 16.0f, k_minBannerHeight);
 
     // Filled in while drawing, run at the end.
     std::function<void()> action;
@@ -206,12 +233,35 @@ void StartupSplash::render(const State& state, const Actions& actions)
 
     const float left = panelMin.x + k_padding;
     const float contentWidth = width - k_padding * 2.0f;
-    float y = panelMin.y + bannerHeight + k_padding;
+    const Tab shownTab = m_tab;
+    ImGui::SetCursorScreenPos(ImVec2(left, panelMin.y + bannerHeight + 4.0f));
+    drawTabs(state);
 
-    // ---- Setup ----
-    ImGui::SetCursorScreenPos(ImVec2(left, y));
-    ImGui::TextDisabled("Setup");
-    y += lineHeight + 8.0f;
+    const ImVec2 tabMin(left, panelMin.y + bannerHeight + k_tabsHeight + k_padding);
+    if (shownTab == Tab::Repositories)
+        actions.drawRepositories(tabMin, ImVec2(contentWidth, panelMax.y - k_padding - tabMin.y));
+    else if (auto clicked = drawWorkspaces(state, actions, tabMin, contentWidth))
+        action = std::move(clicked);
+
+    panel.end();
+
+    if (action)
+    {
+        m_message.clear();
+        action();
+    }
+}
+
+std::function<void()> StartupSplash::drawWorkspaces(const State& state, const Actions& actions, ImVec2 topLeft, float contentWidth)
+{
+    std::function<void()> action;
+
+    static const std::vector<std::string> k_none;
+    const std::vector<std::string>& recent = state.recentPaths ? *state.recentPaths : k_none;
+    const float lineHeight = ImGui::GetTextLineHeight();
+    const float frameHeight = lineHeight + 12.0f;
+    const float left = topLeft.x;
+    float y = topLeft.y;
 
     ImGui::SetCursorScreenPos(ImVec2(left, y + 6.0f));
     ImGui::TextUnformatted("STL folder");
@@ -283,19 +333,14 @@ void StartupSplash::render(const State& state, const Actions& actions)
     }
     y += k_rowHeight * (float)k_maxRecentShown + 6.0f;
 
-    if (!m_message.empty())
+    const std::string& message = m_message.empty() ? state.gitProblem : m_message;
+    if (!message.empty())
     {
         ImGui::SetCursorScreenPos(ImVec2(left, y));
         ImGui::PushStyleColor(ImGuiCol_Text, k_errorColor);
-        ImGui::TextUnformatted(m_message.c_str());
+        ImGui::TextUnformatted(message.c_str());
         ImGui::PopStyleColor();
     }
 
-    panel.end();
-
-    if (action)
-    {
-        m_message.clear();
-        action();
-    }
+    return action;
 }

@@ -8,6 +8,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/PlateCycler.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/ProfilePanel.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/RepositoriesTab.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/StartupSplash.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
 #include "rootstock/ui/UiModuleApi.h"
@@ -54,6 +55,7 @@ namespace {
             , profile(ctx, actions, host)
             , viewport(ctx, views, actions, parts, profile, registry, host)
             , cycler(ctx, views)
+            , repositories(ctx, [this]() { return actions.browseFolder(L"Choose a Folder"); })
         {
         }
 
@@ -66,6 +68,7 @@ namespace {
         ProfilePanel profile;
         BuildPlateViewport viewport;
         PlateCycler cycler;
+        RepositoriesTab repositories;
     };
 
 }
@@ -102,6 +105,7 @@ public:
         }
 
         ctx.library()->scan();
+        ctx.repositories()->start();
         m_ui->splash.open(ctx.library()->folder());
 
         printf("[ApplicationUi] onLoad done\n");
@@ -190,6 +194,9 @@ private:
             [this](ports::MenuContribution& menu) { m_ui->actions.populateRecentMenu(menu); },
             nullptr,
             [this]() { return m_ui->views.ready() && !m_ui->ctx.recentWorkspaces()->paths().empty(); });
+
+        file->addItem("repositories", "Repositories...", 20,
+            [this]() { m_ui->splash.open(m_ui->ctx.library()->folder(), StartupSplash::Tab::Repositories); });
 
         m_registry->contributeMenu(k_pluginId, "Views", 200)->addToggle(
             "build_volume", "Build Volume", 10, m_ui->views.buildVolumeShown());
@@ -298,8 +305,10 @@ private:
         const ports::IStlLibrary::Status status = m_ui->ctx.library()->status();
         if (status.scanning) return "Scanning for STL, STEP and 3MF files...";
         if (status.failed) return "Could not scan this folder, check that it exists";
-        if (status.fileCount == 0) return "No STL, STEP or 3MF files in this folder";
-        return std::to_string(status.fileCount) + (status.fileCount == 1 ? " file found" : " files found");
+        const bool hasRepositories = !m_ui->ctx.repositories()->repositories().empty();
+        if (status.fileCount == 0) return hasRepositories ? "No STL, STEP or 3MF files found" : "No STL, STEP or 3MF files in this folder";
+        return std::to_string(status.fileCount) + (status.fileCount == 1 ? " file found" : " files found")
+            + (hasRepositories ? ", with the repositories" : "");
     }
 
     void renderSplash()
@@ -314,6 +323,9 @@ private:
         state.libraryFailed = library->status().failed;
         state.libraryStatus = libraryStatusText();
         state.recentPaths = &recentPaths;
+        state.gitProblem = m_ui->ctx.repositories()->git().problem;
+        if (!state.gitProblem.empty()) state.gitProblem += ", see the Repositories tab";
+        for (const auto& info : m_ui->ctx.repositories()->repositories()) state.newCommits += info.status.behind;
 
         StartupSplash::Actions actions;
         actions.scanFolder = [this, library](const std::string& folder)
@@ -325,12 +337,14 @@ private:
                 }
                 library->scan();
             };
-        actions.browseFolder = [this]() { return m_ui->actions.browseStlFolder(); };
+        actions.browseFolder = [this]() { return m_ui->actions.browseFolder(L"Choose STL Folder"); };
         actions.newWorkspace = [this]() { m_ui->actions.newWorkspace(); return true; };
         actions.openWorkspace = [this]() { return m_ui->actions.openWorkspaceDialog(); };
         actions.openRecent = [this](const std::string& path) { return m_ui->actions.openRecentWorkspace(path); };
+        actions.drawRepositories = [this](ImVec2 topLeft, ImVec2 size) { m_ui->repositories.render(topLeft, size); };
 
         m_ui->splash.render(state, actions);
+        m_ui->repositories.runAction();
     }
 
     // Null if pistachio_application is missing.

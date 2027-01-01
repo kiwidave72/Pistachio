@@ -340,9 +340,9 @@ void WorkspaceActions::slice()
     if (!problem.empty()) showNotice(problem);
 }
 
-std::optional<std::string> WorkspaceActions::browseStlFolder()
+std::optional<std::string> WorkspaceActions::browseFolder(const std::wstring& title)
 {
-    const auto folder = core::showOpenFolderDialog(L"Choose STL Folder", glfwGetWin32Window(m_window));
+    const auto folder = core::showOpenFolderDialog(title, glfwGetWin32Window(m_window));
     if (!folder) return std::nullopt;
     return std::filesystem::path(*folder).u8string();
 }

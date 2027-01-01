@@ -11,7 +11,7 @@ Pistachio is a framework for building a new kind of slicer, one that can grow to
 | Area | What it is for | Status |
 | --- | --- | --- |
 | Slicer | Kinetica, our Spatial Motion Engine, which makes toolpaths, and the G-code made from them. A way to compare with other slicers | Kinetica makes walls, infill, solid layers and bridges, close to PrusaSlicer's in [tests with 25 models](Pistachio-ABTesting.md#the-solid-layers-of-25-models). It also sets extrusion amounts, speeds, temperatures and fan. Travel moves and writing G-code are not built, so nothing can be printed yet. PrusaSlicer's G-code can be opened |
-| Library | The source of truth for STL files that come from git repositories: file changes, and several copies of the same model | Scans one folder. No git support yet |
+| Library | The source of truth for STL files that come from git repositories: file changes, and several copies of the same model | Several [git repositories](Pistachio-Library.md#what-is-built) and one folder: clone, fetch, pull, log, branches. Changed files and copies are not followed yet |
 | CAD | Sketches, constraints and feature-based modelling | Early sketch tools exist, but the app does not load their UI |
 
 The first goal is small on purpose: a simple planar 3D slicer inside a solid core, tested side by side (A/B) against PrusaSlicer.
@@ -39,7 +39,7 @@ Documents for [what comes next](#what-comes-next):
 
 | Document | Covers |
 | --- | --- |
-| [Pistachio-Library](Pistachio-Library.md) | Proposed: CAD files from several git repositories and their folders, in place of the one STL folder |
+| [Pistachio-Library](Pistachio-Library.md) | CAD files from several git repositories and their folders: what is built, and what is proposed |
 | [Pistachio-Twin](Pistachio-Twin.md) | Proposed: a digital twin of the user's real printer with OpenUSD, its mods, and the printer profile made from it |
 | [Pistachio-Manifold](Pistachio-Manifold.md) | Proposed: the plugin that slices with Manifold, its settings next to ours, and what is missing |
 | [Pistachio-Toolpath](Pistachio-Toolpath.md) | Proposed: what the G-code reader and viewer need for 5-axis G-code. How they work today is in [Pistachio-Core](Pistachio-Core.md#g-code-in-the-3d-view) |
@@ -128,7 +128,7 @@ Preparing parts early, tighter arranging and the extra build plate views also ha
 | --- | --- | --- | --- |
 | **New Workspace** in the File menu | To start an empty workspace from the menu | Built | [Pistachio-Core](Pistachio-Core.md) |
 | **3MF files**, opened like STL and STEP files | The third format that CAD projects come in | Built | [Pistachio-3MF](Pistachio-3MF.md) |
-| **Git repositories** | Projects can be cloned quickly, with their STEP, 3MF and STL files. Several repositories and their folders replace the **STL Files** setting, which was a short cut | Design only | [Pistachio-Library](Pistachio-Library.md) |
+| **Git repositories** | Projects can be cloned quickly, with their STEP, 3MF and STL files. Several repositories and their folders replace the **STL Files** setting, which was a short cut | Built: add, clone, fetch, pull, log, branches, read only. The STL folder stays as a fallback. Next: which version of a part a workspace uses | [Pistachio-Library](Pistachio-Library.md) |
 | **Digital twin** with OpenUSD | Large STEP files hold a whole printer or toolhead, and are the source of truth for its STL files. The twin is the user's actual printer with its mods, such as a StealthChanger shuttle, toolhead docks or an AMS, and the printer profile follows from it | Design only | [Pistachio-Twin](Pistachio-Twin.md) |
 | **Manifold** plugin | [Manifold](https://github.com/andrewmcgr/manifold) is a slicer for planar, non-planar and 5-axis printing. A plugin calls its command line tool, `manifold-frontend`, and its settings are mapped to our profiles | Design only | [Pistachio-Manifold](Pistachio-Manifold.md) |
 | **5-axis G-code** in the 3D view | To show what Manifold makes | Design only | [Pistachio-Toolpath](Pistachio-Toolpath.md) |

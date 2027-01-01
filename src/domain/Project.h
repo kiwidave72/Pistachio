@@ -112,6 +112,10 @@ namespace domain::v1
         
         void Project::fromScanResult(const adapters::scanning::ScanResult& scan, domain::v1::ModelCache& cache);
 
+        // Adds the folders of another scan to projectFolders. nextId is the next Id
+        // for a folder, start with 1.
+        void addScanResult(const adapters::scanning::ScanResult& scan, domain::v1::ModelCache& cache, int& nextId);
+
 
         static std::vector<ProjectFolder> buildFolders(
             const adapters::scanning::ScanFolder& scanFolder,

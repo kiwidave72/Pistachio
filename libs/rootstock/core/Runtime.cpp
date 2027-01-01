@@ -97,6 +97,7 @@ namespace core {
         if (m_uiAdapter) m_uiAdapter->showWaitCursor();
 
         beforeShutdown();
+        m_eventBus->publish(k_closing, "");
 
         // Tasks are code inside the plugins, so they have to end first.
         m_taskRunner->shutdown();

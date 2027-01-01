@@ -1,6 +1,6 @@
 # Pistachio Library
 
-Where parts come from: several git repositories with STEP, 3MF and STL files, in place of one folder. This is the plan of 1 January 2027. Nothing here is built, except [what we have today](#today). **From Dave** marks what Dave has asked for. Everything else is **proposed**.
+Where parts come from: several git repositories with STEP, 3MF and STL files, next to the one STL folder. **From Dave** marks what Dave has asked for. [What is built](#what-is-built) works today. Everything marked **proposed** is not built.
 
 ## What we want
 
@@ -9,12 +9,51 @@ Where parts come from: several git repositories with STEP, 3MF and STL files, in
 - A git client that quickly clones projects with CAD files: STEP, 3MF and STL.
 - The one folder setting is a shortcut for pointing at a git repository. Several git repositories, with their folder structure, replace it.
 - Pistachio is the source of truth for files from git: what changed, and several copies of the same model.
+- Several repositories. Check the address, clone, fetch, pull, status, log, switch branches, and read the README before cloning.
+- The user has to install git, for now.
+- Read only, for now.
+- The splash screen gets tabs: Workspaces, and Repositories with the list, adding one, and updating the selected one.
 
-## Today
+## What is built
 
-- One setting, **STL Folder** (`slicer.library`, `folder`), which Dave calls the 'STL Files' setting. It starts as `../Voron-2/STLs`. `StlLibrary` scans it in the background.
-- The scanner finds `.stl` files only. It does not know about git. The user clones and updates by hand.
-- A part in a workspace is found again by the hash of its file, or else by its path. If a file changes in an update, its hash changes, and the link to the library is lost.
+The splash screen has two tabs. **File > Repositories...** opens the second one.
+
+| Tab | What is there |
+| --- | --- |
+| **Workspaces** | As before: the STL folder, New, Open, recent files |
+| **Repositories** | The list on the left. On the right the selected one: **Pull**, **Fetch**, **Status**, **Remove**, its branch, its log and its README |
+
+**Add repository...** asks for an address. **Check** goes online and shows the README, the branches and the folders with parts, before anything is cloned. Then the user picks the branch, the folders to fetch and where to put them. **Add a cloned folder...** is for a repository that is already on the computer.
+
+| Action | What it does in git |
+| --- | --- |
+| Check | Clones only the list of files to a temporary folder, reads the README, and deletes it |
+| Clone | Newest 50 commits, without file contents, then only the chosen folders |
+| Fetch | Looks for new commits on the current branch. No file changes. The list then shows how many are new |
+| Pull | Fetch, and then moves forward to the newest commit. It never merges, and stops if files were edited here |
+| Status | Commit, branch, how far behind, and how many files were changed here |
+| Log | The newest 50 commits, with the ones that are not pulled yet in green |
+| Branch | Fetches the chosen branch and switches to it. It stops if edited files would be lost |
+| Remove | Takes it off the list. The files stay on the computer |
+
+- **Read only:** there is no commit or push. Pull and branch switching never throw away changes of the user.
+- **Without git** the app says so in red on both tabs, with **Get Git** and **Check again**. Repositories can't be added or updated until it is installed. Workspaces, the STL folder and parts that were cloned before still work. Git 2.25 (2020) or newer is needed.
+- **The STL folder stays** as a fallback. At the first start, if that folder is inside a clone, such as `C:\Github\Voron-2\STLs`, that repository is put on the list by itself, and its parts are not shown twice.
+- **Parts panel:** every repository is a folder at the top, with its own folders below it. The library is scanned again when files changed.
+- All of it runs in the background, with progress and **Cancel**. Closing the app stops it, and a clone that is not finished is deleted.
+
+### In the code
+
+| Part | What it does |
+| --- | --- |
+| `domain::v1::GitRepository` | The data model, and the rules for addresses |
+| `ports::IGitClient` | What git can do, one call for each action |
+| `pistachio_git` (`GitPlugin`) | Service plugin that implements it by running the `git` program. The core does not know git |
+| `ports::IRepositoryService` | The list and its actions for the windows. Implemented by `RepositoryService` in `pistachio_application`, which does the work in the background |
+| `RepositoryList` | Reads and writes `pistachio.library.json`. A damaged file is never overwritten |
+| `StlLibrary` | Scans all repositories and the STL folder |
+| `ProcessRunner` | Moved from the PrusaSlicer plugin to `src/adapters/process`. Has progress and Cancel, and also stops the programs that git starts |
+| `RepositoriesTab`, `ReadmeText` | The tab and the README in `pistachio_application_ui` |
 
 ## Cloning only what is needed
 
@@ -28,10 +67,10 @@ These repositories are big because of photos, manuals and old versions, not beca
 | Voron-2, only the list | 0.5 s | 0.2 MB |
 | After that, only its `STLs` folder | 1.8 s | 154 MB |
 
-So Pistachio can show the whole folder tree of a repository at once, and fetch files when a folder is opened or ticked. In git this is a shallow clone without file contents, and a sparse checkout:
+So Pistachio shows the folders of a repository at once, and only fetches the ones that are ticked. In git this is a shallow clone without file contents, and a sparse checkout:
 
 ```text
-git clone --depth 1 --filter=blob:none --no-checkout <url> <folder>
+git clone --depth 50 --filter=blob:none --no-checkout <url> <folder>
 git sparse-checkout set STLs CAD
 git checkout
 ```
@@ -46,35 +85,35 @@ StealthChanger shows why the folder structure matters. It has 354 STL, 184 STEP 
 | Signing in to private repositories | Uses what the user already has set up | We write it |
 | Needs | Git installed, or a small copy shipped with Pistachio | Nothing extra |
 
-**Proposed:** call the `git` program. The table above would not be possible with libgit2. We already run PrusaSlicer in the same way, with `ProcessRunner`.
+We call the `git` program, which the user installs (**from Dave**). The table above would not be possible with libgit2. PrusaSlicer runs in the same way, with `ProcessRunner`.
 
 ## The list of repositories
 
-A file of its own, `pistachio.library.json`, next to the other settings files:
+A file of its own, `pistachio.library.json`, next to the other settings files. It is not in git, because the folders are different on every computer:
 
 ```json
 {
   "header": { "type": "library", "name": "Library", "version": 1 },
-  "sources": [
+  "repositories": [
     {
-      "id": "stealthchanger",
-      "name": "StealthChanger",
-      "url": "https://github.com/DraftShift/StealthChanger.git",
-      "branch": "main",
-      "commit": "",
-      "folders": [ "STLs", "CAD" ]
-    },
-    { "id": "my-parts", "name": "My parts", "path": "C:/Github/Voron-2/STLs" }
+      "id": "voron-2",
+      "name": "Voron-2",
+      "url": "https://github.com/VoronDesign/Voron-2",
+      "branch": "Voron2.4",
+      "folder": "C:\\Github\\Voron-2",
+      "partFolders": [ "STLs" ]
+    }
   ]
 }
 ```
 
-- A source is a git repository, or a plain folder. The old setting becomes the first plain folder, so nothing breaks.
-- `commit` is the version in use. It only changes when the user updates.
-- Files that Pistachio clones go to its own folder, `%LOCALAPPDATA%\Pistachio\Library`. They can be deleted and fetched again.
-- A clone that the user already has, such as `C:\Github\Voron-2`, can be added as a folder. Pistachio reads which version it is, and never changes it.
+- `folder` is the copy on this computer. New ones go to `%LOCALAPPDATA%\Pistachio\Library`, unless the user picks another place.
+- `branch` is the one to clone, and empty means the one the server suggests. Which branch and commit are in use now is always read from git, so it can't be out of date.
+- `partFolders` are the folders to fetch and to look for parts in. Empty means all of them. Files in the main folder are always included.
 
-## Knowing that it is the same part
+## Knowing that it is the same part (proposed)
+
+Not built. A part in a workspace is still found by the hash of its file, or else by its path. If a pull changes a file, its hash changes, and the part is then found by its path.
 
 A file's hash can't be the identity of a part, see [the rules in Pistachio-Design](Pistachio-Design.md#rules-that-keep-the-future-open-proposed). A part from the library is saved in a workspace with:
 
@@ -93,7 +132,7 @@ When a source is updated:
 
 Before it updates, Pistachio has to keep the old file of every part that is in use, because a shallow clone does not have older versions. Another computer can fetch the saved commit to open the same workspace.
 
-## STEP as the source of truth
+## STEP as the source of truth (proposed)
 
 A repository often has the same part twice: in a STEP assembly and as an STL. Dave sees the STEP file as the source of truth.
 
@@ -101,40 +140,36 @@ A repository often has the same part twice: in a STEP assembly and as an STL. Da
 - Warn if the STL is older than its STEP file.
 - The [digital twin](Pistachio-Twin.md) uses the STEP files, and the build plates can use either.
 
-## What has to change
+## What still has to change
 
 | Part | Change |
 | --- | --- |
-| `ports::IStlLibrary` | Becomes a library with several sources. `folder()` and `setFolder()` go away |
-| `FolderScanner` | It already finds STL, STEP and 3MF files. Don't show `.git` |
-| `ModelInstance` | Add the source, the path in it and the commit. Older workspaces don't have them, and still find parts by hash and path |
-| `ProcessRunner` | Move out of the PrusaSlicer plugin, so that git and [Manifold](Pistachio-Manifold.md) can use it. Add progress and Cancel |
-| Scan cache | One for each source and commit |
-| Parts panel | Sources at the top level, then the folders of the repository. Files that are not fetched yet are shown in grey |
-| Settings | Add, update and remove sources, in place of **STL Folder** |
-| `pistachio_cli` | `--library` still takes a folder. Add a way to fetch the sources |
-
-**Proposed:** a service plugin, `pistachio_git`, so that the core does not know git.
+| `ModelInstance` | Add the repository, the path in it and the commit. Older workspaces don't have them, and still find parts by hash and path |
+| Parts panel | Show files that are not fetched yet in grey |
+| Repositories tab | Change the folders to fetch after cloning. Now they can only be chosen when a repository is added |
+| `pistachio_cli` | `--library` uses one folder in place of the list. Add a way to fetch the repositories |
 
 ## Things to look out for
 
-- **Zip files.** Voron-2 has its STEP assembly only as `CAD/Voron_2.4r2_Assembly_STEP.zip`, 42 MB. The library has to look into zip files, or unpack them.
-- **Git LFS.** Some repositories keep big files outside git. Without LFS, a small text file arrives in place of the model. None of the repositories tested use a `.gitattributes` file. Say so clearly instead of failing to read the model.
-- **Long paths on Windows.** Mod repositories have deep folders with long names. Git needs `core.longpaths` for that.
-- **Safety.** A repository is somebody else's content. Accept only `https` and `ssh` addresses, don't fetch submodules, and run nothing from it.
+- **Zip files.** Voron-2 has its STEP assembly only as `CAD/Voron_2.4r2_Assembly_STEP.zip`, 42 MB. **Proposed:** look into zip files, or unpack them.
+- **Git LFS.** Some repositories keep big files outside git. Without LFS, a small text file arrives in place of the model. None of the repositories tested use a `.gitattributes` file. **Proposed:** say so clearly instead of failing to read the model.
+- **Long paths on Windows.** Mod repositories have deep folders with long names. Git runs with `core.longpaths` for that.
+- **Safety.** A repository is somebody else's content. Only `https` and `ssh` addresses are accepted, submodules are not fetched, and nothing in it is run. An address with a password in it is refused, because it would be saved as text.
+- **Signing in.** Git uses what the user has already set up, and never asks from inside Pistachio. If that is not enough, the app says so.
 - **No network.** Everything that was fetched keeps working.
-- **License.** Show the license of a repository. StealthChanger has one in its main folder.
+- **License.** **Proposed:** show the license of a repository. StealthChanger has one in its main folder.
 
 ## Order of work
 
-1. **Several plain folders**, and all three file types. No git yet, but the interfaces and the panel are then right.
-2. **Identity:** source, path and commit in the workspace.
-3. **Clone:** add a repository by its address, show its tree, fetch folders.
-4. **Update:** compare, mark changed parts, choose.
-5. **STEP and STL together**, zip files, and links to the digital twin.
+1. **Several repositories:** add, clone, fetch, pull, branches, log. Done.
+2. **Identity:** repository, path and commit in the workspace.
+3. **Update:** compare, mark changed parts, choose.
+4. **STEP and STL together**, zip files, and links to the digital twin.
 
-## Open questions
+## Questions
 
-- Should Pistachio ship its own copy of git, or ask the user to install it?
-- Is reading enough, or should Pistachio also commit and push, for example a changed 3MF file? **Proposed:** reading only, at first.
-- Which repositories are on the list for a new user: none, or Voron-2 as today?
+| Question | Answer |
+| --- | --- |
+| Ship our own copy of git, or ask the user to install it? | **From Dave:** the user installs it, for now |
+| Is reading enough, or also commit and push? | **From Dave:** read only, for now |
+| Which repositories are on the list for a new user? | Open. Now it is none, unless the STL folder is in a clone |

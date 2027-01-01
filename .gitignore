@@ -46,3 +46,6 @@ cmake_install.cmake
 # OS
 .DS_Store
 Thumbs.db
+
+# The repositories on this computer
+pistachio.library.json
