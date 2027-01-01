@@ -14,7 +14,7 @@ A toolpath can be used for:
 - Streaming motion systems
 - Simulation backends
 
-Kinetica makes flat toolpaths today, with walls, infill, solid layers and bridges. That is most of step 1. Steps 2 and 3 are not built, so there is no G-code yet. [Pipeline Overview](#pipeline-overview) lists what is built, and [Left to do](#left-to-do) what is not.
+Kinetica makes flat toolpaths today, with walls, infill, solid layers and bridges. That is most of step 1. Of step 2 it sets the extrusion amounts, speeds, temperatures and fan, but plans no travel. Step 3 is not built, so there is no G-code yet. [Pipeline Overview](#pipeline-overview) lists what is built, and [Left to do](#left-to-do) what is not.
 
 It is for CoreXY printers with a single toolhead. Another type of printer gets a plugin of its own (**from Dave**), see [One plugin for each type of printer](#one-plugin-for-each-type-of-printer).
 
@@ -43,7 +43,7 @@ Backend
 | Step | What it does | Status |
 | --- | --- | --- |
 | 1. Each part | Goes over each part on its own, and looks at repairing it for further processing | Layers, walls, infill, solid layers and bridges are built. So are small repairs of layers, but not of the mesh |
-| 2. The whole bed | Looks at all parts together, to print them in an optimised way: speeds, travel distance, seam locations, and when to change tools | Not built |
+| 2. The whole bed | Looks at all parts together, to print them in an optimised way: speeds, travel distance, seam locations, and when to change tools | [Flow, speed and cooling](#flow-speed-and-cooling) are built. The rest is not |
 | 3. G-code | Turns all that into G-code | Not built |
 
 ```text
@@ -87,7 +87,7 @@ STL (STEP later)
 
 - **Putting parts together** happens at the end of phase 6b today, by layer number. Step 2 has to do it by height, see [Known gaps](#known-gaps-in-the-built-phases).
 - **Loops are not marked.** A layer is a flat list of lines. To choose a seam, step 2 must know which lines form one loop, and which part they belong to.
-- **The extrusion amount is a placeholder.** Each printed line has the amount 1, because a line with 0 counts as travel. Step 2 has to fill in the real amount, and the speed, which has a place in the format already.
+- **Step 1 gives every line the amount 1**, because a line with 0 counts as travel. Step 2 fills in the real amount and the speed, see [Flow, speed and cooling](#flow-speed-and-cooling).
 - **Order between toolheads has no place.** `ToolheadToolpath` holds one toolpath for each toolhead, but nothing uses it, and it does not say when to change.
 - **Kinds of line are ready.** The format already has support, support interface, skirt and wipe tower.
 
@@ -200,13 +200,13 @@ The phase numbers match the ones in the code (`src/adapters/plugins/ToolpathEngi
 | 6c Solid top and bottom layers | Fills the first and last layers of a surface completely, as bridges where nothing holds them | Built |
 | 6d Supports | Holds up overhangs | Planned |
 | 6e Skirt or brim | Primes the nozzle, or helps the part stick to the bed | Planned |
-| 7 Motion planning | Orders the paths, adds the travel moves between them, and sets speeds and flow | Planned |
+| 7 Motion planning | Orders the paths, adds the travel moves between them, and sets speeds and flow | Flow, speeds, temperatures and fan are built. Order and travel are planned |
 | 8 Motion validation | Checks that the machine can follow the paths | Planned |
 | 9 Backend compilation | Writes G-code or other machine output | Planned |
 
 **Needed soon:** the true curves of STEP files and a BVH, for better curves. See [Better curves](#better-curves-needed-soon).
 
-So phases 0 to 6c run today, all for step 1. Phases 7 and 8 are step 2 and phase 9 is step 3, see [What each step does](#what-each-step-does-proposed). The order of 6d and 6e is **proposed**.
+So phases 0 to 6c run today, all for step 1, and a part of phase 7. Phases 7 and 8 are step 2 and phase 9 is step 3, see [What each step does](#what-each-step-does-proposed). The order of 6d and 6e is **proposed**.
 
 ## Which settings each phase uses
 
@@ -220,6 +220,7 @@ So phases 0 to 6c run today, all for step 1. Phases 7 and 8 are step 2 and phase
 | 6a Walls | Wall count, nozzle size, extrusion width |
 | 6b Infill | The walls, nozzle size, extrusion width, infill density, infill angle |
 | 6c Solid layers and bridges | The walls and infill of the layers around it, number of top and bottom layers, layer heights, and all settings of 6b |
+| 7 Flow and speed | The finished toolpath, and the settings in [Flow, speed and cooling](#flow-speed-and-cooling) |
 
 Phases 0 to 5R never look at the nozzle. 6c runs inside the same step as 6b in the code. [Preparing parts early](#preparing-parts-early) builds on this.
 
@@ -233,7 +234,6 @@ Phases 0 to 5R never look at the nozzle. 6c runs inside the same step as 6b in t
 ## Known gaps in the built phases
 
 - **Infill choice:** the infill type setting is read, but only rectilinear exists. Any other name is refused with a message.
-- **Speeds, temperatures, fan and max flow:** the settings exist, but no phase reads them.
 - **Parts that start above the plate:** each part's layers are counted from its own lowest point, and parts are combined by layer number and not by height. So a part that starts at 5 mm lands in the first layers. This also stands in the way of printing one object made of several parts, such as the [Pistachio cubes](../Assets/TestParts/README.md#pistachio-cube).
 - **Meshes are not repaired:** see [Phase 1](#phase-1--validation).
 
@@ -291,10 +291,7 @@ The lists follow the [three steps](#kinetica-and-the-slicer-engine), for a CoreX
 | --- | --- | --- |
 | Print order, travel moves and retraction (phase 7) | Yes | Paths are not connected yet, and their order is not planned |
 | Seams | Yes | Every wall starts wherever its outline starts |
-| Extrusion amounts | Yes | Every line has a placeholder today. The amount follows from line width, layer height and filament diameter |
-| Speeds | Yes | The settings exist, but the toolpath has no speeds |
 | Acceleration | Yes | There is no setting yet. See [Acceleration and smooth motion](#acceleration-and-smooth-motion) |
-| Temperatures and fan | Yes | The settings exist, but nothing uses them |
 | Skirt (6e) | Yes, or a brim | Primes the nozzle |
 | Layers matched by height | Only for parts that start above the plate | They are matched by number, see [Known gaps](#known-gaps-in-the-built-phases) |
 | Bridge flow, speed and cooling | No | Bridges are printed like other solid lines |
@@ -305,22 +302,7 @@ The lists follow the [three steps](#kinetica-and-the-slicer-engine), for a CoreX
 | --- | --- | --- |
 | G-code output (phase 9) | Yes | With the start and end code of the printer |
 
-**Starting with extrusion amounts and speeds (Proposed).** **From Dave, 2026-12-28:** "i think we have enough profile settings" for extrusion amounts, and for speeds, temperatures and fan. A check of the code agrees, except for a few small settings:
-
-| Missing setting | Profile | Proposed default |
-| --- | --- | --- |
-| Filament diameter | Filament | 1.75 mm |
-| Flow multiplier | Filament | 1 |
-| First layer speed | Print | 45 mm/s |
-| First layer nozzle temperature | Filament | The same as the normal one |
-| Minimum layer time | Filament | 8 s. A layer of a 20 mm cube is estimated to take 4 to 6 s |
-| Fan speed in % | Filament | Off for the first layer. Today's fan setting is on the toolhead, but PLA and ABS need different cooling |
-
-The proposal also has:
-
-- new profiles for the CORE One, a 0.4 mm toolhead and PLA, next to the ones that exist. The first profiles do not fit that printer: see [the A/B test profile](Pistachio-Profiles.md#the-ab-test-profile).
-- a check that refuses values that can't work, such as a nozzle hotter than the hot end allows.
-- a 20 mm cube in one filament as the first test, with its filament use and speeds compared with PrusaSlicer's.
+Extrusion amounts, speeds, temperatures and fan were the first of these to be built, see [Flow, speed and cooling](#flow-speed-and-cooling).
 
 A file that can be printed also needs travel moves with retraction, start and end G-code, and the G-code output. None of this is built.
 
@@ -713,7 +695,7 @@ None of these needs new firmware. They can be compared with straight and gyroid 
 - **Over air:** it tries a direction every 5°, and takes the one where the most lines rest on something at both ends. If directions are equally good, the one with the shortest way across wins. The bridge reaches 2 mm onto what holds it.
 - **Over infill:** the lines cross the infill lines below. The bridge reaches 1.5 mm further than the gap. Gaps narrower than 3 lines are left as they are.
 - An overhang that is held on one side only is no bridge, and is printed as a normal solid layer.
-- Bridges have no flow, speed or cooling of their own yet. That needs speeds and extrusion amounts first.
+- Bridges have no flow or cooling of their own yet. They go as fast as walls.
 
 ## Input
 
@@ -756,7 +738,7 @@ using the same motion model.
 
 **Proposed:** next to straight lines, a path can also have arcs and splines, see [Better curves](#better-curves-needed-soon). The structures below do not show that yet.
 
-This is the goal. Today's `Toolpath` stores segments grouped by layer, with no nozzle direction. The extrusion amount is a placeholder, and feed rates are not set.
+This is the goal. Today's `Toolpath` stores segments grouped by layer, with no nozzle direction. Each has its extrusion amount in mm of filament and its feed rate in mm/s, and each layer its temperatures, fan and time.
 
 ```cpp
 struct ToolpathPoint
@@ -797,7 +779,7 @@ Planned:
 
 # Phase 7 — Motion Planning
 
-This is step 2 of the [three steps](#kinetica-and-the-slicer-engine), the whole bed. It is not built.
+This is step 2 of the [three steps](#kinetica-and-the-slicer-engine), the whole bed. Only [flow, speed and cooling](#flow-speed-and-cooling) are built.
 
 ## Goal
 
@@ -843,14 +825,24 @@ Sharp corners
 
 into smoother motion. See [Acceleration and smooth motion](#acceleration-and-smooth-motion).
 
-### Extrusion Planning
+### Flow, speed and cooling
 
-Adjust:
+**Built**, for the toolhead in T0 (**from Dave, 2 January 2027:** "build it"). `FlowAndSpeedPhase` runs after all parts are put together, because a layer cools as a whole. It works on the toolpath only, and not on the parts.
 
-```text
-Flow
-Speed
-```
+| What | How |
+| --- | --- |
+| Amount of filament | Length × (line width - layer height × (1 - pi/4)) × layer height × flow multiplier, divided by the cross-section of the filament. This is the same formula as PrusaSlicer's |
+| Speed | Walls, top layers and bridges have the perimeter speed, infill and solid layers the infill speed. In the first layer no line is faster than the first layer speed |
+| Flow limit | A line that needs more plastic per second than the hot end can melt is slowed down |
+| Minimum layer time | All lines of a layer that is too short are slowed down by the same part, but not below 20 mm/s |
+| Temperatures | Of the filament, with an own nozzle temperature for the first layer |
+| Fan | Off in the first layer, then the speed of the filament |
+
+**Layer time** counts the printed lines at their speeds. Travel, and speeding up and slowing down, are not in it, because they are not planned yet. A real layer takes longer, so it gets at least the time that was asked for.
+
+**Values that can't work are refused** before slicing starts, with the reason: a filament that is hotter than the hot end allows, a layer that is higher than the nozzle is wide, or a number that makes no sense, such as a fan at 250 %. `readMotionSettings()` has the checks. The bed temperature is only checked against 200 °C, because the printer profile has no limit for it.
+
+**Which profile to use:** the first profiles do not fit a real printer. Pick **Prusa CORE One**, **CORE One 0.4 HF** and **Generic PLA** for that one, see [Profiles for the CORE One](Pistachio-Profiles.md#profiles-for-the-core-one).
 
 ### Acceleration and smooth motion
 

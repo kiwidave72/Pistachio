@@ -92,7 +92,7 @@ As with PrusaSlicer, the Manifold presets are used by default, and only what Pis
 | Perimeter Speed, % | `gcode.outer_wall_speed_mms`, `inner_wall_speed_mms` | Times Max Speed |
 | Infill Speed, % | `gcode.solid_infill_speed_mms`, `sparse_infill_speed_mms` | The same |
 | Travel Speed, % | `gcode.travel_speed_mms` | The same. In Manifold it belongs to the printer |
-| Extrusion Max Speed | `gcode.max_volumetric_flow_mm3s` | None, but our default of 250 is wrong and above Manifold's limit of 100 |
+| Extrusion Max Speed | `gcode.max_volumetric_flow_mm3s` | None. Toolheads saved before the default was 11 have 250, above Manifold's limit of 100 |
 | **Filament** | | |
 | Filament Temp | `tools.N.temperature_celsius` | None |
 | Bed Temp | `gcode.bed_temperature_celsius` | One for the plate, so use the first toolhead's |
@@ -107,7 +107,7 @@ As with PrusaSlicer, the Manifold presets are used by default, and only what Pis
 
 **Top and bottom layers** are a count in Pistachio. Manifold has one thickness in mm, measured straight into the part from every surface, walls included. Layers times layer height is a start, but top and bottom can't differ. **Proposed:** don't send it, and add a shell thickness to Pistachio when Kinetica needs it.
 
-**Don't send our speeds and max flow yet.** Their defaults are not ready, see [the override list](Pistachio-Profiles.md#the-override-list).
+**Our speeds and max flow can be sent** from the [profiles for the CORE One](Pistachio-Profiles.md#profiles-for-the-core-one). Older toolhead profiles still have a max flow of 250, which is above Manifold's limit.
 
 ### Manifold needs it, and Pistachio does not have it
 
