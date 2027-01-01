@@ -50,6 +50,8 @@ private:
     void renderNestedParts(const domain::v1::Project& project, const domain::v1::BuildPlate& plate,
         const domain::v1::ModelInstance& instance, const domain::v1::Mesh& mesh, const std::vector<bool>* finds,
         int first, int end, bool isShown);
+    // The right mouse button on the row above it, of an object or a part nested in it.
+    void renderExtractMenu(const domain::v1::ModelInstance& instance, const domain::v1::Mesh& mesh, int nestedPart);
     void selectPart(const domain::v1::Project& project, const domain::v1::BuildPlate& plate,
         const domain::v1::ModelInstance& instance);
     // Switching projects or plates clears the selection, so do that before

@@ -1,4 +1,5 @@
 #include "FolderScanner.h"
+#include "adapters/scanning/FileHash.h"
 #include "core/PathEncoding.h"
 #include <fstream>
 #include <algorithm>
@@ -260,27 +261,14 @@ namespace adapters::scanning {
 
     std::string FolderScanner::hashFile(const fs::path& p) const
     {
-        constexpr uint64_t FNV_OFFSET = 14695981039346656037ULL;
-        constexpr uint64_t FNV_PRIME = 1099511628211ULL;
-
         std::ifstream f(p, std::ios::binary);
         if (!f) return {};
 
-        uint64_t hash = FNV_OFFSET;
+        FileHash hash;
         char buf[65536];
         while (f.read(buf, sizeof(buf)) || f.gcount() > 0)
-        {
-            for (std::streamsize i = 0; i < f.gcount(); ++i)
-            {
-                hash ^= static_cast<uint8_t>(buf[i]);
-                hash *= FNV_PRIME;
-            }
-        }
-
-        // Format as 16-char zero-padded hex string
-        char hex[17];
-        snprintf(hex, sizeof(hex), "%016llx", static_cast<unsigned long long>(hash));
-        return std::string(hex);
+            hash.add(buf, static_cast<std::size_t>(f.gcount()));
+        return hash.text();
     }
 
 } // namespace adapters::scanning

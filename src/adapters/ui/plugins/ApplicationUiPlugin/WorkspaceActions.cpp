@@ -313,6 +313,30 @@ void WorkspaceActions::setPlateVisible(const std::string& buildPlateId, bool vis
         [&]() { m_ctx.workspaces()->setPlateVisible(*m_ctx.workspace, buildPlateId, visible); });
 }
 
+void WorkspaceActions::extractParts(const std::string& modelHash, int nestedPart, ports::ExtractAs as)
+{
+    auto* taskRunner = m_ctx.app.services().resolve<TaskRunner>();
+    if (!taskRunner) return;
+
+    dismissNotice();
+    auto result = std::make_shared<ports::ExtractResult>();
+    taskRunner->group("File cache")
+        .sequential()
+        .step("Extracting parts", [cache = m_ctx.partFiles(), modelHash, nestedPart, as, result](std::shared_ptr<TaskProgress> progress)
+            {
+                *result = cache->extract(modelHash, nestedPart, as, [&](float done) { progress->fraction = done; });
+            })
+        .completed([this, result](bool)
+            {
+                std::string text = "Extracted " + partCount(result->parts) + " to the file cache: " + std::to_string(result->files)
+                    + (result->files == 1 ? " file, " : " files, ") + std::to_string(result->newFiles) + " new";
+                if (!result->problem.empty()) text += "\nStopped: " + result->problem;
+                if (!result->folder.empty()) text += "\n" + result->folder;
+                showNotice(text);
+            })
+        .submit();
+}
+
 void WorkspaceActions::addProject()
 {
     dismissNotice();

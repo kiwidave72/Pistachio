@@ -382,6 +382,7 @@ const domain::v1::ModelInstance* PartsPanel::renderPlateParts(const domain::v1::
         if (ImGui::Selectable(partLabel.c_str(), selection.isSelected(instance->id)))
             selectPart(project, plate, *instance);
         ImGui::PopStyleColor();
+        if (mesh && !mesh->parts.empty()) renderExtractMenu(*instance, *mesh, ports::IPartFileCache::k_wholeObject);
 
         if (isOpen)
             renderNestedParts(project, plate, *instance, *mesh, finds ? &finds->shown : nullptr, 0, static_cast<int>(mesh->parts.size()), isShown);
@@ -433,11 +434,34 @@ void PartsPanel::renderNestedParts(const domain::v1::Project& project, const dom
             ImGui::GetStyleColorVec4(isPartShown ? ImGuiCol_Text : ImGuiCol_TextDisabled));
         if (ImGui::Selectable((part.name + "###part").c_str(), false)) selectPart(project, plate, instance);
         ImGui::PopStyleColor();
+        renderExtractMenu(instance, mesh, i);
 
         if (isOpen) renderNestedParts(project, plate, instance, mesh, finds, i + 1, partsEnd, isPartShown);
         ImGui::PopID();
     }
     ImGui::Unindent(indent);
+}
+
+void PartsPanel::renderExtractMenu(const domain::v1::ModelInstance& instance, const domain::v1::Mesh& mesh, int nestedPart)
+{
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 6.0f));
+    if (ImGui::BeginPopupContextItem("##extract"))
+    {
+        const auto item = [&](const char* label, const char* tip, ports::ExtractAs as)
+            {
+                if (ImGui::MenuItem(label))
+                    m_pendingChange = [this, hash = instance.modelHash, nestedPart, as]() { m_actions.extractParts(hash, nestedPart, as); };
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip);
+            };
+        const bool isWhole = nestedPart == ports::IPartFileCache::k_wholeObject;
+        if (isWhole || mesh.parts[nestedPart].nested > 0)
+            item("Extract the parts in it", "Save each of them as a file of its own in the file cache", ports::ExtractAs::SeparateFiles);
+        if (!isWhole)
+            item("Extract this part", "Save it with everything in it as one file in the file cache", ports::ExtractAs::OneFile);
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar(2);
 }
 
 // As high as a line of text, so that the rows stay close together. Returns

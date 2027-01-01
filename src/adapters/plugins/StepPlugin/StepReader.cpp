@@ -1,4 +1,6 @@
 #include "adapters/plugins/StepPlugin/StepReader.h"
+#include "adapters/plugins/StepPlugin/StepDocument.h"
+#include "adapters/plugins/StepPlugin/StepPartWriter.h"
 
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepTools.hxx>
@@ -7,20 +9,17 @@
 #include <Poly_Triangulation.hxx>
 #include <Quantity_ColorRGBA.hxx>
 #include <Standard_Version.hxx>
-#include <STEPCAFControl_Reader.hxx>
 #include <Standard_Failure.hxx>
 #include <TDF_Label.hxx>
 #include <TDF_LabelSequence.hxx>
-#include <TDataStd_Name.hxx>
-#include <TDocStd_Document.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
+#include <gp_Trsf.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Iterator.hxx>
 #include <TopoDS_Shape.hxx>
-#include <XCAFDoc_DocumentTool.hxx>
 #include <XCAFDoc_ShapeTool.hxx>
 #include <XCAFPrs.hxx>
 #include <XCAFPrs_IndexedDataMapOfShapeStyle.hxx>
@@ -101,6 +100,15 @@ namespace {
         return { byte(red), byte(green), byte(blue), 255 };
     }
 
+    glm::dmat4 toMatrix(const TopLoc_Location& place)
+    {
+        const gp_Trsf transform = place.Transformation();
+        glm::dmat4 matrix(1.0);
+        for (int row = 1; row <= 3; ++row)
+            for (int column = 1; column <= 4; ++column) matrix[column - 1][row - 1] = transform.Value(row, column);
+        return matrix;
+    }
+
     void addFace(const TopoDS_Face& face, const VertexColor& color, domain::v1::Mesh& mesh)
     {
         TopLoc_Location location;
@@ -142,25 +150,6 @@ namespace {
         }
     }
 
-    std::string nameOf(const TDF_Label& label)
-    {
-        Handle(TDataStd_Name) attribute;
-        if (!label.FindAttribute(TDataStd_Name::GetID(), attribute)) return {};
-
-        const TCollection_ExtendedString& name = attribute->Get();
-        std::vector<char> text(static_cast<size_t>(name.LengthOfCString()) + 1, '\0');
-        Standard_PCharacter start = text.data();
-        name.ToUTF8CString(start);
-        return text.data();
-    }
-
-    size_t countBodies(const TopoDS_Shape& shape)
-    {
-        size_t count = 0;
-        for (TopExp_Explorer bodies(shape, TopAbs_SOLID); bodies.More(); bodies.Next()) ++count;
-        return count;
-    }
-
     // Fills a mesh with the triangles of the shapes, in the order of the assembly
     // tree, and with that tree itself.
     class MeshBuilder
@@ -177,7 +166,7 @@ namespace {
         void addRoot(const TDF_Label& label, bool isOnlyOne)
         {
             if (isOnlyOne) addContents(label, TopLoc_Location(), VertexColor{});
-            else addPart(label, nameOf(label), TopLoc_Location(), VertexColor{});
+            else addPart(label, step::nameOf(label), TopLoc_Location(), VertexColor{});
         }
 
     private:
@@ -189,10 +178,11 @@ namespace {
             return style && style->IsSetColorSurf() ? toScreenColor(style->GetColorSurf()) : around;
         }
 
-        int beginPart(std::string name)
+        int beginPart(std::string name, const TopLoc_Location& place)
         {
             const int part = static_cast<int>(m_mesh.parts.size());
-            m_mesh.parts.push_back({ name.empty() ? "Part " + std::to_string(part + 1) : std::move(name), m_parent, 0 });
+            m_mesh.parts.push_back({ name.empty() ? "Part " + std::to_string(part + 1) : std::move(name), m_parent, 0,
+                toMatrix(place) });
             m_mesh.partRanges.push_back({ static_cast<uint32_t>(m_mesh.indices.size()), 0 });
             m_parent = part;
             return part;
@@ -213,7 +203,7 @@ namespace {
 
         void addPart(const TDF_Label& label, std::string name, const TopLoc_Location& place, const VertexColor& around)
         {
-            const int part = beginPart(std::move(name));
+            const int part = beginPart(std::move(name), place);
             addContents(label, place, around);
             endPart(part);
         }
@@ -227,8 +217,8 @@ namespace {
             if (!XCAFDoc_ShapeTool::GetComponents(label, components) || components.IsEmpty())
             {
                 // One body is the part itself.
-                int number = countBodies(shape) > 1 ? 1 : 0;
-                addShape(shape, around, number);
+                int number = step::countBodies(shape) > 1 ? 1 : 0;
+                addShape(shape, around, number, place);
                 return;
             }
 
@@ -237,15 +227,16 @@ namespace {
                 TDF_Label original;
                 if (!XCAFDoc_ShapeTool::GetReferredShape(component, original)) continue;
                 // The name in the CAD program. That of the component is often only a number.
-                std::string name = nameOf(original);
-                if (name.empty()) name = nameOf(component);
+                std::string name = step::nameOf(original);
+                if (name.empty()) name = step::nameOf(component);
                 const TopLoc_Location componentPlace = place * XCAFDoc_ShapeTool::GetLocation(component);
                 addPart(original, std::move(name), componentPlace, color);
             }
         }
 
-        // `body` is the number of the next body, or 0 if bodies are not parts.
-        void addShape(const TopoDS_Shape& shape, const VertexColor& around, int& body)
+        // `body` is the number of the next body, or 0 if bodies are not parts. `place`
+        // is that of the part they are in, because a body has no coordinates of its own.
+        void addShape(const TopoDS_Shape& shape, const VertexColor& around, int& body, const TopLoc_Location& place)
         {
             const VertexColor color = colorOf(shape, around);
             if (shape.ShapeType() == TopAbs_FACE)
@@ -260,8 +251,8 @@ namespace {
             }
 
             const bool isPart = body > 0 && shape.ShapeType() == TopAbs_SOLID;
-            const int part = isPart ? beginPart("Body " + std::to_string(body++)) : -1;
-            for (TopoDS_Iterator child(shape); child.More(); child.Next()) addShape(child.Value(), color, body);
+            const int part = isPart ? beginPart("Body " + std::to_string(body++), place) : -1;
+            for (TopoDS_Iterator child(shape); child.More(); child.Next()) addShape(child.Value(), color, body, place);
             if (isPart) endPart(part);
         }
 
@@ -279,21 +270,9 @@ namespace {
     {
         const std::filesystem::path file(path);
 
-        // This reader also gives the colors, names and assemblies. It puts everything in a document.
-        STEPCAFControl_Reader reader;
-        reader.SetColorMode(Standard_True);
-        reader.SetNameMode(Standard_True);
-        reader.SetLayerMode(Standard_False);
-        reader.SetPropsMode(Standard_False);
-        // OpenCASCADE takes UTF-8.
-        if (reader.ReadFile(file.u8string().c_str()) != IFSelect_RetDone)
-            return failure("this is not a STEP file, or it is damaged");
-
-        const Handle(TDocStd_Document) document = new TDocStd_Document("BinXCAF");
-        if (!reader.Transfer(document)) return failure("there is no solid model in this STEP file");
-
-        TDF_LabelSequence roots;
-        XCAFDoc_DocumentTool::ShapeTool(document->Main())->GetFreeShapes(roots);
+        const step::Document source = step::openDocument(path);
+        if (!source.problem.empty()) return failure(source.problem);
+        const TDF_LabelSequence& roots = source.roots;
 
         TopoDS_Compound shape;
         BRep_Builder builder;
@@ -376,4 +355,26 @@ ports::StepReadResult StepReader::read(const std::string& path)
     else
         printf("[Step] could not read %s: %s (%.1f s)\n", path.c_str(), result.problem.c_str(), seconds.count());
     return result;
+}
+
+std::string StepReader::saveParts(const std::string& path, const domain::v1::Mesh& mesh,
+    const std::vector<ports::StepPart>& wanted, const std::function<void(std::size_t)>& saved)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    try
+    {
+        return step::saveParts(path, mesh, wanted, saved);
+    }
+    catch (const std::bad_alloc&)
+    {
+        return "there is not enough memory";
+    }
+    catch (const Standard_Failure& error)
+    {
+        return std::string("OpenCASCADE could not save a part: ") + error.GetMessageString();
+    }
+    catch (const std::exception& error)
+    {
+        return error.what();
+    }
 }

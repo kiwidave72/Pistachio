@@ -7,7 +7,7 @@ A 3MF file is a ZIP archive with XML in it. Like an STL file it holds triangles,
 ## Opening 3MF files
 
 - Drop a `.3mf` file on the build plate, use one from the library folder, or add it on the command line with `--add`. A workspace finds its 3MF parts again when it is opened.
-- **Everything in the file becomes one part**, as with STEP files. That includes a project file from a slicer with several objects, which keep the places they have to each other. Splitting a file into separate parts is not built.
+- **Everything in the file becomes one part**, as with STEP files. That includes a project file from a slicer with several objects, which keep the places they have to each other. Splitting it on the plate is not built, but the objects can be [saved as files of their own](Pistachio-Library.md#extracting-nested-parts).
 - **The origin is the middle of the bounding box**, as with STEP files, so the place on the plate that a slicer saved doesn't matter.
 - **The parts tree shows the objects** in the file with their names, and can [hide each of them](Pistachio-Core.md#nested-parts-of-a-step-or-3mf-file). If there is only one, it is the part itself.
 - **Colors** of materials and color groups show in the 3D view, for each triangle or object. They are only for looking at, as [those of STEP files](Pistachio-STEP.md#colors).

@@ -75,13 +75,17 @@ namespace domain::v1 {
     // Red, green, blue as on the screen, and 255 if there is a color or 0 if not.
     using VertexColor = std::array<uint8_t, 4>;
 
-    // A part inside a mesh, from the assembly in a STEP or 3MF file. They have no place
-    // of their own: the triangles are already where the assembly puts them.
+    // A part inside a mesh, from the assembly in a STEP or 3MF file. The triangles are
+    // already where the assembly puts them.
     struct MeshPart
     {
         std::string name;    // UTF-8
         int parent = -1;     // in Mesh::parts, -1 for the outermost ones
         int nested = 0;      // how many parts are in it, at any depth
+
+        // Where the file puts the part: from its own coordinates to those of the
+        // file, both in mm. The same part in another place only differs in this.
+        glm::dmat4 placement{ 1.0 };
     };
 
     struct IndexRange

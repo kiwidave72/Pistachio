@@ -115,6 +115,63 @@ A file of its own, `pistachio.library.json`, next to the other settings files. I
 - `branch` is the one to clone, and empty means the one the server suggests. Which branch and commit are in use now is always read from git, so it can't be out of date.
 - `partFolders` are the folders to fetch and to look for parts in. Empty means all of them. Files in the main folder are always included.
 
+## Extracting nested parts
+
+Saves the parts nested in a STEP or 3MF file as files of their own, in a file cache next to the library.
+
+**From Dave:** only when the user asks for it, files named after their hash, and no second file if it is already there. The same sub-part in several places is one file, and its positions are stored. Positions always come from the source model. A part of a STEP file becomes a STEP file too.
+
+| How to ask for it | What is saved |
+| --- | --- |
+| Right-click the object in the parts tree, **Extract the parts in it** | The innermost parts, one file for each shape |
+| The same on an assembly in it | The innermost parts of that assembly |
+| Right-click a nested part, **Extract this part** | One file, with everything that is in it |
+| `pistachio_cli --extract` | The innermost parts of every STEP and 3MF file on the plate |
+
+It runs in the background. Then a notice says how many parts were extracted, to how many files, how many of those are new, and where they are. The workspace does not change. Hidden parts are extracted too.
+
+**The files** are in `%LOCALAPPDATA%\Pistachio\ExtractedParts`:
+
+- **`<hash>.step`** is a part of a STEP file, in the part's own coordinates. It has the exact surfaces, names and colors, and an assembly keeps its parts.
+- **`<hash>.stl`** is the same for a part of a 3MF file, which has only triangles.
+- **The name** of both is the hash of the file's own contents, the same one that workspaces use to find a part.
+- **`<hash>.json`** belongs to the object, and is named after the hash of its STEP or 3MF file. It lists every extracted part: its name, the assemblies it is in, its own file and its place. Extracting more from the same object adds to it.
+
+**The place** of a part is the one in the STEP or 3MF file, not one that Pistachio worked out or that the user gave it on the plate. Three screws are one file and three entries like this one:
+
+```json
+{
+  "name": "Screw",
+  "in": [ "Sub" ],
+  "nestedParts": 0,
+  "file": "4a773e17a6392445.step",
+  "position": [ 105.0, 6.0, 7.0 ],
+  "axes": [ [ 1.0, 0.0, 0.0 ], [ 0.0, 1.0, 0.0 ], [ 0.0, 0.0, 1.0 ] ]
+}
+```
+
+- `position` is where the origin of the part is in the source file, in mm.
+- `axes` are the directions of its X, Y and Z axis there. They hold the rotation, and also scaling and mirroring, which a 3MF file can have.
+- A point of the extracted file is at `position + x * axes[0] + y * axes[1] + z * axes[2]` in the source file.
+- `originInFile` of the object is where the origin of the object in Pistachio is in the source file: the middle of its bounding box. Subtract it to get the place in the object.
+
+**The same shape** means the same size, and every corner within 0.001 mm of a corner of the other one, each in its own coordinates. So it is also found if the source file has the part twice under two names.
+
+**Limits:**
+
+- STL has no colors, so those of a 3MF file are lost.
+- A STEP file keeps the colors of the part itself, not one that an assembly gives to a single copy. If two parts have the same shape and other colors, the file has those of the first one.
+- New parts of a STEP file are read from that file again, without making triangles. A big assembly takes a while. If everything asked for is there already, it is not read.
+- The STEP file has to be where it was opened from, and unchanged.
+- **Arrange moves the parts.** Adding files to a plate arranges it, so extracted parts that are dropped on a plate do not keep their places yet. **Proposed:** replace an object on the plate by its extracted parts, each in its place from the list.
+- The library does not show the extracted parts. **Proposed:** list them with the names from the JSON files.
+- Nothing is deleted to make room, unlike the [saved copies of STEP files](Pistachio-STEP.md#saved-copies), because a workspace can use these files.
+- If the source file has copies of a shape at different places without saying that they are the same part, each gets a file, because their own coordinates differ. The bodies inside one part are an example.
+- The same part in two different source files can get two files, because of rounding.
+- A new version of OpenCASCADE can write a STEP file in another way, and then the parts get new files.
+
+**In the code:** both readers put the place in `MeshPart::placement`, and the saved copies of STEP files keep it. `ports::IPartFileCache`, implemented by `PartFileCache` in `pistachio_application`. `ports::IStepReader::saveParts()` writes the STEP files, in `StepPartWriter` in `pistachio_step`. It leaves out the date and everything else that would change the hash. The triangles are only used to find out which parts have the same shape. `ownRanges()` in `domain/MeshParts.h` finds what belongs to one part only. Loose surfaces next to the bodies of a part get a file of their own, so nothing is left out. `adapters::scanning::FileHash` is the hash, shared with `FolderScanner`.
+
 ## Knowing that it is the same part (proposed)
 
 Not built. A part in a workspace is still found by the hash of its file, or else by its path. If a pull changes a file, its hash changes, and the part is then found by its path.

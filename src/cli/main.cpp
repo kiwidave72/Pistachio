@@ -18,6 +18,7 @@
 #include "rootstock/core/EventSubscriptions.h"
 #include "ports/IAbTestService.h"
 #include "ports/IExternalSlicer.h"
+#include "ports/IPartFileCache.h"
 #include "ports/ISliceService.h"
 #include "ports/IStlLibrary.h"
 #include "ports/IWorkspaceService.h"
@@ -31,6 +32,7 @@
 #include <exception>
 #include <filesystem>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -54,6 +56,8 @@ namespace {
         "  --plate <name>       Plate to work on, by name, label or id (default: the first)\n"
         "  --add <file>         Add this STL, STEP or 3MF file to the plate, which also arranges\n"
         "                       it. Can be given more than once\n"
+        "  --extract            Save every part nested in the STEP and 3MF files on the plate\n"
+        "                       as a file of its own in the file cache\n"
         "  --arrange            Arrange the plate. Parts that do not fit move to the other\n"
         "                       plates, or to new ones\n"
         "  --save <file>        Save the workspace, for example after arranging\n"
@@ -97,6 +101,7 @@ namespace {
         float layerHeight = 0.0f;
         std::string library;
         std::vector<std::string> parts;   // files to add
+        bool extract = false;
         bool arrange = false;
         bool slice = false;
         bool verbose = false;
@@ -130,6 +135,7 @@ namespace {
 
             if (arg == "--plate") options.plate = value();
             else if (arg == "--add") options.parts.push_back(value());
+            else if (arg == "--extract") options.extract = true;
             else if (arg == "--arrange") options.arrange = true;
             else if (arg == "--save") options.saveAs = value();
             else if (arg == "--slice") options.slice = true;
@@ -154,7 +160,7 @@ namespace {
         if (!options.abModels.empty())
         {
             if (options.abFolder.empty()) throw UsageError("--ab-models needs --ab");
-            if (!options.workspace.empty() || !options.plate.empty() || !options.abGcode.empty() || options.arrange
+            if (!options.workspace.empty() || !options.plate.empty() || !options.abGcode.empty() || options.arrange || options.extract
                 || options.slice || !options.saveAs.empty() || !options.prusaGcode.empty())
                 throw UsageError("--ab-models does not work with a workspace or what is done to one");
         }
@@ -259,6 +265,24 @@ namespace {
 
         checkSizes(workspaces.addParts(store, buildPlateId, files));
         for (const std::string& file : files) fprintf(out, "Added %s\n", file.c_str());
+    }
+
+    void extractParts(ports::IPartFileCache& partFiles, const domain::v1::ModelCache& cache,
+        const domain::v1::BuildPlate& plate, FILE* out)
+    {
+        std::set<std::string> done;   // several parts can be of the same file
+        for (const auto& part : plate.modelInstances)
+        {
+            const auto model = cache.getModel(part->modelHash);
+            if (!model || !model->mesh || model->mesh->parts.empty() || !done.insert(part->modelHash).second) continue;
+
+            const ports::ExtractResult result = partFiles.extract(part->modelHash,
+                ports::IPartFileCache::k_wholeObject, ports::ExtractAs::SeparateFiles);
+            if (!result.problem.empty()) throw std::runtime_error("can't extract the parts of " + part->name + ": " + result.problem);
+            fprintf(out, "Extracted %d part(s) of %s to %d file(s) in %s, %d new\n", result.parts, part->name.c_str(),
+                result.files, result.folder.c_str(), result.newFiles);
+        }
+        if (done.empty()) fprintf(out, "No STEP or 3MF file on %s has parts to extract\n", plate.name.c_str());
     }
 
     domain::v1::Toolpath slice(core::Application& app, ports::ITaskProgressReporter& reporter,
@@ -492,7 +516,9 @@ namespace {
                 throw std::runtime_error("the project uses the profile \"" + missing.front() + "\", which is not in the settings");
         }
         if (!options.parts.empty()) addParts(workspaces, store, plate.Id, options.parts, out);
-        if (options.arrange || slicing) checkParts(plate, cache);
+        if (options.arrange || options.extract || slicing) checkParts(plate, cache);
+        if (options.extract)
+            extractParts(require<ports::IPartFileCache>(services, "file cache for parts"), cache, plate, out);
 
         // Before arranging and saving, which would be for nothing.
         if (options.slice)
