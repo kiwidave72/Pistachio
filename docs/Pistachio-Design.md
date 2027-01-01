@@ -26,7 +26,7 @@ The first goal is small on purpose: a simple planar 3D slicer inside a solid cor
 | [Pistachio-Core](Pistachio-Core.md) | Services, events and plugins, the Rootstock framework, the `SlicerCorePlugin` split, the command line program, several open workspaces, the mesh cache, crash handling, and the July 2026 refactoring plan |
 | [Pistachio-Slicer](Pistachio-Slicer.md) | Kinetica, phases 0 to 9, from importing a mesh to machine output: what is built, what is left to do, and the settings each phase uses. Not built: preparing parts as soon as they are placed, and sharing the result between copies. Also which phases carry over to non-planar and multi-axis printing |
 | [Pistachio-CAD](Pistachio-CAD.md) | Sketching, constraints, features and the original CAD roadmap |
-| [Pistachio-STEP](Pistachio-STEP.md) | Proposed: loading STEP files with OpenCASCADE, keeping their true curves up to the G-code, and what changes in the data models |
+| [Pistachio-STEP](Pistachio-STEP.md) | Opening STEP files with OpenCASCADE, with their colors, nested parts and saved copies. Proposed: keeping their true curves up to the G-code, and what changes in the data models |
 | [Pistachio-Automation](Pistachio-Automation.md) | Proposed: automatic tests with the command line program, an MCP server in the app, and querying several running apps |
 | [Pistachio-Profiles](Pistachio-Profiles.md) | The printer, toolhead, filament and print profiles, the profile of each project, and the adapter that slices with a Prusa profile and our settings as overrides. Proposed: the full profile model, starting with a single toolhead |
 | [Pistachio-ABTesting](Pistachio-ABTesting.md) | The plugin that slices a plate with Pistachio and with PrusaSlicer and compares the two. Proposed: showing the results in the app |
@@ -34,12 +34,14 @@ The first goal is small on purpose: a simple planar 3D slicer inside a solid cor
 | [AI rules](../ai_rules.md) | Rules for AI tools working on this code |
 | [README](../README.md) | How to build and run |
 
-Not written yet:
+Documents for [what comes next](#what-comes-next):
 
-| Document | Will cover |
+| Document | Covers |
 | --- | --- |
-| Pistachio-Library | STL files from git repositories, versions and duplicates |
-| Pistachio-Toolpath | The toolpath format shared by every slicer and the viewer. The G-code reader and the viewer are in [Pistachio-Core](Pistachio-Core.md#g-code-in-the-3d-view) |
+| [Pistachio-Library](Pistachio-Library.md) | Proposed: CAD files from several git repositories and their folders, in place of the one STL folder |
+| [Pistachio-Twin](Pistachio-Twin.md) | Proposed: a digital twin of the user's real printer with OpenUSD, its mods, and the printer profile made from it |
+| [Pistachio-Manifold](Pistachio-Manifold.md) | Proposed: the plugin that slices with Manifold, its settings next to ours, and what is missing |
+| [Pistachio-Toolpath](Pistachio-Toolpath.md) | Proposed: what the G-code reader and viewer need for 5-axis G-code. How they work today is in [Pistachio-Core](Pistachio-Core.md#g-code-in-the-3d-view) |
 
 A separate Pistachio-Prusa document is no longer planned. The PrusaSlicer plugin is covered in [Pistachio-Profiles](Pistachio-Profiles.md#the-prusa-adapter).
 
@@ -115,6 +117,26 @@ Which slicer phases already carry over is in [Pistachio-Slicer](Pistachio-Slicer
 Automatic tests, an MCP server and a hub for several machines have their own order of work in [Pistachio-Automation](Pistachio-Automation.md#order-of-work). Where they fit in this list is not decided.
 
 Preparing parts early, tighter arranging and the extra build plate views also have their own order of work, in [Pistachio-Slicer](Pistachio-Slicer.md#preparing-parts-early). Where they fit in this list is not decided.
+
+## What comes next
+
+**From Dave, 2 January 2027.** The first two are to be documented and built now. For the others, only the design and what is missing are written down. The order of the table is not an order of work.
+
+| What | Why | State | Where |
+| --- | --- | --- | --- |
+| **New Workspace** in the File menu | To start an empty workspace from the menu | To build | [Pistachio-Core](Pistachio-Core.md) |
+| **3MF files**, opened like STL and STEP files | The third format that CAD projects come in | To build | [Pistachio-Core](Pistachio-Core.md) |
+| **Git repositories** | Projects can be cloned quickly, with their STEP, 3MF and STL files. Several repositories and their folders replace the **STL Files** setting, which was a short cut | Design only | [Pistachio-Library](Pistachio-Library.md) |
+| **Digital twin** with OpenUSD | Large STEP files hold a whole printer or toolhead, and are the source of truth for its STL files. The twin is the user's actual printer with its mods, such as a StealthChanger shuttle, toolhead docks or an AMS, and the printer profile follows from it | Design only | [Pistachio-Twin](Pistachio-Twin.md) |
+| **Manifold** plugin | [Manifold](https://github.com/andrewmcgr/manifold) is a slicer for planar, non-planar and 5-axis printing. A plugin calls its command line tool, `manifold-frontend`, and its settings are mapped to our profiles | Design only | [Pistachio-Manifold](Pistachio-Manifold.md) |
+| **5-axis G-code** in the 3D view | To show what Manifold makes | Design only | [Pistachio-Toolpath](Pistachio-Toolpath.md) |
+
+How they depend on each other (**proposed**):
+
+- The twin needs the repositories, because that is where the CAD files of a printer and its mods come from.
+- The Manifold plugin can start with planar G-code. Its 5-axis results can't be checked on screen until the viewer can show them.
+
+Our own slicing keeps its order: CoreXY with a single toolhead comes first, and tilting comes later (**from Dave**). **Proposed:** the Manifold plugin does not change that.
 
 ## Open questions
 
