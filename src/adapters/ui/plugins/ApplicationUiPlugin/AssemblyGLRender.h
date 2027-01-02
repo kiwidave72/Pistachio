@@ -4,9 +4,11 @@
 #include "adapters/rendering/MeshBuffers.h"
 #include "domain/ModelCache.h"
 #include "ports/IAssemblyService.h"
+#include "ports/IMeshLodService.h"
 
 #include <glad/glad.h>
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -43,6 +45,10 @@ public:
     // The color for AssemblyFile::color, unless the colors of the CAD files are shown.
     static glm::vec3 fileColor(int color);
 
+    // Draws with fewer triangles while the camera moves, and where the difference is too
+    // small to see. Without it, always with all of them.
+    void setMeshLodService(ports::IMeshLodService* service) { m_meshLod = service; }
+
     bool* cadColors() { return &m_cadColors; }
     // Leaves out what is between the camera and the toolhead, such as the door. With a
     // mod that is screwed to a beam only what is on the outside of the frame, to see
@@ -75,6 +81,11 @@ private:
 
     void ensureGl();
     void ensureFramebuffer(uint32_t width, uint32_t height);
+    // Is the camera moving, or so far away that fewer triangles look the same?
+    bool canBeSimple(const CameraState& camera, uint32_t height);
+    // Puts the files on the graphics card, the simplified ones if `isSimple` and they
+    // are ready. Says how many of those there are.
+    int chooseMeshes(const ports::Assembly* assembly, bool isSimple);
     void drawFile(const ports::Assembly& assembly, int file, const CameraState& camera) const;
     void drawSelected(const ports::Assembly& assembly) const;
     static glm::mat4 printerToWorld(const ports::Assembly& assembly);   // from the coordinates of its file
@@ -93,10 +104,16 @@ private:
         uint32_t width = 0, height = 0;
         CameraState camera{};
         bool cadColors = false, lookInside = false;
+        int simplified = 0;   // how many of the files
         std::optional<PartId> selected;
     };
+    static bool isSameCamera(const CameraState& a, const CameraState& b);
     bool isSamePicture(const Picture& picture) const;
     Picture m_picture;
+
+    ports::IMeshLodService* m_meshLod = nullptr;
+    std::optional<CameraState> m_lastCamera;
+    std::chrono::steady_clock::time_point m_cameraMovedAt{};
 
     mutable domain::v1::BoundingBox m_toolheadBounds;
     mutable int m_toolheadBoundsVersion = -1;
@@ -106,8 +123,17 @@ private:
     mutable std::vector<domain::v1::BoundingBox> m_partBoxes;
 
     // Kept as long as the files are shown, by their place in Assembly::files.
-    std::vector<std::shared_ptr<const MeshBuffers>> m_buffers;
-    std::vector<std::shared_ptr<domain::v1::Mesh>> m_meshes;
+    struct FileMeshes
+    {
+        // Made when they are drawn for the first time.
+        std::shared_ptr<domain::v1::Mesh> original, simplified;
+        std::shared_ptr<const MeshBuffers> originalBuffers, simplifiedBuffers;
+        bool isSimple = false;   // in this picture
+
+        const domain::v1::Mesh& mesh() const { return isSimple ? *simplified : *original; }
+        const MeshBuffers& buffers() const { return isSimple ? *simplifiedBuffers : *originalBuffers; }
+    };
+    std::vector<FileMeshes> m_files;
 
     bool m_glInitialized = false;
     GLuint m_shader = 0;

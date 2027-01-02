@@ -454,6 +454,7 @@ In the all-plates view, parts that are small on screen are drawn with a **simpli
 
 - **Making them:** `ports::IMeshLodService`, in `pistachio_application`, simplifies each mesh once, on its own thread, the first time the all-plates view needs it. All copies of a part share the result. Until it is ready, the original is drawn. `MeshSimplifier` does the work with the meshoptimizer library. The surface may move by about 0.25 mm (`k_maxError`). That is an estimate by the library: in tests it was up to twice as much in a few places.
 - **Choosing:** `SimplifiedParts` (`src/adapters/rendering`) decides for each part and frame. A part is drawn simplified while those 0.25 mm are less than half a pixel on screen, so zooming in brings the original back. The black edge lines and the mirrored parts follow the same choice.
+- **In the assembly view**, `AssemblyGLRender` uses the same service while the camera moves, and from far away. See [Mating](Pistachio-Mating.md#in-the-app).
 - **Only for drawing:** slicing, the one-plate view, and clicking on parts always use the original. The simplified meshes are never put in the `ModelCache`, so the slicer cannot pick one up.
 - **Only in memory:** nothing is saved to disk. A simplified mesh is dropped when its original is no longer loaded.
 

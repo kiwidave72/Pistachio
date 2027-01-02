@@ -468,6 +468,7 @@ Shapes can show that something fits. They can't say that it should replace what 
 
 - **Getting there:** the buttons **Plates**, **Toolpath** and **Assembly** at the top of the 3D view, the same three in the **Views** menu, or Ctrl+1, Ctrl+2 and Ctrl+3. Every view keeps what it was showing. See [Switching views](Pistachio-Core.md#switching-between-one-plate-and-all-plates).
 - **The printer** is a STEP file, or a ZIP file with one in it. It is picked from a list of such files in the [library](Pistachio-Library.md), or with **Browse...**. Pistachio remembers it, and opens it again the next time that the assembly view is opened.
+- **The panel is a list, without pictures.** A wall of pictures, where pointing at one showed that part on the printer (version 4C of nine drawn layouts), was built and taken out again on the same day (**from Dave**, 2 January 2027: it was too graphics intensive, so "Back to the list"). Pointing drew the whole printer about 40 times.
 - **The list of combinations** (**from Dave**) fills by itself once the printer is open, with everything in the library that fits. It has one line for each way to connect, under the name of the toolhead's repository. Clicking a line shows that toolhead on the printer, in place of the one before. The first line brings back the toolhead from the printer's own file.
 - **The line that is shown** also gives the files that it is made of, the reasons and doubts, how much higher or lower the nozzle is than the toolhead in the printer's file, and which parts may touch the rail or frame.
 - **Mods for the printer** and **Mods for this toolhead** are lists with tickboxes, by kind: skirts, top hats, doors and panels, extruders, hot end mounts and more. Any number can be shown at the same time. Ticking one takes off another that is in the same place. Those for the printer stay when another toolhead is picked, and a mod for a toolhead is only listed with that toolhead.
@@ -482,6 +483,8 @@ Shapes can show that something fits. They can't say that it should replace what 
 - **Look in** has a tickbox for each repository or folder with parts in it (**from Dave**), and the number of those files. Pistachio remembers what is not ticked. A change starts the search again, also while it is busy, and what was read is kept.
 
 The first time takes minutes for the printer, because a whole printer has to be read twice: once for its triangles, and once for its holes and pins. Both are kept on disk. **Stop** ends the search after the file that it is reading, and the next search goes on from there. The time that is left is an estimate from the size of the files that are not read yet.
+
+**Drawing with fewer triangles.** A printer such as the Voron 2.4 has 3.3 million triangles, so the view draws nothing while it stays the same. While the camera moves, it uses the [simplified meshes](Pistachio-Core.md#simplified-parts-level-of-detail), which for that printer have 425,000. All triangles are drawn once, 0.2 seconds after the camera has stopped. From far away that is not needed, because the difference is less than half a pixel. Clicking on parts always uses the original.
 
 **Proposed, not built:**
 

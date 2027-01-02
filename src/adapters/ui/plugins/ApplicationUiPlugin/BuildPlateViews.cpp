@@ -166,6 +166,7 @@ void BuildPlateViews::update()
     m_multiPlateScene->sceneLayout().setBuildHeight(buildHeight);
     m_editableScene->sceneLayout().setBuildVolumeShown(m_buildVolumeShown);
     m_multiPlateScene->sceneLayout().setBuildVolumeShown(m_buildVolumeShown);
+    m_assemblyScene->setMeshLodService(m_ctx.meshLod());
     m_multiPlateScene->setLightweight(isOptimizationOn(*m_ctx.config, k_lightweightKey));
     m_multiPlateScene->setMeshLodService(
         isOptimizationOn(*m_ctx.config, k_simplifiedPartsKey) ? m_ctx.meshLod() : nullptr);

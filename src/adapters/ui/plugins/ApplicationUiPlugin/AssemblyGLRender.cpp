@@ -33,6 +33,9 @@ namespace {
     constexpr float k_inFrontOfToolhead = 5.0f;   // mm that stay when looking inside
     constexpr float k_onFrame = 0.5f;             // mm, panels can be a little into it
 
+    constexpr float k_maxErrorPixels = 0.5f;      // with fewer triangles, for a view that stands still
+    constexpr std::chrono::milliseconds k_cameraRest(200);   // before all triangles are drawn
+
     GLuint compile(GLenum type, const char* source)
     {
         const GLuint shader = glCreateShader(type);
@@ -155,14 +158,51 @@ void AssemblyGLRender::ensureFramebuffer(uint32_t width, uint32_t height)
     m_fboHeight = height;
 }
 
+bool AssemblyGLRender::isSameCamera(const CameraState& a, const CameraState& b)
+{
+    return a.target == b.target && a.distance == b.distance && a.yaw == b.yaw && a.pitch == b.pitch
+        && a.centerShiftX == b.centerShiftX && a.axisMode == b.axisMode;
+}
+
 bool AssemblyGLRender::isSamePicture(const Picture& picture) const
 {
-    const CameraState &a = picture.camera, &b = m_picture.camera;
     return picture.version == m_picture.version && picture.width == m_picture.width && picture.height == m_picture.height
         && picture.cadColors == m_picture.cadColors && picture.lookInside == m_picture.lookInside
-        && picture.selected == m_picture.selected
-        && a.target == b.target && a.distance == b.distance && a.yaw == b.yaw && a.pitch == b.pitch
-        && a.centerShiftX == b.centerShiftX && a.axisMode == b.axisMode;
+        && picture.selected == m_picture.selected && picture.simplified == m_picture.simplified
+        && isSameCamera(picture.camera, m_picture.camera);
+}
+
+bool AssemblyGLRender::canBeSimple(const CameraState& camera, uint32_t height)
+{
+    const auto now = std::chrono::steady_clock::now();
+    if (m_lastCamera && !isSameCamera(camera, *m_lastCamera)) m_cameraMovedAt = now;
+    m_lastCamera = camera;
+    if (now - m_cameraMovedAt < k_cameraRest) return true;
+
+    // Parts can be closer than what the camera looks at, so for half that distance.
+    const float pixelsPerMm = height / (2.0f * std::tan(camera.fovYRadians * 0.5f) * camera.distance * 0.5f);
+    return ports::IMeshLodService::k_maxError * pixelsPerMm <= k_maxErrorPixels;
+}
+
+int AssemblyGLRender::chooseMeshes(const Assembly* assembly, bool isSimple)
+{
+    const size_t count = assembly ? assembly->files.size() : 0;
+    std::vector<FileMeshes> files(count);
+    int simplified = 0;
+    for (size_t i = 0; i < count; ++i)
+    {
+        FileMeshes& file = files[i];
+        const auto& mesh = assembly->files[i].mesh;
+        // What is on the graphics card already stays there.
+        for (const FileMeshes& known : m_files)
+            if (known.original == mesh) { file = known; break; }
+        file.original = mesh;
+        if (!file.simplified && m_meshLod) file.simplified = m_meshLod->simplified(mesh);
+        file.isSimple = isSimple && file.simplified && file.simplified != mesh;
+        if (file.isSimple) ++simplified;
+    }
+    m_files = std::move(files);
+    return simplified;
 }
 
 void AssemblyGLRender::render(uint32_t width, uint32_t height, const CameraState& shared, const ViewportRenderContext&)
@@ -175,23 +215,21 @@ void AssemblyGLRender::render(uint32_t width, uint32_t height, const CameraState
     const int count = assembly ? static_cast<int>(assembly->files.size()) : 0;
     // The numbers mean other parts once the files are others.
     if (assembly && assembly->version != m_picture.version && m_selected
-        && (m_selected->file >= count || m_selected->file >= (int)m_meshes.size()
-            || assembly->files[m_selected->file].mesh != m_meshes[m_selected->file]))
+        && (m_selected->file >= count || m_selected->file >= (int)m_files.size()
+            || assembly->files[m_selected->file].mesh != m_files[m_selected->file].original))
         m_selected.reset();
 
-    const Picture picture{ assembly ? assembly->version : 0, width, height, shared, m_cadColors, m_lookInside, m_selected };
+    const int simplified = chooseMeshes(assembly, canBeSimple(shared, height));
+    const Picture picture{ assembly ? assembly->version : 0, width, height, shared, m_cadColors, m_lookInside, simplified, m_selected };
     if (m_fbo && isSamePicture(picture)) return;
     m_picture = picture;
     ensureFramebuffer(width, height);
 
-    std::vector<std::shared_ptr<const MeshBuffers>> buffers;
-    m_meshes.clear();
-    for (int i = 0; i < count; ++i)
+    for (FileMeshes& file : m_files)
     {
-        m_meshes.push_back(assembly->files[i].mesh);
-        buffers.push_back(MeshBuffers::shared(m_meshes.back()));
+        auto& buffers = file.isSimple ? file.simplifiedBuffers : file.originalBuffers;
+        if (!buffers) buffers = MeshBuffers::shared(file.isSimple ? file.simplified : file.original);
     }
-    m_buffers = std::move(buffers);   // keeps those that are in both
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     glViewport(0, 0, (GLsizei)width, (GLsizei)height);
@@ -232,8 +270,8 @@ void AssemblyGLRender::drawFile(const Assembly& assembly, int file, const Camera
     const auto& shown = assembly.files[file];
     glUniformMatrix4fv(glGetUniformLocation(m_shader, "uModel"), 1, GL_FALSE, glm::value_ptr(toWorld(assembly, file)));
     glUniform3fv(glGetUniformLocation(m_shader, "uBaseColor"), 1, glm::value_ptr(fileColor(shown.color)));
-    glUniform1f(glGetUniformLocation(m_shader, "uMeshColors"), m_cadColors && m_buffers[file]->hasColors() ? 1.0f : 0.0f);
-    m_buffers[file]->draw(domain::v1::visibleRanges(*shown.mesh, hiddenParts(assembly, file, camera)));
+    glUniform1f(glGetUniformLocation(m_shader, "uMeshColors"), m_cadColors && m_files[file].buffers().hasColors() ? 1.0f : 0.0f);
+    m_files[file].buffers().draw(domain::v1::visibleRanges(m_files[file].mesh(), hiddenParts(assembly, file, camera)));
 }
 
 // Over the same part that is there already, and over others in the same place: a file
@@ -252,7 +290,7 @@ void AssemblyGLRender::drawSelected(const Assembly& assembly) const
     glDepthFunc(GL_LEQUAL);
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(-1.0f, -4.0f);
-    m_buffers[m_selected->file]->draw(domain::v1::visibleRanges(*file.mesh, hidden, m_selected->part));
+    m_files[m_selected->file].buffers().draw(domain::v1::visibleRanges(m_files[m_selected->file].mesh(), hidden, m_selected->part));
     glDisable(GL_POLYGON_OFFSET_FILL);
     glDepthFunc(GL_LESS);
 }
