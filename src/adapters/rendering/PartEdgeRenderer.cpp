@@ -186,7 +186,8 @@ void PartEdgeRenderer::begin(uint32_t width, uint32_t height)
 }
 
 void PartEdgeRenderer::draw(const std::shared_ptr<domain::v1::Mesh>& mesh, const glm::mat4& modelMatrix,
-    const domain::v1::RenderCameraContext& cameraContext, float opacity, const std::set<int>& hiddenParts)
+    const domain::v1::RenderCameraContext& cameraContext, float opacity, const std::set<int>& hiddenParts,
+    int nestedPart)
 {
     if (!m_program || !mesh || opacity <= 0.0f) return;
 
@@ -200,13 +201,13 @@ void PartEdgeRenderer::draw(const std::shared_ptr<domain::v1::Mesh>& mesh, const
     glUniform4f(m_uColor, kEdgeColor.r, kEdgeColor.g, kEdgeColor.b, opacity);
 
     glBindVertexArray(buffer.vao);
-    if (hiddenParts.empty())
+    if (hiddenParts.empty() && nestedPart < 0)
     {
         glDrawArraysInstanced(GL_TRIANGLES, 0, 6, buffer.edgeCount);
         return;
     }
     glBindBuffer(GL_ARRAY_BUFFER, buffer.vbo);
-    for (const auto& range : domain::v1::visibleRanges(mesh->parts, buffer.partRanges, (uint32_t)buffer.edgeCount, hiddenParts))
+    for (const auto& range : domain::v1::visibleRanges(mesh->parts, buffer.partRanges, (uint32_t)buffer.edgeCount, hiddenParts, nestedPart))
     {
         startAtEdge(range.first);
         glDrawArraysInstanced(GL_TRIANGLES, 0, 6, (GLsizei)range.count);

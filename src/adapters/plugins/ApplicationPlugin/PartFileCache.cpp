@@ -34,26 +34,26 @@ namespace {
 
     using Triangle = std::array<glm::dvec3, 3>;
 
+    // From the part's own coordinates to those of the file, both in mm.
+    glm::dmat4 placementOf(const Mesh& mesh, int part)
+    {
+        if (part == ports::IPartFileCache::k_wholeObject) return glm::dmat4(1.0);
+        // Flattened by the file. Then it stays in the coordinates of the file.
+        const double scale = glm::determinant(glm::dmat3(mesh.parts[part].placement));
+        if (!std::isfinite(scale) || std::abs(scale) <= 1e-9) return glm::dmat4(1.0);
+        return mesh.parts[part].placement;
+    }
+
     // A part, or what is left of it without the parts in it, in its own coordinates.
     class Shape
     {
     public:
         Shape(const Mesh& mesh, int part, int nested, std::vector<IndexRange> ranges)
             : part(part), nested(nested), m_mesh(&mesh), m_ranges(std::move(ranges))
+            , m_toOwn(glm::inverse(placementOf(mesh, part)))
+            , m_isMirrored(glm::determinant(glm::dmat3(m_toOwn)) < 0.0)
         {
             for (const IndexRange& range : m_ranges) triangleCount += range.count / 3;
-
-            if (part != ports::IPartFileCache::k_wholeObject)
-            {
-                const double scale = glm::determinant(glm::dmat3(mesh.parts[part].placement));
-                // Flattened by the file. Then it stays in the coordinates of the file.
-                if (std::isfinite(scale) && std::abs(scale) > 1e-9)
-                {
-                    placement = mesh.parts[part].placement;
-                    m_toOwn = glm::inverse(placement);
-                    m_isMirrored = scale < 0.0;
-                }
-            }
 
             forEachTriangle([&](const Triangle& triangle)
                 {
@@ -90,7 +90,6 @@ namespace {
         uint32_t triangleCount = 0;
         double area = 0.0;
         double volume = 0.0;
-        glm::dmat4 placement{ 1.0 };   // from its own coordinates to those of the file
 
     private:
         const Mesh* m_mesh;
@@ -300,17 +299,17 @@ namespace {
         return { vector.x, vector.y, vector.z };
     }
 
-    // Without the name of its file.
-    nlohmann::json describe(const Mesh& mesh, const Shape& shape, const std::string& objectName)
+    // Without the name of its file. `nested` is how many of the parts in it are included.
+    nlohmann::json describe(const Mesh& mesh, int part, int nested, const std::string& objectName)
     {
-        const bool isWhole = shape.part == ports::IPartFileCache::k_wholeObject;
+        const bool isWhole = part == ports::IPartFileCache::k_wholeObject;
         std::vector<std::string> around;   // from the outside in
-        for (int i = isWhole ? -1 : mesh.parts[shape.part].parent; i >= 0; i = mesh.parts[i].parent)
+        for (int i = isWhole ? -1 : mesh.parts[part].parent; i >= 0; i = mesh.parts[i].parent)
             around.insert(around.begin(), mesh.parts[i].name);
 
-        const glm::dmat4& placement = shape.placement;
-        return { { "name", isWhole ? objectName : mesh.parts[shape.part].name }, { "in", around },
-            { "nestedParts", shape.nested }, { "position", toJson(placement[3]) },
+        const glm::dmat4 placement = placementOf(mesh, part);
+        return { { "name", isWhole ? objectName : mesh.parts[part].name }, { "in", around },
+            { "nestedParts", nested }, { "position", toJson(placement[3]) },
             { "axes", { toJson(placement[0]), toJson(placement[1]), toJson(placement[2]) } } };
     }
 
@@ -386,7 +385,7 @@ ports::ExtractResult PartFileCache::extract(const std::string& modelHash, int ne
         std::map<size_t, size_t> originals;
         for (const size_t i : wanted)
         {
-            extracted.push_back(describe(*mesh, shapes[i], objectName));
+            extracted.push_back(describe(*mesh, shapes[i].part, shapes[i].nested, objectName));
             originals[i] = firstSame(shapes, i);
             files[originals[i]];
         }
@@ -458,6 +457,10 @@ ports::ExtractResult PartFileCache::extract(const std::string& modelHash, int ne
         result.parts = static_cast<int>(wanted.size());
         result.files = static_cast<int>(fileNames.size());
         updateList(m_folder / (modelHash + ".json"), *model, objectName, extracted);
+        {
+            const std::lock_guard<std::mutex> extractedLock(m_extractedMutex);
+            m_extracted.erase(modelHash);
+        }
         printf("[PartFileCache] %s: %d part(s) in %d file(s), %d new\n", objectName.c_str(), result.parts, result.files,
             result.newFiles);
     }
@@ -467,4 +470,38 @@ ports::ExtractResult PartFileCache::extract(const std::string& modelHash, int ne
         printf("[PartFileCache] stopped: %s\n", error.what());
     }
     return result;
+}
+
+std::shared_ptr<const std::set<int>> PartFileCache::extractedParts(const std::string& modelHash)
+{
+    static const auto k_none = std::make_shared<const std::set<int>>();
+    const std::lock_guard<std::mutex> lock(m_extractedMutex);
+    if (const auto known = m_extracted.find(modelHash); known != m_extracted.end()) return known->second;
+
+    const auto model = m_models.getModel(modelHash);
+    if (!model || !model->mesh) return k_none;   // can be loaded later
+
+    // The list has no numbers, so look for each part in it.
+    std::set<nlohmann::json> listed;
+    std::map<std::string, bool> files;   // is it there?
+    for (nlohmann::json part : model->mesh->parts.empty() || m_folder.empty() ? nlohmann::json::array()
+        : readList(m_folder / (modelHash + ".json")))
+    {
+        if (!part.is_object() || !part.contains("file") || !part["file"].is_string()) continue;
+        const std::string name = part["file"].get<std::string>();
+        const auto [file, isNew] = files.try_emplace(name, false);
+        std::error_code error;
+        if (isNew) file->second = fs::exists(m_folder / name, error);
+        part.erase("file");
+        if (file->second) listed.insert(std::move(part));
+    }
+
+    auto extracted = std::make_shared<std::set<int>>();
+    const Mesh& mesh = *model->mesh;
+    const std::string objectName = fs::path(model->fileName).u8string();
+    for (int i = 0; !listed.empty() && i < static_cast<int>(mesh.parts.size()); ++i)
+        if (listed.count(describe(mesh, i, 0, objectName))
+            || (mesh.parts[i].nested > 0 && listed.count(describe(mesh, i, mesh.parts[i].nested, objectName))))
+            extracted->insert(i);
+    return m_extracted[modelHash] = std::move(extracted);
 }

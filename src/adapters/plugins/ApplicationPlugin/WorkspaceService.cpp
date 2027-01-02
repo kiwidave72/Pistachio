@@ -8,6 +8,7 @@
 #include "adapters/scanning/FolderScanner.h"
 #include "core/GuidUtils.h"
 #include "core/PathEncoding.h"
+#include "domain/MeshPieces.h"
 #include "ports/ProjectProfiles.h"
 
 #include <nlohmann/json.hpp>
@@ -515,19 +516,41 @@ ports::ArrangeResult WorkspaceService::arrange(domain::v1::WorkspaceStore& store
     return result;
 }
 
+void WorkspaceService::moveComponent(domain::v1::ModelInstance& instance, int component, glm::vec2 position) const
+{
+    const auto model = m_cache.getModel(instance.modelHash);
+    if (!model || !model->mesh || component >= static_cast<int>(model->mesh->parts.size())) return;
+
+    // Without the distance that the components around it were moved.
+    glm::vec2 offset = position - glm::vec2(instance.transform.position);
+    const auto& parts = model->mesh->parts;
+    for (int around = parts[component].parent; around >= 0; around = parts[around].parent)
+        if (const auto moved = instance.movedParts.find(around); moved != instance.movedParts.end()) offset -= moved->second;
+
+    constexpr float k_rounding = 0.0005f;   // mm
+    if (glm::length(offset) < k_rounding) instance.movedParts.erase(component);
+    else                                  instance.movedParts[component] = offset;
+}
+
 void WorkspaceService::moveParts(domain::v1::WorkspaceStore& store, const std::vector<ports::PartMove>& moves)
 {
     store.commit([&](domain::v1::Workspace& ws)
         {
             for (const ports::PartMove& move : moves)
             {
+                const auto [instanceId, component] = domain::v1::splitComponentId(move.instanceId);
                 auto* target = findBuildPlate(ws, move.buildPlateId).plate;
-                auto* source = findPlateOfPart(ws, move.instanceId);
+                auto* source = findPlateOfPart(ws, instanceId);
                 if (!target || !source) continue;
 
                 auto& parts = source->modelInstances;
                 const auto part = std::find_if(parts.begin(), parts.end(),
-                    [&](const auto& instance) { return instance && instance->id == move.instanceId; });
+                    [&, id = instanceId](const auto& instance) { return instance && instance->id == id; });
+                if (component >= 0)
+                {
+                    if (source == target) moveComponent(**part, component, move.position);
+                    continue;
+                }
                 (*part)->transform.position.x = move.position.x;
                 (*part)->transform.position.y = move.position.y;
                 if (source == target) continue;

@@ -275,7 +275,7 @@ When a repository is updated, only mates whose file changed are checked again. I
 | --- | --- | --- |
 | [STEP reader](Pistachio-STEP.md#opening-step-files) | The place of each nested part is built, as `MeshPart::placement`. [Extracting](Pistachio-Library.md#extracting-nested-parts) also finds the same shape in one file | The same shape in two different files, where rounding can differ |
 | Faces | Only triangles are kept | Flat faces and cylinders with position, axis and radius. This is [step 2 of the curves plan](Pistachio-STEP.md#steps), so it is needed twice |
-| Nested parts | Can be hidden, not moved | Move a group of them together. Can stay inside the assembly view |
+| Nested parts | Can be hidden. [Components](Pistachio-Core.md#components) can be moved one by one | Move a group of them together. Can stay inside the assembly view |
 | `Transform` | Three angles in degrees, and floats | A quaternion in double precision for mates |
 | Identity of a part | Hash of the file, or its path | [Repository, path and commit](Pistachio-Library.md#knowing-that-it-is-the-same-part-proposed), and the path inside the file |
 | Zip files | Not read | The Voron 2.4 and the AntHead assembly only come as STEP files in zip files |

@@ -164,23 +164,15 @@ public:
                 continue;
             }
 
-            auto rm = std::make_shared<RenderModel>();
-            if (!rm->create(model, m_instanceOffset))
+            const auto components = m_componentSource ? m_componentSource(instance->modelHash) : nullptr;
+            if (!m_parts.add(*instance, model, components ? *components : std::set<int>{}, m_standardStrategy,
+                m_instanceOffset, m_selectedIds, kSelectedPartColor))
             {
                 skippedCreateFailed++;
                 printf("[EditableSceneLayout]   instance %s: RenderModel::create() failed for model %s\n",
                     instance->id.c_str(), model->Id.c_str());
                 continue;
             }
-            rm->instanceId = instance->id;
-            rm->hiddenParts = instance->hiddenParts;
-
-            auto anim = std::make_shared<AnimatedModel>(rm, m_standardStrategy,
-                std::make_unique<core::CubicEasedTransition>(), std::make_unique<core::CubicEasedTransition>());
-            anim->setImmediateTransform(instance->transform);
-            const bool selected = m_selectedIds.count(instance->id) > 0;
-            anim->setImmediateColor(selected ? kSelectedPartColor : instance->color, selected);
-            m_parts.add(*instance, *model->mesh, anim);
             added++;
 
             printf("[EditableSceneLayout]   instance %s: added (local pos=%.2f,%.2f,%.2f mesh verts=%zu)\n",
@@ -192,6 +184,9 @@ public:
             added, skippedNullInstance, skippedNoModel, skippedNoMesh, skippedCreateFailed);
     }
 
+    // Which nested parts can be selected and moved on their own.
+    void setComponentSource(ComponentSource source) { m_componentSource = std::move(source); }
+
     // Tints the parts whose instance ids are in `ids`. Cheap to call every
     // frame: does nothing unless the selection has changed.
     void setSelectedInstances(const std::unordered_set<std::string>& ids)
@@ -201,7 +196,7 @@ public:
 
         for (auto& part : m_parts)
         {
-            const bool selected = ids.count(part.id) > 0;
+            const bool selected = part.isIn(ids);
             part.model->animateColorTo(selected ? kSelectedPartColor : part.color, 0.15f, selected);
         }
     }
@@ -324,6 +319,7 @@ private:
     AxisArrows m_axisArrows;
     PlacedParts m_parts;
     std::unordered_set<std::string> m_selectedIds;
+    ComponentSource m_componentSource;
 
     // See the long comment in setActiveBuildPlate() -- these are
     // deliberately different values for different reasons, not the same

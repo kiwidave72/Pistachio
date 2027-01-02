@@ -332,6 +332,7 @@ void WorkspaceActions::extractParts(const std::string& modelHash, int nestedPart
                     + (result->files == 1 ? " file, " : " files, ") + std::to_string(result->newFiles) + " new";
                 if (!result->problem.empty()) text += "\nStopped: " + result->problem;
                 if (!result->folder.empty()) text += "\n" + result->folder;
+                m_views.refresh();   // what was extracted is a component now
                 showNotice(text);
             })
         .submit();

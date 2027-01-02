@@ -10,6 +10,8 @@
 // -----------------------------------------------------------------------
 
 #include <functional>
+#include <memory>
+#include <set>
 #include <string>
 
 namespace ports {
@@ -48,6 +50,11 @@ namespace ports {
         // Progress goes from 0 to 1.
         virtual ExtractResult extract(const std::string& modelHash, int nestedPart, ExtractAs as,
             const std::function<void(float)>& progress = {}) = 0;
+
+        // The parts of this model that were extracted, now or earlier, and still have
+        // their file. By their place in Mesh::parts. Never null. Quick enough to ask in
+        // every frame.
+        virtual std::shared_ptr<const std::set<int>> extractedParts(const std::string& modelHash) = 0;
     };
 
 } // namespace ports

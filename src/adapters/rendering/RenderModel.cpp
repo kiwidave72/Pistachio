@@ -84,7 +84,7 @@ bool RenderModel::raycastBoundsOnly(const glm::vec3& rayOrigin, const glm::vec3&
         return false;
     }
 
-    const auto& b = model->mesh->bounds;
+    const auto& b = bounds();
     glm::vec3 center = (b.max + b.min) * 0.5f;
     float radius = glm::length(b.max - b.min) * 0.5f;
 
@@ -170,7 +170,7 @@ glm::mat4 RenderModel::getBoundingBoxMatrix(const Transform& transform, glm::vec
     glm::mat4 modelMatrix = getModelMatrix(transform, layoutOffset, false);
     if (!model || !model->mesh) return modelMatrix;
 
-    const auto& bounds = model->mesh->bounds;
+    const auto& bounds = this->bounds();
 
     // BoundingBoxRenderer draws a unit (-0.5..0.5) cube — translate to the
     // mesh-space bounds center and scale to the bounds size so the cube
@@ -242,8 +242,8 @@ void RenderModel::draw(const IModelRenderStrategy& strategy, const RenderDrawSta
     glUniform1f(glGetUniformLocation(shader, "uMeshColors"), buffers->hasColors() ? 1.0f - drawState.tint : 0.0f);
 
     const MeshBuffers& drawn = simplified ? simplified->buffers : *buffers;
-    if (hiddenParts.empty()) drawn.draw();
-    else drawn.draw(domain::v1::visibleRanges(simplified ? *simplified->mesh : *model->mesh, hiddenParts));
+    if (hiddenParts.empty() && nestedPart < 0) drawn.draw();
+    else drawn.draw(domain::v1::visibleRanges(simplified ? *simplified->mesh : *model->mesh, hiddenParts, nestedPart));
 }
 
 // -----------------------------------------------------------------------
@@ -287,7 +287,7 @@ bool RenderModel::raycast(const glm::vec3& rayOrigin, const glm::vec3& rayDirect
     uint32_t closestTriangle = 0;
     glm::vec3 closestNormal(0.0f);
 
-    for (const auto& range : domain::v1::visibleRanges(mesh, hiddenParts))
+    for (const auto& range : domain::v1::visibleRanges(mesh, hiddenParts, nestedPart))
     for (size_t i = range.first / 3; i < (range.first + range.count) / 3; ++i)
     {
         const glm::vec3& l0 = mesh.vertices[mesh.indices[i * 3 + 0]].position;

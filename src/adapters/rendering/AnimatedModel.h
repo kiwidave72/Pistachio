@@ -60,7 +60,7 @@ public:
     {
         auto* rm = dynamic_cast<RenderModel*>(m_drawable.get());
         if (!rm || !rm->model || !rm->model->mesh) return true;
-        const auto& bounds = rm->model->mesh->bounds;
+        const auto& bounds = rm->bounds();
         return domain::v1::isBoxInView(cameraContext, m_strategy->computeModelMatrix(currentTransform(), center),
             bounds.min, bounds.max);
     }
@@ -78,7 +78,7 @@ public:
     {
         auto* rm = dynamic_cast<RenderModel*>(m_drawable.get());
         if (!rm || !rm->model) return;
-        edges.draw(rm->simplified ? rm->simplified->mesh : rm->model->mesh, m_strategy->computeModelMatrix(currentTransform(), center), cameraContext, m_ghostFactor, rm->hiddenParts);
+        edges.draw(rm->simplified ? rm->simplified->mesh : rm->model->mesh, m_strategy->computeModelMatrix(currentTransform(), center), cameraContext, m_ghostFactor, rm->hiddenParts, rm->nestedPart);
     }
 
     // Raycasts against the underlying RenderModel using this animated

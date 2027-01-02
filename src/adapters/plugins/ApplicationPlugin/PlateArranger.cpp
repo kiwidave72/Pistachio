@@ -2,6 +2,7 @@
 
 #include "adapters/plugins/ApplicationPlugin/MeshPlacement.h"
 #include "core/GuidUtils.h"
+#include "domain/MeshPieces.h"
 
 #include <glm/glm.hpp>
 
@@ -30,10 +31,14 @@ namespace {
         // and can be anywhere, to the middle of the footprint.
         glm::vec2 centerOffset{ 0.0f };
 
-        explicit Footprint(const Mesh& mesh)
+        // Components that were moved on their own stay with the rest of the part.
+        Footprint(const Mesh& mesh, const domain::v1::ModelInstance& part)
         {
-            const glm::vec2 min(mesh.bounds.min.x, mesh.bounds.min.y);
-            const glm::vec2 max(mesh.bounds.max.x, mesh.bounds.max.y);
+            const auto bounds = part.movedParts.empty() ? mesh.bounds
+                : domain::v1::boundsWithMoved(mesh, part.movedParts, -1,
+                    Transform{ glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(1.0f) });
+            const glm::vec2 min(bounds.min);
+            const glm::vec2 max(bounds.max);
             halfSize = (max - min) * 0.5f;
             centerOffset = (min + max) * 0.5f;
         }
@@ -132,16 +137,16 @@ namespace {
             const auto mesh = part ? meshOf(*part, cache) : nullptr;
             if (!mesh) continue;
 
-            const Footprint footprint(*mesh);
+            const Footprint footprint(*mesh, *part);
             const auto& position = part->transform.position;
             space.occupy(glm::vec2(position.x, position.y) + footprint.centerOffset, footprint.halfSize);
         }
         return space;
     }
 
-    void place(domain::v1::ModelInstance& part, const Mesh& mesh, glm::vec2 footprintCenter)
+    void place(domain::v1::ModelInstance& part, const Mesh& mesh, const Footprint& footprint, glm::vec2 footprintCenter)
     {
-        const glm::vec2 origin = footprintCenter - Footprint(mesh).centerOffset;
+        const glm::vec2 origin = footprintCenter - footprint.centerOffset;
         part.transform.position = glm::vec3(origin.x, origin.y, restingHeight(mesh));
     }
 
@@ -204,7 +209,7 @@ ports::ArrangeResult arrangeBuildPlate(domain::v1::Project& project, domain::v1:
         if (!instance) continue;
         Part part;
         part.mesh = meshOf(*instance, cache);
-        part.area = part.mesh ? Footprint(*part.mesh).area() : 0.0f;
+        part.area = part.mesh ? Footprint(*part.mesh, *instance).area() : 0.0f;
         part.instance = std::move(instance);
         parts.push_back(std::move(part));
     }
@@ -223,7 +228,7 @@ ports::ArrangeResult arrangeBuildPlate(domain::v1::Project& project, domain::v1:
             continue;
         }
 
-        const Footprint footprint(*part.mesh);
+        const Footprint footprint(*part.mesh, *part.instance);
 
         // Plates are only added in sizes the project already has, so another
         // one would not help a part that is too big for all of these.
@@ -233,7 +238,7 @@ ports::ArrangeResult arrangeBuildPlate(domain::v1::Project& project, domain::v1:
         {
             printf("[ARRANGE] FAILED to place \"%s\": it is bigger than the build plate.\n", name.c_str());
             const glm::vec2 bed = spaces.front().bedSize();
-            place(*part.instance, *part.mesh, parts.size() == 1 ? bed * 0.5f : bed + k_parkingOffset);
+            place(*part.instance, *part.mesh, footprint, parts.size() == 1 ? bed * 0.5f : bed + k_parkingOffset);
             plate.modelInstances.push_back(std::move(part.instance));
             result.tooBig.push_back(name);
             continue;
@@ -261,7 +266,7 @@ ports::ArrangeResult arrangeBuildPlate(domain::v1::Project& project, domain::v1:
         }
 
         target->occupy(*spot, footprint.halfSize);
-        place(*part.instance, *part.mesh, *spot);
+        place(*part.instance, *part.mesh, footprint, *spot);
         target->plate().modelInstances.push_back(std::move(part.instance));
         if (&target->plate() != &plate) ++result.movedToOtherPlates;
 
