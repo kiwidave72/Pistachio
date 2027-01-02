@@ -455,8 +455,10 @@ CameraState BuildPlateViews::fitCamera()
 {
     if (isAssemblyActive())
     {
-        return AssemblyGLRender::cameraFor(m_assemblyFocus == AssemblyFocus::Toolhead ? m_assemblyScene->toolheadBounds()
-            : m_assemblyScene->wholeBounds(), m_controller.camera().fovYRadians, m_aspect);
+        const float fovY = m_controller.camera().fovYRadians;
+        const int part = isAssemblyPartShown() ? m_assemblyPart : -1;
+        return m_zoomsToPart ? m_assemblyScene->cameraForPart(part, fovY, m_aspect)
+            : AssemblyGLRender::cameraFor(m_assemblyScene->wholeBounds(), fovY, m_aspect);
     }
     return isMultiPlateActive()
         ? m_multiPlateScene->computeOverviewCamera(m_controller.camera().fovYRadians, m_aspect)
@@ -549,46 +551,83 @@ void BuildPlateViews::leaveAssembly()
     m_controller.setCameraImmediate(camera);
 }
 
-void BuildPlateViews::focusAssembly(AssemblyFocus focus)
+// Not while its file is still being read.
+bool BuildPlateViews::isAssemblyPartShown() const
 {
-    if (!ready() || !isAssemblyActive() || m_ctx.assembly()->assembly().files.empty()) return;
-    m_assemblyFocus = focus;
-    m_controller.animateTo(fitCamera(), 0.6f);
+    return m_assemblyPart < 0 || m_ctx.assembly()->assembly().shownMods.count(m_assemblyPart) != 0;
+}
+
+void BuildPlateViews::showAssemblyPart(int mod)
+{
+    m_peek.reset();
+    m_zoomsToPart = true;
+    m_assemblyPart = mod;
+    m_hasToZoom = true;
+}
+
+void BuildPlateViews::showWholeAssembly()
+{
+    m_peek.reset();
+    m_zoomsToPart = false;
+    m_hasToZoom = true;
+}
+
+void BuildPlateViews::peekAtAssemblyPart(std::optional<int> mod)
+{
+    if (mod)
+    {
+        // From one toolhead to another the camera stays, to compare them.
+        if (mod == m_assemblyPart && m_zoomsToPart) return;
+        if (!m_peek) m_peek = Peek{ m_assemblyPart, m_zoomsToPart,
+            m_controller.isCameraAnimating() && m_assemblyGoal ? *m_assemblyGoal : m_controller.camera() };
+        m_zoomsToPart = true;
+        m_assemblyPart = *mod;
+        m_hasToZoom = true;
+        return;
+    }
+    if (!m_peek) return;
+    m_assemblyPart = m_peek->part;
+    m_zoomsToPart = m_peek->zoomsToPart;
+    m_hasToZoom = false;
+    m_isPeekOver = true;
+    zoomAssembly(m_peek->camera);
+    m_peek.reset();
+}
+
+void BuildPlateViews::zoomAssembly(const CameraState& camera)
+{
+    m_assemblyGoal = camera;
+    m_controller.animateTo(camera, 0.4f);
 }
 
 void BuildPlateViews::followAssembly()
 {
     if (!isAssemblyActive()) return;
     const ports::Assembly& assembly = m_ctx.assembly()->assembly();
-    const int shown = std::exchange(m_shownCombination, assembly.shown);
-    // Once. After that the camera stays, to compare them.
-    if (shown == ports::Assembly::k_asInFile && assembly.shown != shown && assembly.printer == m_shownPrinter
-        && m_assemblyFocus == AssemblyFocus::Printer)
-        focusAssembly(AssemblyFocus::Toolhead);
-
-    // Skirts and doors are in front of the toolhead, where looking inside leaves them
-    // out. It shows what is screwed to a beam.
-    std::set<std::string> mods;
-    bool hasNewOnPrinter = false, hasNewOutside = false;
-    for (const int shownMod : assembly.shownMods)
+    if (m_foundVersion != assembly.foundVersion)
     {
-        const auto& mod = assembly.found.mods[shownMod];
-        if (!mod.toolhead.empty() || mod.isOnToolheadNow) continue;
-        const std::string name = mod.file + "\n" + mod.part;
-        mods.insert(name);
-        if (m_shownMods.count(name)) continue;
-        hasNewOnPrinter = true;
-        hasNewOutside = hasNewOutside || !mod.seat;
+        // The numbers mean other mods.
+        m_foundVersion = assembly.foundVersion;
+        m_peek.reset();
+        m_assemblyPart = -1;
+        m_isPeekOver = true;
+        if (assembly.isOnlySaved) showWholeAssembly();   // a saved one was opened
     }
-    m_shownMods = std::move(mods);
-    if (hasNewOnPrinter && ((hasNewOutside && *m_assemblyScene->lookInside()) || m_assemblyFocus == AssemblyFocus::Toolhead))
+    const bool isShown = isAssemblyPartShown();
+    if (!isShown && assembly.work != ports::Assembly::Work::LoadingToolhead && !m_hasToZoom) m_assemblyPart = -1;   // taken off
+    // Skirts and doors are in front of the toolhead, where looking inside leaves them out.
+    // That stays so after such a mod is taken off, until the camera goes somewhere else.
+    if (isShown && m_assemblyPart >= 0) m_assemblyScene->setLooksAtOutside(AssemblyGLRender::isOutside(assembly.found.mods[m_assemblyPart]));
+    else if (m_hasToZoom || m_isPeekOver) m_assemblyScene->setLooksAtOutside(false);
+    m_isPeekOver = false;
+    if (m_hasToZoom && isShown && !assembly.files.empty())
     {
-        if (hasNewOutside) *m_assemblyScene->lookInside() = false;
-        focusAssembly(AssemblyFocus::Printer);
+        m_hasToZoom = false;
+        zoomAssembly(fitCamera());
     }
     if (assembly.files.empty() || assembly.printer == m_shownPrinter) return;
     m_shownPrinter = assembly.printer;
-    m_assemblyFocus = AssemblyFocus::Printer;
+    m_zoomsToPart = m_hasToZoom = false;
     m_controller.setCameraImmediate(fitCamera());
 }
 

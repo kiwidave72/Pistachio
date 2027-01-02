@@ -2,6 +2,8 @@
 
 #include "adapters/ui/IconsFontAwesome5.h"
 
+#include <imgui_internal.h>   // RenderTextEllipsis
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -19,6 +21,15 @@ namespace {
 
     const ImVec4 k_problemColor(1.0f, 0.55f, 0.45f, 1.0f);
     const ImVec4 k_doubtColor(1.0f, 0.78f, 0.35f, 1.0f);
+    const ImVec4 k_keptColor(0.18f, 0.53f, 1.0f, 1.0f);
+
+    constexpr float k_tileWidth = AssemblyPictures::k_width * 0.5f;
+    constexpr float k_pictureHeight = AssemblyPictures::k_height * 0.5f;
+    constexpr float k_tileGap = 10.0f;
+    constexpr float k_rowTitleWidth = 124.0f;
+    constexpr float k_minDetails = 230.0f, k_minView = 200.0f;
+    // Seconds. Passing over a picture on the way to another does not show it.
+    constexpr double k_pointDelay = 0.15;
 
     std::string stemOf(const std::string& path)
     {
@@ -42,6 +53,7 @@ namespace {
 
     void section(const char* title)
     {
+        ImGui::Spacing();
         ImGui::TextDisabled("%s", title);
         ImGui::Separator();
     }
@@ -90,32 +102,54 @@ namespace {
 
 }
 
-void AssemblyPanel::render(ImVec2 topLeft, float maxWidth, float height)
+float AssemblyPanel::detailsHeight(float height) const
 {
     const Assembly& assembly = m_ctx.assembly()->assembly();
-    if (!m_panel.begin(topLeft, maxWidth, height, "Assembly")) return;
-    ImGui::Separator();
+    if (assembly.files.empty() || height < k_minDetails + k_minView) return 0.0f;
+    return std::max(k_minDetails, height * 0.45f);
+}
 
-    const bool choosing = assembly.printer.empty() || m_isChoosing;
-    const auto& selected = m_views.assemblyScene()->selected();
-    const float below = !choosing && selected ? ImGui::GetTextLineHeightWithSpacing() * 2.0f + ImGui::GetFrameHeightWithSpacing() * 2.0f : 0.0f;
-    ImGui::BeginChild("##contents", ImVec2(0.0f, -below));
-    renderFile(assembly);
-    if (!assembly.problem.empty()) colored(k_problemColor, assembly.problem);
-    if (choosing)
+void AssemblyPanel::render(ImVec2 topLeft, float maxWidth, float height, ImVec2 detailsTopLeft, ImVec2 detailsSize)
+{
+    const Assembly& assembly = m_ctx.assembly()->assembly();
+    if (m_foundVersion != assembly.foundVersion)
     {
-        renderChoosePrinter(assembly);
+        // The numbers mean something else.
+        m_foundVersion = assembly.foundVersion;
+        m_lastMod = -1;
+        m_pointed.reset();
+        m_takenOff.reset();
     }
-    else
+    m_hovered.reset();
+    if (m_panel.begin(topLeft, maxWidth, height, "Assembly"))
     {
-        renderPrinter(assembly);
-        renderSources(assembly);
-        renderWork(assembly);
-        if (assembly.hasFound) renderCombinations(assembly);
+        ImGui::Separator();
+        if (assembly.printer.empty() || m_isChoosing)
+        {
+            ImGui::BeginChild("##contents");
+            renderFile(assembly);
+            if (!assembly.problem.empty()) colored(k_problemColor, assembly.problem);
+            renderChoosePrinter(assembly);
+            ImGui::EndChild();
+        }
+        else
+        {
+            renderPrinter(assembly);
+            if (!assembly.problem.empty()) colored(k_problemColor, assembly.problem);
+            renderWork(assembly);
+            ImGui::Separator();
+            ImGui::BeginChild("##contents");
+            if (assembly.hasFound) renderRows(assembly);
+            renderSources(assembly);
+            if (assembly.hasFound) renderOthers(assembly);
+            ImGui::EndChild();
+        }
+        m_panel.end();
+        followPointer();
+        if (detailsSize.y > 0.0f) renderDetails(assembly, detailsTopLeft, detailsSize);
+        m_pictures.update(*m_ctx.assembly());
     }
-    ImGui::EndChild();
-    if (below > 0.0f) renderSelected(assembly);
-    m_panel.end();
+    else followPointer();
 }
 
 // The JSON file that the assembly is saved in.
@@ -140,10 +174,10 @@ void AssemblyPanel::renderFile(const Assembly& assembly)
     }
     if (!assembly.savedFile.empty())
     {
-        wrappedDisabled(std::filesystem::u8path(assembly.savedFile).filename().u8string());
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", std::filesystem::u8path(assembly.savedFile).filename().u8string().c_str());
         tip(assembly.savedFile.c_str());
     }
-    ImGui::Spacing();
 }
 
 void AssemblyPanel::renderChoosePrinter(const Assembly& assembly)
@@ -196,19 +230,19 @@ void AssemblyPanel::renderChoosePrinter(const Assembly& assembly)
 
 void AssemblyPanel::renderPrinter(const Assembly& assembly)
 {
-    if (!*m_views.assemblyScene()->cadColors()) colorSquare(AssemblyGLRender::fileColor(0));
-    wrapped(stemOf(assembly.printer));
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(stemOf(assembly.printer).c_str());
     tip(assembly.printer.c_str());
-    if (ImGui::SmallButton("Change printer...")) m_isChoosing = true;
-    ImGui::Spacing();
-
-    if (ImGui::Button("Toolhead")) m_views.focusAssembly(BuildPlateViews::AssemblyFocus::Toolhead);
-    tip("Zoom in on the toolhead");
     ImGui::SameLine();
-    if (ImGui::Button("Whole printer")) m_views.focusAssembly(BuildPlateViews::AssemblyFocus::Printer);
-    ImGui::Checkbox("Look inside", m_views.assemblyScene()->lookInside());
-    tip("Leaves out what is in front of the toolhead, such as the door");
-    ImGui::Checkbox("Colors from the CAD files", m_views.assemblyScene()->cadColors());
+    if (ImGui::SmallButton("Change...")) m_isChoosing = true;
+    tip("Choose another printer");
+    ImGui::SameLine(0.0f, 24.0f);
+    renderFile(assembly);
+    // One line for all of these, or else the pictures would move under the pointer.
+    const std::string file = stemOf(assembly.workFile);
+    if (assembly.work == Assembly::Work::LoadingToolhead) ImGui::TextDisabled("Reading %s...", file.c_str());
+    else if (assembly.work == Assembly::Work::ReadingForPicture) ImGui::TextDisabled("Making a picture of %s...", file.c_str());
+    else if (assembly.hasFound) ImGui::TextDisabled("Point at a picture to see it on the printer. Click to keep it, and again to take it off.");
 }
 
 // Which repositories to look for toolheads in.
@@ -216,7 +250,7 @@ void AssemblyPanel::renderSources(const Assembly& assembly)
 {
     if (assembly.sources.empty()) return;
     const auto included = std::count_if(assembly.sources.begin(), assembly.sources.end(), [](const auto& source) { return source.isIncluded; });
-    ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+    ImGui::SetNextItemOpen(!assembly.hasFound, ImGuiCond_Once);
     if (!ImGui::TreeNode("##sources", "Look in (%d of %d)", (int)included, (int)assembly.sources.size())) return;
 
     std::string changed;
@@ -238,6 +272,7 @@ void AssemblyPanel::renderSources(const Assembly& assembly)
 
 void AssemblyPanel::renderWork(const Assembly& assembly)
 {
+    if (assembly.work == Assembly::Work::LoadingToolhead || assembly.work == Assembly::Work::ReadingForPicture) return;   // see renderPrinter()
     if (assembly.work == Assembly::Work::None)
     {
         if (!assembly.printer.empty() && !assembly.hasFound && !m_isChoosing && ImGui::Button("Find toolheads and mods"))
@@ -255,7 +290,6 @@ void AssemblyPanel::renderWork(const Assembly& assembly)
         ImGui::TextDisabled("Reading %s%s", file.c_str(), shownDots);
         ImGui::TextDisabled("A whole printer takes minutes the first time.");
         break;
-    case Assembly::Work::LoadingToolhead: ImGui::TextDisabled("Reading %s%s", file.c_str(), shownDots); break;
     case Assembly::Work::FindingToolheads:
         ImGui::TextDisabled("Finding toolheads and mods%s", shownDots);
         wrappedDisabled("Reads every file of the repositories that are ticked. That can take long the first time.");
@@ -266,40 +300,91 @@ void AssemblyPanel::renderWork(const Assembly& assembly)
     }
 }
 
-void AssemblyPanel::renderCombinations(const Assembly& assembly)
+std::vector<AssemblyPanel::Toolhead> AssemblyPanel::toolheads(const Assembly& assembly) const
 {
+    // By the name of the repository, in the order that they were found in, so the best is first.
+    std::vector<Toolhead> all;
     const auto& combinations = assembly.found.combinations;
-    ImGui::Spacing();
-    section(assembly.isOnlySaved ? "Toolhead in the saved file" : "Toolheads that fit");
-
-    ImGui::PushID("asInFile");
-    if (ImGui::RadioButton("The one in the printer's file", assembly.shown == Assembly::k_asInFile))
-        m_ctx.assembly()->show(Assembly::k_asInFile);
-    ImGui::PopID();
-
-    // Under the name of the toolhead. Both are in the order that they were found in,
-    // so the best is first.
-    std::vector<std::pair<std::string, std::vector<int>>> toolheads;
     for (int i = 0; i < static_cast<int>(combinations.size()); ++i)
     {
         const std::string name = m_ctx.assembly()->sourceName(combinations[i].mates.back().file);
-        auto known = std::find_if(toolheads.begin(), toolheads.end(), [&](const auto& toolhead) { return toolhead.first == name; });
-        if (known == toolheads.end()) known = toolheads.insert(known, { name, {} });
-        known->second.push_back(i);
+        auto known = std::find_if(all.begin(), all.end(), [&](const Toolhead& toolhead) { return toolhead.name == name; });
+        if (known == all.end()) known = all.insert(known, { name, {} });
+        known->combinations.push_back(i);
     }
-    for (const auto& [name, indices] : toolheads)
-    {
-        ImGui::Spacing();
-        ImGui::TextUnformatted(name.c_str());
-        ImGui::Indent(10.0f);
-        for (const int index : indices) renderCombination(assembly, index);
-        ImGui::Unindent(10.0f);
-    }
-    if (combinations.empty() && !assembly.isOnlySaved) wrapped("There is no toolhead in the ticked repositories that fits on this printer.");
-    renderMods(assembly);
-    ImGui::Spacing();
+    return all;
+}
 
-    if (assembly.work == Assembly::Work::None || !assembly.isOnlySaved)
+std::string AssemblyPanel::connectionName(const ComponentCombination& combination) const
+{
+    if (combination.mates.size() < 2) return "On the X rail";
+    const auto& holder = combination.mates[combination.mates.size() - 2];
+    const std::string source = m_ctx.assembly()->sourceName(holder.file), file = stemOf(holder.file);
+    return "On " + source + (source == file ? "" : ", " + file);
+}
+
+std::string AssemblyPanel::modName(const Assembly& assembly, int index) const
+{
+    const auto& mods = assembly.found.mods;
+    const ComponentMod& mod = mods[index];
+    std::string name = stemOf(mod.file);
+    // Downloads often have a folder for each size, with the same names in them.
+    if (std::any_of(mods.begin(), mods.end(), [&](const ComponentMod& other) { return other.file != mod.file && stemOf(other.file) == name; }))
+        name = std::filesystem::u8path(mod.file).parent_path().filename().u8string() + " / " + name;
+    // A file can have several in it.
+    if (!mod.leftOut.empty() && name.find(mod.part) == std::string::npos) name += ", " + mod.part;
+    return name;
+}
+
+// On its toolhead, and on that one's best place. Those for the printer are always shown
+// on the printer as it is, so that their pictures stay the same.
+ports::AssemblyPick AssemblyPanel::pictureOfMod(const Assembly& assembly, int mod) const
+{
+    const std::string& toolhead = assembly.found.mods[mod].toolhead;
+    const auto& combinations = assembly.found.combinations;
+    const auto best = std::find_if(combinations.begin(), combinations.end(), [&](const auto& c) { return c.mates.back().file == toolhead; });
+    return { toolhead.empty() || best == combinations.end() ? Assembly::k_asInFile : static_cast<int>(best - combinations.begin()), mod };
+}
+
+void AssemblyPanel::renderRows(const Assembly& assembly)
+{
+    std::vector<Tile> tiles;
+    for (const Toolhead& toolhead : toolheads(assembly))
+    {
+        const auto kept = std::find(toolhead.combinations.begin(), toolhead.combinations.end(), assembly.kept);
+        const int index = kept != toolhead.combinations.end() ? *kept : toolhead.combinations.front();
+        const auto [level, color] = confidenceText(assembly.found.combinations[index].confidence);
+        const size_t ways = toolhead.combinations.size();
+        tiles.push_back({ { index, -1 }, toolhead.name, ways > 1 ? std::string(level) + ", " + std::to_string(ways) + " ways" : level,
+            assembly.found.combinations[index].mates.back().file, color, kept != toolhead.combinations.end() });
+    }
+    tiles.push_back({ { Assembly::k_asInFile, -1 }, "In the printer's file", "what it has now", "The toolhead in the printer's file",
+        ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), assembly.kept == Assembly::k_asInFile });
+    renderRow("Toolhead", tiles);
+
+    // Those for the toolhead first. They are in the order of their kinds already.
+    const auto& mods = assembly.found.mods;
+    for (const bool isOnPrinter : { false, true })
+    {
+        std::vector<std::pair<std::string, std::vector<Tile>>> kinds;
+        for (int i = 0; i < static_cast<int>(mods.size()); ++i)
+        {
+            const ComponentMod& mod = mods[i];
+            if ((mod.toolhead.empty() && !mod.isOnToolheadNow) != isOnPrinter || !m_ctx.assembly()->isModAvailable(i)) continue;
+            if (kinds.empty() || kinds.back().first != mod.kind) kinds.push_back({ mod.kind, {} });
+            const auto [level, color] = confidenceText(mod.confidence);
+            kinds.back().second.push_back({ pictureOfMod(assembly, i), modName(assembly, i), level,
+                mod.file + "\nfrom " + m_ctx.assembly()->sourceName(mod.file), color, assembly.keptMods.count(i) != 0 });
+        }
+        ImGui::PushID(isOnPrinter);
+        for (const auto& [kind, tilesOfKind] : kinds) renderRow(kind.c_str(), tilesOfKind);
+        ImGui::PopID();
+    }
+    if (assembly.found.combinations.empty() && !assembly.isOnlySaved)
+        wrapped("There is no toolhead in the ticked repositories that fits on this printer.");
+
+    ImGui::Spacing();
+    if (assembly.work == Assembly::Work::None || assembly.work == Assembly::Work::ReadingForPicture || !assembly.isOnlySaved)
     {
         if (ImGui::SmallButton(assembly.isOnlySaved ? "Find what else fits" : "Look again")) m_ctx.assembly()->findToolheads();
         tip(assembly.isOnlySaved ? "Looks for other toolheads and mods in the ticked repositories" : "After you have added a repository or a folder");
@@ -307,113 +392,323 @@ void AssemblyPanel::renderCombinations(const Assembly& assembly)
     }
     if (ImGui::SmallButton("Repositories...")) m_openRepositories();
     tip("Add more toolheads and mods");
-
-    if (assembly.shown != Assembly::k_asInFile) renderReplaced(assembly);
-    renderOthers(assembly);
 }
 
-void AssemblyPanel::renderCombination(const Assembly& assembly, int index)
+void AssemblyPanel::renderRow(const char* title, const std::vector<Tile>& tiles)
 {
-    const ComponentCombination& combination = assembly.found.combinations[index];
-    std::string label = "on the X rail";
-    if (combination.mates.size() > 1)
+    ImGui::PushID(title);
+    const float left = ImGui::GetCursorPosX();
+    const float width = ImGui::GetContentRegionAvail().x - k_rowTitleWidth;
+    const int inLine = std::max(1, static_cast<int>((width + k_tileGap) / (k_tileWidth + k_tileGap)));
+    const bool isOpen = m_openRows.count(title) != 0;
+    const int count = static_cast<int>(tiles.size());
+
+    // What was picked is always shown.
+    std::vector<const Tile*> shown;
+    for (const Tile& tile : tiles) shown.push_back(&tile);
+    if (!isOpen && count > inLine)
     {
-        const auto& holder = combination.mates[combination.mates.size() - 2];
-        label = "on " + m_ctx.assembly()->sourceName(holder.file);
-        if (label != "on " + stemOf(holder.file)) label += ", " + stemOf(holder.file);
+        int last = inLine;
+        for (int i = inLine; i < count && last > 0; ++i)
+            if (tiles[i].isKept) std::swap(shown[i], shown[--last]);
+        shown.resize(inLine);
     }
 
-    ImGui::PushID(index);
-    const bool isShown = assembly.shown == index;
-    if (ImGui::RadioButton("##show", isShown)) m_ctx.assembly()->show(index);
-    ImGui::SameLine();
-    const auto [level, color] = confidenceText(combination.confidence);
     ImGui::BeginGroup();
-    wrapped(label);
-    ImGui::TextColored(color, "%s", level);
+    ImGui::PushTextWrapPos(left + k_rowTitleWidth - k_tileGap);
+    ImGui::TextUnformatted(title);
+    ImGui::PopTextWrapPos();
+    ImGui::TextDisabled(count == 1 ? "1 fits" : "%d fit", count);
+    if (count > inLine && ImGui::SmallButton(isOpen ? "Show fewer" : "Show all"))
+    {
+        if (isOpen) m_openRows.erase(title);
+        else m_openRows.insert(title);
+    }
     ImGui::EndGroup();
-    if (ImGui::IsItemClicked()) m_ctx.assembly()->show(index);
-    if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    if (isShown) renderDetails(assembly);
+    ImGui::SameLine(left + k_rowTitleWidth);
+    ImGui::BeginGroup();
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(k_tileGap, k_tileGap));
+    for (size_t i = 0; i < shown.size(); ++i)
+    {
+        if (i % inLine != 0) ImGui::SameLine();
+        renderTile(*shown[i]);
+    }
+    ImGui::PopStyleVar();
+    ImGui::EndGroup();
+    ImGui::Separator();
     ImGui::PopID();
 }
 
-// What else can be changed on the printer and on the toolhead that is shown, by its kind.
-// Any number of them can be ticked.
-void AssemblyPanel::renderMods(const Assembly& assembly)
+void AssemblyPanel::renderTile(const Tile& tile)
 {
-    const auto& mods = assembly.found.mods;
-    for (const bool isOnPrinter : { true, false })
+    const float line = ImGui::GetTextLineHeight();
+    const ImVec2 size(k_tileWidth, k_pictureHeight + line * 3.0f + 14.0f);
+    const ImVec2 min = ImGui::GetCursorScreenPos(), max(min.x + size.x, min.y + size.y);
+    ImGui::PushID(tile.pick.combination);
+    ImGui::PushID(tile.pick.mod);
+    const bool isClicked = ImGui::InvisibleButton("##tile", size);
+    const bool isHovered = ImGui::IsItemHovered();
+    ImGui::PopID();
+    ImGui::PopID();
+    if (isHovered)
     {
-        // They are in the order of their kinds already.
-        std::vector<std::pair<std::string, std::vector<int>>> kinds;
-        for (int i = 0; i < static_cast<int>(mods.size()); ++i)
-        {
-            if ((mods[i].toolhead.empty() && !mods[i].isOnToolheadNow) != isOnPrinter || !m_ctx.assembly()->isModAvailable(i)) continue;
-            if (kinds.empty() || kinds.back().first != mods[i].kind) kinds.push_back({ mods[i].kind, {} });
-            kinds.back().second.push_back(i);
-        }
-        if (kinds.empty()) continue;
-
-        ImGui::Spacing();
-        section(isOnPrinter ? "Mods for the printer" : "Mods for this toolhead");
-        ImGui::PushID(isOnPrinter ? "printer" : "toolhead");
-        for (const auto& [kind, indices] : kinds)
-        {
-            const auto shown = std::count_if(indices.begin(), indices.end(), [&](int i) { return assembly.shownMods.count(i) != 0; });
-            const std::string count = shown > 0 ? std::to_string(shown) + " of " + std::to_string(indices.size()) : std::to_string(indices.size());
-            ImGui::SetNextItemOpen(isOnPrinter, ImGuiCond_Once);
-            if (!ImGui::TreeNode(kind.c_str(), "%s (%s)", kind.c_str(), count.c_str())) continue;
-            for (const int index : indices) renderMod(assembly, index);
-            ImGui::TreePop();
-        }
-        ImGui::PopID();
+        m_hovered = tile.pick;
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        if (ImGui::GetTime() - m_hoveredSince > 1.0 && m_lastHovered == tile.pick) ImGui::SetTooltip("%s\n%s", tile.name.c_str(), tile.tip.c_str());
     }
+    if (!ImGui::IsRectVisible(min, max)) return;
+
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    list->AddRectFilled(min, max, ImGui::GetColorU32(isHovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg), 4.0f);
+    picture(tile.pick, min, ImVec2(size.x, k_pictureHeight));
+    const float textTop = min.y + k_pictureHeight + 5.0f;
+    // On two lines. The second starts anywhere, because names of files have no spaces.
+    const float left = min.x + 8.0f, right = max.x - 6.0f;
+    const char* name = tile.name.c_str();
+    const char* end = name + tile.name.size();
+    const char* rest = end;
+    if (ImGui::CalcTextSize(name, end).x > right - left)
+        ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), right - left, 0.0f, name, end, &rest);
+    list->AddText(ImVec2(left, textTop), ImGui::GetColorU32(ImGuiCol_Text), name, rest);
+    while (rest < end && *rest == ' ') ++rest;
+    if (rest < end)
+        ImGui::RenderTextEllipsis(list, ImVec2(left, textTop + line), ImVec2(right, textTop + line * 2.0f + 2.0f), right, right, rest, end, nullptr);
+    list->AddText(ImVec2(left, textTop + line * (rest < end ? 2.0f : 1.0f) + 2.0f), ImGui::GetColorU32(tile.noteColor), tile.note.c_str());
+    if (tile.isKept) list->AddRect(min, max, ImGui::GetColorU32(k_keptColor), 4.0f, 0, 2.5f);
+    if (isClicked) click(tile);
 }
 
-void AssemblyPanel::renderMod(const Assembly& assembly, int index)
+void AssemblyPanel::picture(const ports::AssemblyPick& pick, ImVec2 topLeft, ImVec2 size)
+{
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    const ImVec2 max(topLeft.x + size.x, topLeft.y + size.y);
+    if (const GLuint texture = m_pictures.get(*m_ctx.assembly(), pick))
+    {
+        list->AddImageRounded((ImTextureID)(intptr_t)texture, topLeft, max, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 4.0f);
+        return;
+    }
+    list->AddRectFilled(topLeft, max, IM_COL32(20, 20, 26, 255), 4.0f);
+    const char* icon = m_ctx.assembly()->isUnreadable(pick) ? ICON_FA_TIMES : ICON_FA_IMAGE;
+    const ImVec2 iconSize = ImGui::CalcTextSize(icon);
+    list->AddText(ImVec2((topLeft.x + max.x - iconSize.x) * 0.5f, (topLeft.y + max.y - iconSize.y) * 0.5f),
+        ImGui::GetColorU32(ImGuiCol_TextDisabled), icon);
+}
+
+void AssemblyPanel::click(const Tile& tile)
+{
+    auto& service = *m_ctx.assembly();
+    const int mod = tile.pick.mod;
+    if (mod >= 0 && tile.isKept)
+    {
+        service.setModKept(mod, false);
+        m_takenOff = tile.pick;
+        m_lastMod = -1;
+        return;
+    }
+    if (mod >= 0) service.setModKept(mod, true);
+    else if (!tile.isKept) service.keep(tile.pick.combination);
+    m_lastMod = mod;
+    m_views.showAssemblyPart(mod);
+}
+
+// Shows what the pointer is on, for as long as it is there.
+void AssemblyPanel::followPointer()
+{
+    const double now = ImGui::GetTime();
+    if (m_hovered != m_lastHovered)
+    {
+        m_lastHovered = m_hovered;
+        m_hoveredSince = now;
+    }
+    if (m_takenOff && m_hovered != m_takenOff) m_takenOff.reset();
+    if (now - m_hoveredSince < k_pointDelay && m_hovered != m_pointed) return;
+
+    auto& service = *m_ctx.assembly();
+    const Assembly& assembly = service.assembly();
+    m_pointed = m_takenOff ? std::nullopt : m_hovered;
+    if (!m_pointed)
+    {
+        service.look(std::nullopt);
+        m_views.peekAtAssemblyPart(std::nullopt);
+        return;
+    }
+    const bool isKept = m_pointed->mod >= 0 ? assembly.keptMods.count(m_pointed->mod) != 0 : assembly.kept == m_pointed->combination;
+    service.look(isKept ? std::nullopt : m_pointed);
+    m_views.peekAtAssemblyPart(m_pointed->mod);
+}
+
+// Under the view: of what is pointed at, or else of what was clicked last.
+void AssemblyPanel::renderDetails(const Assembly& assembly, ImVec2 topLeft, ImVec2 size)
+{
+    ImGui::SetCursorScreenPos(topLeft);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 10.0f));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_WindowBg));
+    ImGui::BeginChild("##assemblyDetails", size, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+
+    if (m_views.assemblyScene()->selected()) renderSelected(assembly);
+    if (m_lastMod >= 0 && !assembly.keptMods.count(m_lastMod)) m_lastMod = -1;
+    const int mod = m_pointed ? m_pointed->mod : m_lastMod;
+    if (!assembly.hasFound) ImGui::TextDisabled("What fits is shown on the left once it is found.");
+    else if (mod >= 0) renderMod(assembly, mod, assembly.keptMods.count(mod) == 0);
+    else
+    {
+        const int combination = m_pointed ? m_pointed->combination : assembly.kept;
+        renderToolhead(assembly, combination, combination != assembly.kept);
+    }
+    if (assembly.hasFound) renderKept(assembly);
+
+    section("View");
+    ImGui::Checkbox("Look inside", m_views.assemblyScene()->lookInside());
+    tip("Leaves out what is in front of the toolhead, such as the door");
+    ImGui::SameLine();
+    ImGui::Checkbox("Colors from the CAD files", m_views.assemblyScene()->cadColors());
+    ImGui::EndChild();
+}
+
+namespace {
+
+    void heading(const std::string& title, MateConfidence confidence, const std::string& source, bool isLooking)
+    {
+        ImGui::TextUnformatted(title.c_str());
+        ImGui::SameLine();
+        const auto [level, color] = confidenceText(confidence);
+        ImGui::TextColored(color, "%s", level);
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", source.c_str());
+        if (isLooking) colored(k_doubtColor, "Only looking. Click the picture to keep it.");
+    }
+
+}
+
+void AssemblyPanel::renderToolhead(const Assembly& assembly, int index, bool isLooking)
+{
+    if (index < 0)
+    {
+        ImGui::TextUnformatted("The toolhead in the printer's file");
+        if (isLooking) colored(k_doubtColor, "Only looking. Click the picture to keep it.");
+        return;
+    }
+    const ComponentCombination& combination = assembly.found.combinations[index];
+    const auto all = toolheads(assembly);
+    const auto toolhead = std::find_if(all.begin(), all.end(), [&](const Toolhead& t)
+        { return std::find(t.combinations.begin(), t.combinations.end(), index) != t.combinations.end(); });
+    heading(toolhead->name, combination.confidence, stemOf(combination.mates.back().file), isLooking);
+
+    const auto label = [&](int i) { return connectionName(assembly.found.combinations[i]) + " (" + confidenceText(assembly.found.combinations[i].confidence).first + ")"; };
+    ImGui::TextDisabled("How it connects");
+    ImGui::SetNextItemWidth(-1.0f);
+    if (ImGui::BeginCombo("##connects", label(index).c_str()))
+    {
+        for (const int i : toolhead->combinations)
+        {
+            ImGui::PushID(i);
+            if (ImGui::Selectable(label(i).c_str(), i == index) && i != index)
+            {
+                m_ctx.assembly()->keep(i);
+                m_lastMod = -1;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+
+    const bool isShown = assembly.shown == index;
+    for (size_t i = 0; i < combination.mates.size(); ++i)
+    {
+        const auto& mate = combination.mates[i];
+        if (isShown && !*m_views.assemblyScene()->cadColors()) colorSquare(AssemblyGLRender::fileColor(assembly.files[i + 1].color));
+        wrapped(stemOf(mate.file));
+        tip(mate.file.c_str());
+        for (const std::string& reason : mate.reasons) wrappedDisabled(reason);
+        for (const std::string& doubt : mate.doubts) colored(k_doubtColor, doubt);
+        if (mate.leftOut.empty()) continue;
+        wrappedDisabled(std::to_string(mate.leftOut.size()) + (mate.leftOut.size() == 1 ? " part of this file is" : " parts of this file are") + " not needed here");
+        if (ImGui::IsItemHovered())
+        {
+            std::string names = "Such as its own rail, carriage and belts:";
+            for (size_t part = 0; part < std::min<size_t>(mate.leftOut.size(), 20); ++part) names += "\n" + mate.leftOut[part].name;
+            if (mate.leftOut.size() > 20) names += "\n...";
+            tip(names.c_str());
+        }
+    }
+
+    const double lower = assembly.found.lowestNow - combination.nozzle.z;
+    char text[128];
+    const char* what = combination.hasNozzle ? "Nozzle" : "Hot end";
+    if (std::fabs(lower) < 0.05) std::snprintf(text, sizeof(text), "%s as low as the toolhead in the printer's file", what);
+    else std::snprintf(text, sizeof(text), "%s %.1f mm %s than the toolhead in the printer's file", what, std::fabs(lower), lower > 0.0 ? "lower" : "higher");
+    wrapped(text);
+
+    if (!combination.overlaps.empty() && ImGui::TreeNode("##overlaps", combination.overlaps.size() == 1 ? "%d part may touch the rail or frame" : "%d parts may touch the rail or frame", (int)combination.overlaps.size()))
+    {
+        for (const std::string& part : combination.overlaps) wrapped(part);
+        ImGui::TreePop();
+    }
+    if (isShown) renderReplaced(assembly);
+}
+
+void AssemblyPanel::renderMod(const Assembly& assembly, int index, bool isLooking)
 {
     const ComponentMod& mod = assembly.found.mods[index];
-    std::string label = stemOf(mod.file);
-    // Downloads often have a folder for each size, with the same names in them.
-    const auto& mods = assembly.found.mods;
-    if (std::any_of(mods.begin(), mods.end(), [&](const ComponentMod& other) { return other.file != mod.file && stemOf(other.file) == label; }))
-        label = std::filesystem::u8path(mod.file).parent_path().filename().u8string() + " / " + label;
-    // A file can have several in it.
-    if (!mod.leftOut.empty() && label.find(mod.part) == std::string::npos) label += ", " + mod.part;
+    heading(modName(assembly, index), mod.confidence, m_ctx.assembly()->sourceName(mod.file), isLooking);
+    const auto file = std::find_if(assembly.files.begin(), assembly.files.end(), [&](const auto& f) { return f.mod == index; });
+    if (!*m_views.assemblyScene()->cadColors() && file != assembly.files.end()) colorSquare(AssemblyGLRender::fileColor(file->color));
+    if (mod.seat) wrapped("Is screwed to a beam of the frame");
+    else wrapped((mod.replaced.empty() ? "On " : "In place of ") + mod.partBefore);
+    for (const std::string& reason : mod.reasons) wrappedDisabled(reason);
+    for (const std::string& doubt : mod.doubts) colored(k_doubtColor, doubt);
+    if (mod.seat && !isLooking) renderPlacing(assembly, index);
+}
 
-    ImGui::PushID(index);
-    bool isShown = assembly.shownMods.count(index) != 0;
-    bool isClicked = ImGui::Checkbox("##show", &isShown);
-    ImGui::SameLine();
-    const auto [level, color] = confidenceText(mod.confidence);
-    ImGui::BeginGroup();
-    wrapped(label);
-    ImGui::TextColored(color, "%s", level);
-    ImGui::EndGroup();
-    if (ImGui::IsItemClicked())
+// Everything that was picked.
+void AssemblyPanel::renderKept(const Assembly& assembly)
+{
+    section("On the printer");
+    const auto line = [&](const ports::AssemblyPick& pick, const std::string& name, int mod)
+        {
+            const ImVec2 size(44.0f, 26.0f);
+            const ImVec2 topLeft = ImGui::GetCursorScreenPos();
+            picture(pick, topLeft, size);
+            ImGui::PushID(mod);
+            if (ImGui::InvisibleButton("##zoom", size))
+            {
+                m_lastMod = mod;
+                m_views.showAssemblyPart(mod);
+            }
+            tip("Zoom in on it");
+            ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+            const float button = ImGui::CalcTextSize("Take off").x + ImGui::GetStyle().FramePadding.x * 2.0f;
+            const float right = ImGui::GetWindowContentRegionMax().x - button;
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float end = ImGui::GetWindowPos().x + right - 8.0f;
+            ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), ImVec2(at.x, at.y + 5.0f), ImVec2(end, at.y + size.y), end, end, name.c_str(), nullptr, nullptr);
+            bool isTakenOff = false;
+            if (mod >= 0 || assembly.kept >= 0)
+            {
+                ImGui::SameLine(right);
+                isTakenOff = ImGui::Button("Take off");
+            }
+            else ImGui::NewLine();
+            ImGui::PopID();
+            return isTakenOff;
+        };
+
+    std::string name = "The toolhead in the printer's file";
+    if (assembly.kept >= 0)
     {
-        isShown = !isShown;
-        isClicked = true;
+        const auto& combination = assembly.found.combinations[assembly.kept];
+        name = m_ctx.assembly()->sourceName(combination.mates.back().file);
     }
-    if (ImGui::IsItemHovered())
-    {
-        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-        ImGui::SetTooltip("%s\nfrom %s", mod.file.c_str(), m_ctx.assembly()->sourceName(mod.file).c_str());
-    }
-    if (assembly.shownMods.count(index))
-    {
-        ImGui::Indent(24.0f);
-        const auto file = std::find_if(assembly.files.begin(), assembly.files.end(), [&](const auto& f) { return f.mod == index; });
-        if (!*m_views.assemblyScene()->cadColors() && file != assembly.files.end()) colorSquare(AssemblyGLRender::fileColor(file->color));
-        if (mod.seat) renderPlacing(assembly, index);
-        else wrapped((mod.replaced.empty() ? "On " : "In place of ") + mod.partBefore);
-        for (const std::string& reason : mod.reasons) wrappedDisabled(reason);
-        for (const std::string& doubt : mod.doubts) colored(k_doubtColor, doubt);
-        ImGui::Unindent(24.0f);
-    }
-    ImGui::PopID();
-    if (isClicked) m_ctx.assembly()->setModShown(index, isShown);
+    std::optional<int> takenOff;
+    if (line({ assembly.kept, -1 }, name, -1)) takenOff = -1;
+    for (const int mod : assembly.keptMods)
+        if (line(pictureOfMod(assembly, mod), modName(assembly, mod), mod)) takenOff = mod;
+    if (!takenOff) return;
+    if (*takenOff < 0) m_ctx.assembly()->keep(Assembly::k_asInFile);
+    else m_ctx.assembly()->setModKept(*takenOff, false);
 }
 
 // Where on the frame, for a mod that is screwed to a beam.
@@ -475,58 +770,9 @@ void AssemblyPanel::renderPlacing(const Assembly& assembly, int index)
     if (isChanged) m_ctx.assembly()->setModPlacing(index, placing);
 }
 
-// Of the combination that is shown.
-void AssemblyPanel::renderDetails(const Assembly& assembly)
-{
-    const ComponentCombination& combination = assembly.found.combinations[assembly.shown];
-    ImGui::Indent(18.0f);
-    for (size_t i = 0; i < combination.mates.size(); ++i)
-    {
-        const auto& mate = combination.mates[i];
-        if (!*m_views.assemblyScene()->cadColors()) colorSquare(AssemblyGLRender::fileColor(assembly.files[i + 1].color));
-        wrapped(stemOf(mate.file));
-        tip(mate.file.c_str());
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        for (const std::string& reason : mate.reasons) wrapped(reason);
-        ImGui::PopStyleColor();
-        for (const std::string& doubt : mate.doubts) colored(k_doubtColor, doubt);
-        if (!mate.leftOut.empty())
-        {
-            wrappedDisabled(std::to_string(mate.leftOut.size()) + (mate.leftOut.size() == 1 ? " part of this file is" : " parts of this file are") + " not needed here");
-            if (ImGui::IsItemHovered())
-            {
-                std::string names = "Such as its own rail, carriage and belts:";
-                for (size_t part = 0; part < std::min<size_t>(mate.leftOut.size(), 20); ++part) names += "\n" + mate.leftOut[part].name;
-                if (mate.leftOut.size() > 20) names += "\n...";
-                tip(names.c_str());
-            }
-        }
-    }
-
-    const double lower = assembly.found.lowestNow - combination.nozzle.z;
-    char text[128];
-    const char* what = combination.hasNozzle ? "Nozzle" : "Hot end";
-    if (std::fabs(lower) < 0.05) std::snprintf(text, sizeof(text), "%s as low as the toolhead now", what);
-    else std::snprintf(text, sizeof(text), "%s %.1f mm %s than the toolhead now", what, std::fabs(lower), lower > 0.0 ? "lower" : "higher");
-    wrapped(text);
-
-    if (!combination.overlaps.empty() && ImGui::TreeNode("##overlaps", "%d parts may touch the rail or frame", (int)combination.overlaps.size()))
-    {
-        for (const std::string& part : combination.overlaps) wrapped(part);
-        ImGui::TreePop();
-    }
-    ImGui::Unindent(18.0f);
-}
-
 void AssemblyPanel::renderReplaced(const Assembly& assembly)
 {
-    ImGui::Spacing();
-    section("Comes off the printer");
-    if (assembly.replacedParts.empty())
-    {
-        wrapped("Nothing, or Pistachio could not tell which parts.");
-        return;
-    }
+    if (!ImGui::TreeNode("##replaced", assembly.replacedParts.size() == 1 ? "%d part comes off the printer" : "%d parts come off the printer", (int)assembly.replacedParts.size())) return;
     const auto& printer = assembly.files.front();
     for (const int part : assembly.replacedParts)
     {
@@ -538,6 +784,7 @@ void AssemblyPanel::renderReplaced(const Assembly& assembly)
         ImGui::TextUnformatted(printer.mesh->parts[part].name.c_str());
         ImGui::PopID();
     }
+    ImGui::TreePop();
 }
 
 void AssemblyPanel::renderOthers(const Assembly& assembly)
@@ -570,7 +817,7 @@ void AssemblyPanel::renderSelected(const Assembly& assembly)
     const auto& file = assembly.files[selected.file];
     const auto& parts = file.mesh->parts;
 
-    ImGui::Separator();
+    section("Selected part");
     if (selected.part < 0 || selected.part >= static_cast<int>(parts.size()))
     {
         ImGui::TextUnformatted(stemOf(file.path).c_str());

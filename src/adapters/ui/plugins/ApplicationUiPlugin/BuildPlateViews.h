@@ -57,8 +57,15 @@ public:
 
     // Opens the printer of last time the first time.
     void showAssembly();
-    enum class AssemblyFocus { Toolhead, Printer };
-    void focusAssembly(AssemblyFocus focus);
+    // Zooms in on a part, or out to the whole printer. The part is a mod, by its place
+    // in Assembly::found, or -1 for the toolhead.
+    void showAssemblyPart(int mod);
+    void showWholeAssembly();
+    bool isWholeAssemblyShown() const { return !m_zoomsToPart; }
+    int assemblyPart() const { return m_assemblyPart; }
+    // Zooms in on something for as long as the user points at it. Without a value, the
+    // camera goes back to where it was. Call it when Assembly::isOnlyLooking changes too.
+    void peekAtAssemblyPart(std::optional<int> mod);
 
     // No animation. For the plate cycler.
     void showPlateNow(domain::v1::BuildPlate* plate);
@@ -141,10 +148,22 @@ private:
     std::unique_ptr<AssemblyGLRender> m_assemblyScene;
 
     bool m_wasShowingAllPlates = false;   // before the toolpath or the assembly
-    AssemblyFocus m_assemblyFocus = AssemblyFocus::Printer;
+    bool m_zoomsToPart = false;           // or else to the whole printer
+    int m_assemblyPart = -1;
+    bool m_hasToZoom = false;             // once the part is shown
+    struct Peek
+    {
+        int part = -1;                    // before
+        bool zoomsToPart = false;
+        CameraState camera;
+    };
+    std::optional<Peek> m_peek;
+    bool m_isPeekOver = false;            // since the last update()
+    int m_foundVersion = 0;
+    bool isAssemblyPartShown() const;
+    void zoomAssembly(const CameraState& camera);
+    std::optional<CameraState> m_assemblyGoal;   // where a camera move goes
     std::string m_shownPrinter;           // that the camera was zoomed to
-    int m_shownCombination = ports::Assembly::k_asInFile;
-    std::set<std::string> m_shownMods;    // on the printer, by their names
     std::optional<CameraState> m_assemblyCamera;   // while another view is shown
 
     // True while multi_plate_scene is fading itself out ahead of an

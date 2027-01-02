@@ -252,6 +252,7 @@ namespace adapters::ui {
         m_runner.pruneFinished(5.0f);
 
         std::vector<std::shared_ptr<TaskGroup>> snapshot = m_runner.snapshotGroups();
+        snapshot.erase(std::remove_if(snapshot.begin(), snapshot.end(), [](const auto& group) { return !group->showInList; }), snapshot.end());
         if (snapshot.empty()) return;
 
         // Anchor to the bottom-right corner of the main viewport, with a

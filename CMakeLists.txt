@@ -966,6 +966,7 @@ add_library(pistachio_application_ui SHARED
     src/adapters/ui/plugins/ApplicationUiPlugin/ApplicationUiPlugin.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/AssemblyGLRender.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/AssemblyPanel.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/AssemblyPictures.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViewport.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/CameraGizmoOverlay.cpp
