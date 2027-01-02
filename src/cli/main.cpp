@@ -517,7 +517,7 @@ namespace {
         }
 
         const ports::ComponentResolveResult result = resolver.resolve(options.resolvePrinter, files,
-            [](const std::string& file) { fprintf(stderr, "Reading %s\n", file.c_str()); return true; });
+            [](const std::string& file, double done) { fprintf(stderr, "%3.0f%% %s\n", done * 100.0, file.c_str()); return true; });
         if (!result.problem.empty()) throw std::runtime_error(result.problem);
 
         const auto list = [&](const char* title, const std::vector<std::string>& lines)
@@ -532,6 +532,7 @@ namespace {
             printCombination(result.combinations[i], static_cast<int>(i) + 1, result.lowestNow, out);
         list("Fits on the printer, but no toolhead was found for it:", result.unfinished);
         list("Nothing was found for:", result.unused);
+        list("Left out, because they are whole printers:", result.printers);
         list("Could not be read:", result.problems);
     }
 

@@ -71,6 +71,7 @@ namespace ports {
         std::vector<ComponentCombination> combinations;   // the best first
         std::vector<std::string> unfinished;   // files that fit, with no toolhead for them
         std::vector<std::string> unused;       // files for which nothing was found
+        std::vector<std::string> printers;     // whole printers, which were left out
         std::vector<std::string> problems;     // files that could not be read
         bool isStopped = false;    // then the rest is empty
     };
@@ -83,10 +84,11 @@ namespace ports {
         // Finds all combinations of these files on the printer. The files are STEP
         // files, or ZIP files with a STEP file in them, in the system encoding. Takes
         // minutes the first time, because every file has to be read. After that, what
-        // was found in them is on disk. Calls progress with the file that it starts
-        // to read, and stops if that returns false. Can be called on any thread. Changes nothing.
+        // was found in them is on disk. Leaves out whole printers. Calls progress with the
+        // file that it starts with and how much of the work is done, from 0 to 1, and
+        // stops if that returns false. Can be called on any thread. Changes nothing.
         virtual ComponentResolveResult resolve(const std::string& printer, const std::vector<std::string>& files,
-            const std::function<bool(const std::string&)>& progress) = 0;
+            const std::function<bool(const std::string&, double)>& progress) = 0;
     };
 
 } // namespace ports

@@ -37,7 +37,9 @@ Both take STEP files, and ZIP files with a STEP file in them. Without `--with`, 
 1. The STEP plugin measures each part: holes and pins, flat faces, size, volume and number of faces. That takes minutes for a big file, so it is saved in `%LOCALAPPDATA%\Pistachio\ComponentCache`.
 2. The place for a toolhead is the rail block that shares the smallest assembly with a toolhead in the printer's file. What is next to the block in that assembly would come off.
 3. Files are joined to the block, and then to each other, up to four in a row, until there is a toolhead. A toolhead is a file with a nozzle or a hot end in it.
-4. A combination is dropped if the hot end is not at the bottom.
+4. A combination is dropped if the hot end is not at the bottom, or if the nozzle is behind the rail while the toolhead in the printer's file is in front of it.
+
+**Whole printers are left out**, because they take the longest to read and are not what goes on another printer. A file is one if it has at least 1,000 parts, at least five names with "extrusion" or a size such as 2020, and a bed. Their names are in the text of the STEP file, so this takes about a second. The result lists them. The printer that was chosen is always read. So a toolhead that is only in the file of a whole printer is not found.
 
 | Joined by | Rule |
 | --- | --- |
@@ -65,6 +67,13 @@ Both take STEP files, and ZIP files with a STEP file in them. Without `--with`, 
 - The A4T backplate has the same holes as the one for Xol, and A4T has parts for the Xol carriage. The three possible ones were not checked, and are probably wrong.
 - AntHead's adapter for a CNC carriage gives two more possible ones, if it is in the library too: both toolheads on that adapter.
 - Six backplates are listed as fitting, without a toolhead for them.
+
+**Result with a real library** of 388 files, from AntHead, StealthChanger, Xol, MadMax, Tophat, DoorBuffer, Pandora's Box, Double Dragon, Dueling Zero, Voron 2.4 and Trident, with all their user mods:
+
+- Reading takes a quarter of an hour or more the first time, and after that a search takes about 10 seconds. The 8 whole printers that are left out are half of the size of everything.
+- There are 56 combinations, 27 of them certain. Many are variants of each other, such as AntHead with numbered LEDs, or files that hold the same carriage.
+- MadMax was never looked at before, and AntHead and Xol were both found on it. Before the rule about the nozzle behind the rail, Xol was put on the back of MadMax, and called certain.
+- Nobody checked these 56 one by one. At least one certain one, Xol on a legacy StealthChanger with a Stealthburner, looks wrong. So **certain** is still not a promise.
 
 **Limits of this version:**
 
@@ -314,7 +323,9 @@ When a repository is updated, only mates whose file changed are checked again. I
 - **Look inside** leaves out everything between the camera and the toolhead, such as the door. **Colors from the CAD files** can be switched off, and then every file has one color of its own.
 - **Clicking a part** in the 3D view selects it, gives its name and what it is in, and can hide it. Dragging turns the printer, also when the drag starts on a part.
 
-The first time takes minutes, because a whole printer has to be read twice: once for its triangles, and once for its holes and pins. Both are kept on disk. **Stop** ends the search after the file that it is reading, and the next search goes on from there.
+- **Look in** has a tickbox for each repository or folder with STEP files in it (**from Dave**), and the number of those files. Pistachio remembers what is not ticked. A change starts the search again, also while it is busy, and what was read is kept.
+
+The first time takes minutes for the printer, because a whole printer has to be read twice: once for its triangles, and once for its holes and pins. Both are kept on disk. **Stop** ends the search after the file that it is reading, and the next search goes on from there. The time that is left is an estimate from the size of the files that are not read yet.
 
 **Proposed, not built:**
 
@@ -333,6 +344,7 @@ The first time takes minutes, because a whole printer has to be read twice: once
 | Mate index | The groups, connectors and mates that were found, saved next to the library, so that only new files are compared |
 | `ports::IComponentFeatureReader` | **Built.** Holes, pins, flat faces and shape of each nested part. `pistachio_step` fills it from true faces, and another source could do it from triangles |
 | `pistachio_component_resolver` | **Built.** Service plugin with the resolver, so that it also runs from `pistachio_cli` and in tests |
+| `resolver::isWholePrinter()` | **Built**, in the resolver plugin. Tells a printer from a toolhead by the names in its file |
 | `ports::IAssemblyService` | **Built**, in `pistachio_application`. Reads the files in the background, asks the resolver, and has what is shown: the meshes, where they are, and what is hidden |
 | `AssemblyPanel`, `AssemblyGLRender` | **Built**, in `pistachio_application_ui`. The panel and the 3D picture |
 | `adapters::StepArchive` | **Built**, in the core. Finds STEP files in a folder, also in ZIP files, and unpacks them |

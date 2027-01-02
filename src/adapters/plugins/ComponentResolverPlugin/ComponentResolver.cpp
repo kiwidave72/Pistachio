@@ -1,5 +1,6 @@
 #include "adapters/plugins/ComponentResolverPlugin/ComponentResolver.h"
 
+#include "adapters/loaders/StepArchive.h"
 #include "adapters/plugins/ComponentResolverPlugin/Mating.h"
 #include "ports/IComponentFeatureReader.h"
 
@@ -180,6 +181,14 @@ namespace {
         return boxes;
     }
 
+    // On the side of the block that things are screwed to, and not behind the rail.
+    bool isInFront(const RailBlock& block, const glm::dvec3& point)
+    {
+        double face = std::numeric_limits<double>::lowest();
+        for (const ScrewHole& hole : block.side.holes) face = std::max(face, hole.end);
+        return glm::dot(point, block.side.normal) > face;
+    }
+
     struct Step
     {
         int component = -1;
@@ -187,11 +196,28 @@ namespace {
         glm::dmat4 placement{ 1.0 };   // onto the printer
     };
 
+    // In bytes of STEP files, more or less.
+    constexpr double k_workPerFile = 200'000.0;
+    constexpr double k_workToCheck = 0.02;   // to see if a file has to be read, next to reading it
+
+    struct Work
+    {
+        double done = 0.0, left = 0.0;
+
+        void finish(double amount)
+        {
+            done += amount;
+            left -= amount;
+        }
+        double fraction() const { return done <= 0.0 ? 0.0 : done / (done + std::max(left, 0.0)); }
+    };
+
     class Search
     {
     public:
-        Search(const Component& printer, const std::vector<Component>& components, const Slot& slot, const std::vector<Box>& obstacles)
-            : m_printer(printer), m_components(components), m_slot(slot), m_obstacles(obstacles) {}
+        Search(const Component& printer, const std::vector<Component>& components, const Slot& slot, const std::vector<Box>& obstacles,
+            bool isToolheadInFront)
+            : m_printer(printer), m_components(components), m_slot(slot), m_obstacles(obstacles), m_isToolheadInFront(isToolheadInFront) {}
 
         // The best way for every chain of files that ends at a toolhead.
         std::map<std::vector<int>, ComponentCombination> found;
@@ -246,6 +272,7 @@ namespace {
             ComponentCombination combination;
             const Step& toolhead = steps.back();
             if (!findNozzle(m_components[toolhead.component].file, toolhead.placement, combination)) return;
+            if (m_isToolheadInFront && !isInFront(*m_slot.block, combination.nozzle)) return;
 
             std::set<std::string> overlaps;
             int inside = 0, parts = 0;
@@ -364,6 +391,7 @@ namespace {
         const std::vector<Component>& m_components;
         const Slot& m_slot;
         const std::vector<Box>& m_obstacles;
+        const bool m_isToolheadInFront;   // of the block, in the printer's file
         std::map<std::pair<int, int>, std::vector<Mate>> m_mates;
         std::map<std::vector<int>, int> m_scores;
     };
@@ -371,7 +399,7 @@ namespace {
 }
 
 ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath, const std::vector<std::string>& files,
-    const std::function<bool(const std::string&)>& progress)
+    const std::function<bool(const std::string&, double)>& progress)
 {
     ComponentResolveResult result;
     ports::IComponentFeatureReader* reader = m_reader();
@@ -380,27 +408,58 @@ ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath
         result.problem = "STEP files can't be read, because this Pistachio was built without OpenCASCADE";
         return result;
     }
-    const auto read = [&](const std::string& path, Component& component)
+
+    // First what is known already, so that the progress is that of what has to be read.
+    struct Source
+    {
+        std::string path;
+        double work = 0.0;   // of reading it
+        FeatureStore::Known known = FeatureStore::Known::Nothing;
+        ComponentFile file;
+        std::string problem;
+    };
+    std::vector<Source> sources;
+    Work work;
+    for (size_t i = 0; i <= files.size(); ++i)
+    {
+        const std::string& path = i == 0 ? printerPath : files[i - 1];
+        Source& source = sources.emplace_back();
+        source.path = path;
+        source.work = k_workPerFile + static_cast<double>(adapters::stepSize(path));
+        work.left += source.work * (1.0 + k_workToCheck);
+    }
+    const auto goOn = [&](const std::string& path)
         {
-            if (progress && !progress(path))
-            {
-                result.isStopped = true;
-                return std::string("stopped");
-            }
-            ComponentFile file;
-            const std::string problem = m_store.load(path, *reader, file);
-            if (problem.empty()) component = describe(std::move(file));
-            return problem;
+            result.isStopped = progress && !progress(path, work.fraction());
+            return !result.isStopped;
+        };
+    for (Source& source : sources)
+    {
+        if (!goOn(source.path)) return result;
+        source.known = m_store.find(source.path, *reader, source.file);
+        work.finish(source.work * k_workToCheck);
+        // The printer that toolheads go on is read, also if it is a whole one.
+        const bool hasFile = !source.file.parts.empty();
+        if (&source == &sources.front() ? hasFile : source.known != FeatureStore::Known::Nothing) work.left -= source.work;
+    }
+    const auto read = [&](Source& source)
+        {
+            source.problem = m_store.read(source.path, *reader, source.file);
+            work.finish(source.work);
         };
 
-    Component printer;
-    const std::string problem = read(printerPath, printer);
-    if (result.isStopped) return result;
-    if (!problem.empty())
+    Source& first = sources.front();
+    if (first.file.parts.empty())
     {
-        result.problem = "can't read the printer: " + problem;
-        return result;
+        if (!goOn(first.path)) return result;
+        read(first);
+        if (!first.problem.empty())
+        {
+            result.problem = "can't read the printer: " + first.problem;
+            return result;
+        }
     }
+    const Component printer = describe(std::move(first.file));
     const Slot slot = findSlot(printer);
     if (!slot.block)
     {
@@ -410,17 +469,22 @@ ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath
     }
 
     std::vector<Component> components;
-    for (const std::string& path : files)
+    for (size_t i = 1; i < sources.size(); ++i)
     {
-        Component component;
-        const std::string fileProblem = read(path, component);
-        if (result.isStopped)
+        Source& source = sources[i];
+        if (source.known == FeatureStore::Known::IsPrinter) continue;
+        if (source.known == FeatureStore::Known::Nothing)
         {
-            result.problems.clear();
-            return result;
+            if (!goOn(source.path)) return result;
+            read(source);
         }
-        if (fileProblem.empty()) components.push_back(std::move(component));
-        else result.problems.push_back(std::filesystem::path(path).u8string() + ": " + fileProblem);
+        if (source.problem.empty()) components.push_back(describe(std::move(source.file)));
+    }
+    for (size_t i = 1; i < sources.size(); ++i)
+    {
+        const std::string name = std::filesystem::path(sources[i].path).u8string();
+        if (sources[i].known == FeatureStore::Known::IsPrinter) result.printers.push_back(name);
+        else if (!sources[i].problem.empty()) result.problems.push_back(name + ": " + sources[i].problem);
     }
 
     const ComponentFile& file = printer.file;
@@ -433,7 +497,8 @@ ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath
     if (!replaced.empty()) result.lowestNow = now.min.z;
 
     const std::vector<Box> boxes = obstacles(file, slot, replaced);
-    Search search(printer, components, slot, boxes);
+    const bool isToolheadInFront = !replaced.empty() && isInFront(*slot.block, (now.min + now.max) * 0.5);
+    Search search(printer, components, slot, boxes, isToolheadInFront);
     search.run();
 
     for (auto& [chain, combination] : search.found) result.combinations.push_back(std::move(combination));

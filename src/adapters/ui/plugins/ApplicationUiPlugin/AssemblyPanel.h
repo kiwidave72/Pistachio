@@ -32,6 +32,7 @@ private:
     void renderPrinter(const ports::Assembly& assembly);
     void renderChoosePrinter(const ports::Assembly& assembly);
     void renderWork(const ports::Assembly& assembly);
+    void renderSources(const ports::Assembly& assembly);
     void renderCombinations(const ports::Assembly& assembly);
     void renderCombination(const ports::Assembly& assembly, int index);
     void renderDetails(const ports::Assembly& assembly);

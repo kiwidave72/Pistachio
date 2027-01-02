@@ -7,6 +7,7 @@
 // takes that file out.
 // -----------------------------------------------------------------------
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <utility>
@@ -31,6 +32,9 @@ namespace adapters {
     // Saves the biggest STEP file in a ZIP file as a temporary file. Returns why it
     // did not work, in words for the user, or an empty text.
     std::string unpackStep(const std::filesystem::path& archive, TemporaryFile& unpacked);
+
+    // In bytes, of a STEP file or the one in a ZIP file. 0 if it can't be read.
+    std::uintmax_t stepSize(const std::filesystem::path& path);
 
     // All STEP files in a folder and the folders in it, and the ZIP files with one in
     // them, in alphabetical order. Skips what can't be read and hidden folders.

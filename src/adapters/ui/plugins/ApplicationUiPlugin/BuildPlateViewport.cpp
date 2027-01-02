@@ -320,21 +320,19 @@ ImVec2 BuildPlateViewport::renderViewSwitcher(ImVec2 viewportTopLeft, ImVec2 ava
     const bool showingAll = m_views.isShowingAllPlates();
 
     const ImVec2 padding(12.0f, 6.0f);
-    const float between = 1.0f, gap = 12.0f, margin = 8.0f;
+    const float between = 1.0f, gap = 6.0f, margin = 8.0f;
     const auto widthOf = [&](const char* label) { return ImGui::CalcTextSize(label).x + padding.x * 2.0f; };
     const float height = ImGui::GetTextLineHeight() + padding.y * 2.0f;
-    // As wide as the longer name, so that it does not change size on a click. The
-    // space stays in the other views, so that the buttons stay where they are.
+    // As wide as the longer name, so that it does not change size on a click.
     const float toggleWidth = (std::max)(widthOf(toMulti), widthOf(toSingle));
-    float width = gap + toggleWidth - between;
+    float width = -between;
     for (const View& view : views) width += widthOf(view.label) + between;
 
     ImVec2 topLeft(viewportTopLeft.x + (std::max)((avail.x - width) * 0.5f, margin), viewportTopLeft.y + margin);
     // In a narrow window, go beside the checkboxes of the toolpath view, or else under them.
     if (topLeft.x < layerControlsEnd.x + margin)
     {
-        const float shownWidth = m_views.isPlatesActive() ? width : width - gap - toggleWidth + between;
-        if (layerControlsEnd.x + margin + shownWidth <= viewportTopLeft.x + avail.x) topLeft.x = layerControlsEnd.x + margin;
+        if (layerControlsEnd.x + margin + width <= viewportTopLeft.x + avail.x) topLeft.x = layerControlsEnd.x + margin;
         else topLeft.y = (std::max)(topLeft.y, layerControlsEnd.y + margin);
     }
 
@@ -356,9 +354,13 @@ ImVec2 BuildPlateViewport::renderViewSwitcher(ImVec2 viewportTopLeft, ImVec2 ava
         if (clicked && !view.isActive) (m_views.*view.show)();
     }
 
+    const float middle = topLeft.x + width * 0.5f;
+    float bottom = topLeft.y + height;
+    // Centred under the three.
     if (m_views.isPlatesActive())
     {
-        ImGui::SetCursorScreenPos(ImVec2(x - between + gap, topLeft.y));
+        ImGui::SetCursorScreenPos(ImVec2(middle - toggleWidth * 0.5f, bottom + gap));
+        bottom += gap + height;
         if (ImGui::Button(showingAll ? toSingle : toMulti, ImVec2(toggleWidth, height)))
             m_views.toggle();
         if (ImGui::IsItemHovered())
@@ -366,7 +368,7 @@ ImVec2 BuildPlateViewport::renderViewSwitcher(ImVec2 viewportTopLeft, ImVec2 ava
     }
     ImGui::PopID();
     ImGui::PopStyleVar();
-    return ImVec2(topLeft.x + width * 0.5f, topLeft.y + height);
+    return ImVec2(middle, bottom);
 }
 
 // Says why the assembly view is empty.

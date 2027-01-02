@@ -396,7 +396,7 @@ Three buttons at the top centre of the 3D view choose what it shows. The **Views
 
 **Plates** goes back to one plate or all plates, whichever was shown before.
 
-With the plates shown, a fourth button switches between the one-plate view and the all-plates view. It is named after the view that a click goes to: **Multi view** or **Single view**. **Toggle View** in the ribbon does the same. From the other two views, **Toggle View** goes to all plates.
+With the plates shown, a fourth button, centered under the three, switches between the one-plate view and the all-plates view. It is named after the view that a click goes to: **Multi view** or **Single view**. **Toggle View** in the ribbon does the same. From the other two views, **Toggle View** goes to all plates.
 
 - **Loading a workspace** always ends in the all-plates view, zoomed to fit every plate.
 - **During the change to one plate**, a second click turns back to all plates.

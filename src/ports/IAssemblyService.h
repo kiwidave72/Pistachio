@@ -30,6 +30,15 @@ namespace ports {
         std::set<int> hiddenParts;     // by their place in Mesh::parts
     };
 
+    // A repository or folder of the library, to look for toolheads in.
+    struct AssemblySource
+    {
+        std::string id;      // of the repository
+        std::string name;    // UTF-8
+        int files = 0;       // STEP files in it
+        bool isIncluded = true;
+    };
+
     struct Assembly
     {
         enum class Work { None, LookingForFiles, ReadingPrinter, FindingToolheads, LoadingToolhead };
@@ -43,6 +52,7 @@ namespace ports {
         // The STEP files in the repositories and folders of the library, UTF-8.
         bool hasLibraryFiles = false;
         std::vector<std::string> libraryFiles;
+        std::vector<AssemblySource> sources;   // those with STEP files in them
 
         bool hasFound = false;   // then `found` is valid
         ComponentResolveResult found;
@@ -71,6 +81,10 @@ namespace ports {
         // A STEP file, or a ZIP file with one in it, UTF-8. Shows it as soon as it is
         // read, and then looks for everything in the library that fits on it.
         virtual void openPrinter(const std::string& path) = 0;
+
+        // Whether to look for toolheads in a repository. Remembered. If toolheads were
+        // found or are being looked for, it looks again. What was read is kept.
+        virtual void setSourceIncluded(const std::string& id, bool isIncluded) = 0;
 
         // Looks for toolheads again.
         virtual void findToolheads() = 0;
