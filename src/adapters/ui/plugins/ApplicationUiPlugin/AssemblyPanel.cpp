@@ -454,6 +454,17 @@ void AssemblyPanel::renderDetails(const Assembly& assembly)
         for (const std::string& reason : mate.reasons) wrapped(reason);
         ImGui::PopStyleColor();
         for (const std::string& doubt : mate.doubts) colored(k_doubtColor, doubt);
+        if (!mate.leftOut.empty())
+        {
+            wrappedDisabled(std::to_string(mate.leftOut.size()) + (mate.leftOut.size() == 1 ? " part of this file is" : " parts of this file are") + " not needed here");
+            if (ImGui::IsItemHovered())
+            {
+                std::string names = "Such as its own rail, carriage and belts:";
+                for (size_t part = 0; part < std::min<size_t>(mate.leftOut.size(), 20); ++part) names += "\n" + mate.leftOut[part].name;
+                if (mate.leftOut.size() > 20) names += "\n...";
+                tip(names.c_str());
+            }
+        }
     }
 
     const double lower = assembly.found.lowestNow - combination.nozzle.z;

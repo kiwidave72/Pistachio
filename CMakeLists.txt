@@ -817,6 +817,7 @@ add_library(pistachio_component_resolver SHARED
     src/adapters/plugins/ComponentResolverPlugin/FeatureStore.cpp
     src/adapters/plugins/ComponentResolverPlugin/BeamMount.cpp
     src/adapters/plugins/ComponentResolverPlugin/FrameMount.cpp
+    src/adapters/plugins/ComponentResolverPlugin/LeftOut.cpp
     src/adapters/plugins/ComponentResolverPlugin/Mating.cpp
     src/adapters/plugins/ComponentResolverPlugin/Mods.cpp
     src/adapters/plugins/ComponentResolverPlugin/Solid.cpp

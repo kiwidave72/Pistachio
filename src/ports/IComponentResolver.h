@@ -45,9 +45,9 @@ namespace ports {
 
         std::vector<std::string> reasons;   // why we think so, in words for the user
         std::vector<std::string> doubts;
-        // The part of the file that the one before takes the place of. Has a name only
-        // if there is one.
-        PartInFile leftOut;
+        // Parts of the file that are not needed here: what the one before takes the place
+        // of, its own carriage and belts, the rail that the printer already has.
+        std::vector<PartInFile> leftOut;
     };
 
     // One way to get a toolhead on the printer.

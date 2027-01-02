@@ -76,12 +76,21 @@ Both take STEP files, and ZIP files with a STEP file in them. Without `--with`, 
 - MadMax was never looked at before, and AntHead and Xol were both found on it. Before the rule about the nozzle behind the rail, Xol was put on the back of MadMax, and called certain.
 - Nobody checked these 56 one by one. At least one certain one, Xol on a legacy StealthChanger with a Stealthburner, looks wrong. So **certain** is still not a promise.
 
+**Parts that are left out.** A CAD file often brings things that the printer has already, or several versions of a part in one place. These are not shown, and the assembly view says how many they are:
+
+- its own rail, rail block and piece of beam;
+- on a toolchanger, the toolhead's own carriage for the rail, and its pieces of belt;
+- in a file that is not a toolhead, parts that fill the same place, such as the clamps for 6 and 9 mm belts. The first one is shown.
+
+**From Dave, 2 January 2027:** with AntHead on the StealthChanger shuttle, "the A/B belts dont align with those of the printer". Measured in the CAD files, the shuttle's belt teeth are on the printer's belts, and the pins of the backplate are within 0.1 mm of the bushings. The belts that were out of line were AntHead's own. Its file has a carriage with pieces of belt, which are right on the rail, but 7 mm too high on the shuttle. The same carriage also holds AntHead's probe mounts, so these are gone too.
+
 **Limits of this version:**
 
+- The printer's A and B belts are one part each, and end in a loop that is made for the carriage in the printer's file. With another carriage, the loop is still shown, and goes through it.
 - For a toolhead, all of it has to be in one file. A4T comes as separate parts, so it is not found.
 - Only the rail block under the toolhead is used, not the other axes.
 - Only screws of about M3 are matched, and M2 for the smallest rails.
-- Variants in a file are not separated, and there are no [descriptions of mods](#what-a-mod-declares). Only the one carriage that is copied is named to leave out.
+- Variants in a file are not separated, and there are no [descriptions of mods](#what-a-mod-declares).
 - "May be inside the rail or the frame" compares boxes, so it names parts that do not really touch.
 - Mods are only found for the printer itself and for toolheads in the list, and not for what is between them, such as a StealthChanger shuttle.
 - Everything is compared again each time. Only the measuring is saved.

@@ -478,7 +478,10 @@ namespace {
             fprintf(out, "     %s, %.2f mm apart\n", mate.connector.c_str(), mate.gap);
             for (const auto& reason : mate.reasons) fprintf(out, "     + %s\n", reason.c_str());
             for (const auto& doubt : mate.doubts) fprintf(out, "     ? %s\n", doubt.c_str());
-            if (!mate.leftOut.name.empty()) fprintf(out, "     leave out: %s\n", mate.leftOut.name.c_str());
+            std::string leftOut;
+            for (size_t part = 0; part < mate.leftOut.size() && part < 5; ++part) leftOut += (part ? ", " : "") + mate.leftOut[part].name;
+            if (mate.leftOut.size() > 5) leftOut += " and " + std::to_string(mate.leftOut.size() - 5) + " more";
+            if (!leftOut.empty()) fprintf(out, "     leave out: %s\n", leftOut.c_str());
             const glm::dmat4& p = mate.placement;
             fprintf(out, "     moved to %.3f, %.3f, %.3f, axes (%.3f %.3f %.3f) (%.3f %.3f %.3f) (%.3f %.3f %.3f)\n", p[3].x, p[3].y, p[3].z,
                 p[0].x, p[0].y, p[0].z, p[1].x, p[1].y, p[1].z, p[2].x, p[2].y, p[2].z);

@@ -497,8 +497,8 @@ void AssemblyService::put(const Choice& choice)
         for (const auto& mate : m_assembly.found.combinations[choice.combination].mates)
         {
             auto file = placed(mate.file, m_meshes.at(mate.file), mate.placement);
-            if (!mate.leftOut.name.empty())
-                for (const int part : findPart(*file.mesh, mate.leftOut)) file.hiddenParts.insert(part);
+            for (const PartInFile& leftOut : mate.leftOut)
+                for (const int part : findPart(*file.mesh, leftOut)) file.hiddenParts.insert(part);
             file.isOfToolhead = true;
             file.color = static_cast<int>(files.size());
             files.push_back(std::move(file));
