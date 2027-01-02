@@ -36,9 +36,10 @@ public:
     void endSurfaces() const;
 
     void begin(uint32_t width, uint32_t height);
-    // hiddenParts are nested parts of the mesh, as in ModelInstance.
+    // hiddenParts are nested parts of the mesh, as in ModelInstance. With
+    // nestedPart, only the edges of that one are drawn.
     void draw(const std::shared_ptr<domain::v1::Mesh>& mesh, const glm::mat4& modelMatrix,
-        const domain::v1::RenderCameraContext& cameraContext, float opacity, const std::set<int>& hiddenParts = {});
+        const domain::v1::RenderCameraContext& cameraContext, float opacity, const std::set<int>& hiddenParts = {}, int nestedPart = -1);
     void end();
 
 private:

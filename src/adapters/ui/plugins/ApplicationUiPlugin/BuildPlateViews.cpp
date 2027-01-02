@@ -65,6 +65,11 @@ void BuildPlateViews::create()
 
     m_multiPlateScene = std::make_unique<MultiPlateSceneGLRender>();
     m_ctx.renderers->registerRenderer("multi_plate_scene", m_multiPlateScene.get());
+
+    const ComponentSource components = [this](const std::string& modelHash)
+        { return m_ctx.partFiles()->extractedParts(modelHash); };
+    m_editableScene->sceneLayout().setComponentSource(components);
+    m_multiPlateScene->sceneLayout().setComponentSource(components);
 }
 
 void BuildPlateViews::refresh()
@@ -250,9 +255,8 @@ std::vector<ports::PartMove> BuildPlateViews::dragMoves() const
     if (!layout.getActivePlate()) return moves;
 
     const auto& selectedIds = m_ctx.navigation().selection().selectedIds();
-    for (const auto& part : layout.parts())
-        if (selectedIds.count(part.id))
-            moves.push_back({ part.id, layout.getActivePlate()->Id, part.currentPosition() });
+    for (const auto& part : layout.parts().currentPositions(selectedIds))
+        moves.push_back({ part.id, layout.getActivePlate()->Id, part.position });
     return moves;
 }
 

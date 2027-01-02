@@ -1,5 +1,5 @@
 #include "adapters/plugins/ToolpathEnginePlugin/ImportPhase.h"
-#include "domain/MeshParts.h"
+#include "domain/MeshPieces.h"
 #include "rootstock/core/IConfigPort.h"   
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -39,33 +39,42 @@ namespace kinetica {
             domain::v1::UnifiedGeometry geom;
             geom.modelInstanceId = instance->id;
 
-            // Without the parts nested in it that are hidden.
+            // Without the parts nested in it that are hidden, and with the moved ones in
+            // their new place.
             const auto& mesh = *model->mesh;
             std::vector<domain::v1::Vertex> visibleVertices;
-            const bool hasHidden = !instance->hiddenParts.empty();
-            if (hasHidden)
+            std::vector<std::pair<size_t, glm::vec2>> offsets;   // up to which vertex, and how far
+            const bool isInPieces = !instance->hiddenParts.empty() || !instance->movedParts.empty();
+            if (isInPieces)
             {
-                for (const auto& range : domain::v1::visibleRanges(mesh, instance->hiddenParts))
-                    for (uint32_t i = range.first; i < range.first + range.count; ++i)
-                    {
-                        geom.indices.push_back(static_cast<uint32_t>(visibleVertices.size()));
-                        visibleVertices.push_back(mesh.vertices[mesh.indices[i]]);
-                    }
+                for (const auto& piece : domain::v1::meshPieces(mesh, instance->hiddenParts, instance->movedParts))
+                {
+                    for (const auto& range : piece.ranges(mesh))
+                        for (uint32_t i = range.first; i < range.first + range.count; ++i)
+                        {
+                            geom.indices.push_back(static_cast<uint32_t>(visibleVertices.size()));
+                            visibleVertices.push_back(mesh.vertices[mesh.indices[i]]);
+                        }
+                    offsets.push_back({ visibleVertices.size(), piece.offset() });
+                }
                 if (visibleVertices.empty()) continue;
             }
             else
             {
                 geom.indices = mesh.indices;
             }
-            const auto& vertices = hasHidden ? visibleVertices : mesh.vertices;
+            const auto& vertices = isInPieces ? visibleVertices : mesh.vertices;
             geom.vertices.reserve(vertices.size());
 
             domain::v1::BoundingBox bounds;
             bool first = true;
 
+            size_t piece = 0;
             for (const auto& v : vertices)
             {
                 glm::vec3 bedSpacePos = glm::vec3(combined * glm::vec4(v.position, 1.0f));
+                while (piece < offsets.size() && geom.vertices.size() >= offsets[piece].first) ++piece;
+                if (piece < offsets.size()) bedSpacePos += glm::vec3(offsets[piece].second, 0.0f);
 
                 domain::v1::Vertex outVertex;
                 outVertex.position = bedSpacePos;
@@ -105,7 +114,10 @@ namespace kinetica {
             if (!instance || !instance->visible) continue;
 
             auto model = m_modelCache.getModel(instance->modelHash);
-            if (model && model->mesh) result.push_back({ model, instance->transform, instance->color, instance->hiddenParts });
+            if (!model || !model->mesh) continue;
+            for (auto& piece : domain::v1::meshPieces(*model->mesh, instance->hiddenParts, instance->movedParts))
+                result.push_back({ model, domain::v1::movedBy(instance->transform, piece.offset()), instance->color,
+                    std::move(piece.without), piece.part() });
         }
         return result;
     }

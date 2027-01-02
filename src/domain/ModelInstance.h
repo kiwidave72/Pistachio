@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -42,6 +43,11 @@ namespace domain::v1 {
         // one also hides those in it, whatever is in here for them.
         std::set<int> hiddenParts;
 
+        // Components that were moved on their own, by their place in Mesh::parts. How
+        // far from their place in the object, in mm along X and Y of the plate. The
+        // parts in one move with it. See MeshPieces.h.
+        std::map<int, glm::vec2> movedParts;
+
         glm::vec3 color{ 0.65f, 0.35f, 0.85f }; // Default purple
 
       
@@ -71,6 +77,8 @@ namespace domain::v1 {
             j["visible"] = false;
         if (!instance.hiddenParts.empty())
             j["hiddenParts"] = instance.hiddenParts;
+        for (const auto& [part, offset] : instance.movedParts)
+            j["movedParts"].push_back({ { "part", part }, { "offset", { offset.x, offset.y } } });
     }
 
     inline void from_json(const nlohmann::json& j, ModelInstance& instance)
@@ -95,6 +103,17 @@ namespace domain::v1 {
         // Only saved for hidden parts.
         instance.visible = j.value("visible", true);
         instance.hiddenParts = j.value("hiddenParts", std::set<int>{});
+
+        instance.movedParts.clear();
+        if (const auto moved = j.find("movedParts"); moved != j.end() && moved->is_array())
+            for (const auto& item : *moved)
+            {
+                if (!item.is_object() || !item.contains("part") || !item["part"].is_number_integer()) continue;
+                const auto offset = item.find("offset");
+                if (offset == item.end() || !offset->is_array() || offset->size() != 2
+                    || !(*offset)[0].is_number() || !(*offset)[1].is_number()) continue;
+                instance.movedParts[item["part"].get<int>()] = { (*offset)[0].get<float>(), (*offset)[1].get<float>() };
+            }
 
     }
 }

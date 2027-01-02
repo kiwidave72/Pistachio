@@ -46,7 +46,7 @@ namespace ports {
     // A new place for a part. Its height stays the same.
     struct PartMove
     {
-        std::string instanceId;
+        std::string instanceId;            // or the id of a component, see MeshPieces.h
         std::string buildPlateId;          // where it goes, can be the plate it is on
         glm::vec2 position{ 0.0f };        // on that plate, in mm
     };
@@ -119,7 +119,8 @@ namespace ports {
 
         // Moves parts over their plate or to another one. Nothing is arranged,
         // and a part can end up beside its plate. Parts and plates that do not
-        // exist are skipped.
+        // exist are skipped. The components of an object move with it. A component that
+        // is moved on its own stays with the object, so on the same plate.
         virtual void moveParts(domain::v1::WorkspaceStore& store, const std::vector<PartMove>& moves) = 0;
 
         // The name in the lists. Several parts can have the same one.

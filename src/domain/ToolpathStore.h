@@ -39,6 +39,7 @@ namespace domain::v1 {
         Transform transform;
         glm::vec3 color;
         std::set<int> hiddenParts;   // as in ModelInstance
+        int nestedPart = -1;         // if set, only this part of the model
     };
 
     class ToolpathStore
