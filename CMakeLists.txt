@@ -711,6 +711,7 @@ endforeach()
 # -------------------------
 add_library(pistachio_application SHARED
     src/adapters/plugins/ApplicationPlugin/ApplicationPlugin.cpp
+    src/adapters/plugins/ApplicationPlugin/AssemblyFile.cpp
     src/adapters/plugins/ApplicationPlugin/AssemblyService.cpp
     src/adapters/plugins/ApplicationPlugin/BuildPlateModels.cpp
     src/adapters/plugins/ApplicationPlugin/FormerStlFolder.cpp
@@ -817,6 +818,7 @@ add_library(pistachio_component_resolver SHARED
     src/adapters/plugins/ComponentResolverPlugin/FeatureStore.cpp
     src/adapters/plugins/ComponentResolverPlugin/BeamMount.cpp
     src/adapters/plugins/ComponentResolverPlugin/FrameMount.cpp
+    src/adapters/plugins/ComponentResolverPlugin/LeftOut.cpp
     src/adapters/plugins/ComponentResolverPlugin/Mating.cpp
     src/adapters/plugins/ComponentResolverPlugin/Mods.cpp
     src/adapters/plugins/ComponentResolverPlugin/Solid.cpp

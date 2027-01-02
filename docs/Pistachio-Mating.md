@@ -76,12 +76,21 @@ Both take STEP files, and ZIP files with a STEP file in them. Without `--with`, 
 - MadMax was never looked at before, and AntHead and Xol were both found on it. Before the rule about the nozzle behind the rail, Xol was put on the back of MadMax, and called certain.
 - Nobody checked these 56 one by one. At least one certain one, Xol on a legacy StealthChanger with a Stealthburner, looks wrong. So **certain** is still not a promise.
 
+**Parts that are left out.** A CAD file often brings things that the printer has already, or several versions of a part in one place. These are not shown, and the assembly view says how many they are:
+
+- its own rail, rail block and piece of beam;
+- on a toolchanger, the toolhead's own carriage for the rail, and its pieces of belt;
+- in a file that is not a toolhead, parts that fill the same place, such as the clamps for 6 and 9 mm belts. The first one is shown.
+
+**From Dave, 2 January 2027:** with AntHead on the StealthChanger shuttle, "the A/B belts dont align with those of the printer". Measured in the CAD files, the shuttle's belt teeth are on the printer's belts, and the pins of the backplate are within 0.1 mm of the bushings. The belts that were out of line were AntHead's own. Its file has a carriage with pieces of belt, which are right on the rail, but 7 mm too high on the shuttle. The same carriage also holds AntHead's probe mounts, so these are gone too.
+
 **Limits of this version:**
 
+- The printer's A and B belts are one part each, and end in a loop that is made for the carriage in the printer's file. With another carriage, the loop is still shown, and goes through it.
 - For a toolhead, all of it has to be in one file. A4T comes as separate parts, so it is not found.
 - Only the rail block under the toolhead is used, not the other axes.
 - Only screws of about M3 are matched, and M2 for the smallest rails.
-- Variants in a file are not separated, and there are no [descriptions of mods](#what-a-mod-declares). Only the one carriage that is copied is named to leave out.
+- Variants in a file are not separated, and there are no [descriptions of mods](#what-a-mod-declares).
 - "May be inside the rail or the frame" compares boxes, so it names parts that do not really touch.
 - Mods are only found for the printer itself and for toolheads in the list, and not for what is between them, such as a StealthChanger shuttle.
 - Everything is compared again each time. Only the measuring is saved.
@@ -354,18 +363,27 @@ Shapes can show that something fits. They can't say that it should replace what 
 
 ## What is saved
 
-**Proposed:** an assembly file of its own, `<name>.assembly.json`, until the twin exists. Then the same facts go into the layers of the twin. A workspace does not change.
+**Built** (**from Dave**, 2 January 2027: "we also need a way to load and save the assembly json file"): an assembly has a file of its own, `<name>.assembly.json`. A workspace does not change.
 
-| Saved for each mate | Why |
+- **Open...**, **Save** and **Save as...** are at the top of the assembly panel. **File** has **Open Assembly...** and **Save Assembly As...**. **Load** in the ribbon opens such a file too.
+- **Only what is shown is saved**: the printer, one toolhead with everything between, the ticked mods with their places on the beams, and the parts that the user has hidden or shown. The CAD files themselves are not in it.
+- **It opens without a search**, so it takes as long as reading its CAD files. The panel then lists only what is in the file. **Find what else fits** looks through the library as usual, and what was saved stays chosen.
+- **Hidden parts stay hidden** when another toolhead or mod is picked, until another printer or assembly is opened.
+
+| In the file | Why |
 | --- | --- |
-| Both sides: repository, commit, file and its hash, path in the tree, connector | To find them again. The [number of a nested part](Pistachio-STEP.md#saved-copies) can change with the reader, so the path and the shape are saved |
-| The transform, as position and quaternion | The assembly opens without running the resolver |
-| Confidence level, accuracy and the reasons | To see later why it is there |
-| The combination, as the list of its mates | To swap it for another one later |
-| Who decided: resolver, description or user | A choice of the user is never changed without asking |
-| What is switched off, and the chosen variant | So that it can be undone |
+| `files`: the full path, the path from the folder of the JSON file, the repository with the path in it, and the hash | To find them on another computer. They are tried in that order |
+| `printer`: its file, and the parts that come off it | A part is known by its name, the name of what it is in, and its place, because its [number](Pistachio-STEP.md#saved-copies) can change with the reader |
+| `toolhead`: every mate, with its position and axes | To put it in place without the resolver |
+| The confidence, accuracy, reasons and doubts | To see later why it is there |
+| `mods` and `beams`: the same for mods, with beam, side, how many and how far along | To change them without a search |
+| `visibility`: parts that the user has hidden or shown | Everything else follows from the toolhead and the mods |
 
-When a repository is updated, only mates whose file changed are checked again. If the result differs, both are shown and the user chooses.
+- **A file that can't be found** is left out, and the panel names it. Then **Save** asks for a new name, so that nothing in the old file is lost. Without the printer, nothing is opened.
+- **A file that has changed** since it was saved has another hash. It is shown in the same place, and the panel asks the user to check it.
+- A file that is damaged, from a newer version or not an assembly gives a message, and what was open stays.
+
+**Not built:** the commit of each repository, who decided a mate, and opening the last assembly when Pistachio starts. It still starts with the last printer. There is no question about unsaved changes. Nothing is checked again when a repository is updated. When the [twin](Pistachio-Twin.md) exists, the same facts go into its layers.
 
 ## In the app
 
@@ -394,7 +412,6 @@ The first time takes minutes for the printer, because a whole printer has to be 
 - **Compare:** two combinations on top of each other, or next to each other.
 - **Accept**, **Pick the faces myself** and **Reject**. Picking by hand uses the same connectors and is the way out when the resolver is wrong.
 - **To the plate:** the printed parts of an accepted mod can be sent to a build plate. There they are normal parts again, laid flat, and their place in the assembly is not used.
-- **Saving** what is shown, see [What is saved](#what-is-saved). Only the printer is remembered now, not the toolhead, the mods or the hidden parts.
 
 ## In the code
 

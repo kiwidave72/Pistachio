@@ -100,6 +100,7 @@ void AssemblyPanel::render(ImVec2 topLeft, float maxWidth, float height)
     const auto& selected = m_views.assemblyScene()->selected();
     const float below = !choosing && selected ? ImGui::GetTextLineHeightWithSpacing() * 2.0f + ImGui::GetFrameHeightWithSpacing() * 2.0f : 0.0f;
     ImGui::BeginChild("##contents", ImVec2(0.0f, -below));
+    renderFile(assembly);
     if (!assembly.problem.empty()) colored(k_problemColor, assembly.problem);
     if (choosing)
     {
@@ -117,6 +118,34 @@ void AssemblyPanel::render(ImVec2 topLeft, float maxWidth, float height)
     m_panel.end();
 }
 
+// The JSON file that the assembly is saved in.
+void AssemblyPanel::renderFile(const Assembly& assembly)
+{
+    if (ImGui::SmallButton("Open..."))
+    {
+        m_actions.openAssemblyDialog();
+        m_isChoosing = false;
+    }
+    tip("Open an assembly that was saved");
+    if (!assembly.files.empty())
+    {
+        ImGui::SameLine();
+        if (ImGui::SmallButton(assembly.savedFile.empty() ? "Save..." : "Save")) m_actions.saveAssembly(false);
+        tip(assembly.savedFile.empty() ? "Save this printer, its toolhead and its mods in a file" : assembly.savedFile.c_str());
+        if (!assembly.savedFile.empty())
+        {
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Save as...")) m_actions.saveAssembly(true);
+        }
+    }
+    if (!assembly.savedFile.empty())
+    {
+        wrappedDisabled(std::filesystem::u8path(assembly.savedFile).filename().u8string());
+        tip(assembly.savedFile.c_str());
+    }
+    ImGui::Spacing();
+}
+
 void AssemblyPanel::renderChoosePrinter(const Assembly& assembly)
 {
     renderWork(assembly);
@@ -124,7 +153,7 @@ void AssemblyPanel::renderChoosePrinter(const Assembly& assembly)
     ImGui::Spacing();
     if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Browse..."))
     {
-        if (const auto path = m_browse())
+        if (const auto path = m_actions.browsePrinter())
         {
             m_ctx.assembly()->openPrinter(*path);
             m_isChoosing = false;
@@ -241,7 +270,7 @@ void AssemblyPanel::renderCombinations(const Assembly& assembly)
 {
     const auto& combinations = assembly.found.combinations;
     ImGui::Spacing();
-    section("Toolheads that fit");
+    section(assembly.isOnlySaved ? "Toolhead in the saved file" : "Toolheads that fit");
 
     ImGui::PushID("asInFile");
     if (ImGui::RadioButton("The one in the printer's file", assembly.shown == Assembly::k_asInFile))
@@ -266,13 +295,16 @@ void AssemblyPanel::renderCombinations(const Assembly& assembly)
         for (const int index : indices) renderCombination(assembly, index);
         ImGui::Unindent(10.0f);
     }
-    if (combinations.empty()) wrapped("There is no toolhead in the ticked repositories that fits on this printer.");
+    if (combinations.empty() && !assembly.isOnlySaved) wrapped("There is no toolhead in the ticked repositories that fits on this printer.");
     renderMods(assembly);
     ImGui::Spacing();
 
-    if (ImGui::SmallButton("Look again")) m_ctx.assembly()->findToolheads();
-    tip("After you have added a repository or a folder");
-    ImGui::SameLine();
+    if (assembly.work == Assembly::Work::None || !assembly.isOnlySaved)
+    {
+        if (ImGui::SmallButton(assembly.isOnlySaved ? "Find what else fits" : "Look again")) m_ctx.assembly()->findToolheads();
+        tip(assembly.isOnlySaved ? "Looks for other toolheads and mods in the ticked repositories" : "After you have added a repository or a folder");
+        ImGui::SameLine();
+    }
     if (ImGui::SmallButton("Repositories...")) m_openRepositories();
     tip("Add more toolheads and mods");
 
@@ -454,6 +486,17 @@ void AssemblyPanel::renderDetails(const Assembly& assembly)
         for (const std::string& reason : mate.reasons) wrapped(reason);
         ImGui::PopStyleColor();
         for (const std::string& doubt : mate.doubts) colored(k_doubtColor, doubt);
+        if (!mate.leftOut.empty())
+        {
+            wrappedDisabled(std::to_string(mate.leftOut.size()) + (mate.leftOut.size() == 1 ? " part of this file is" : " parts of this file are") + " not needed here");
+            if (ImGui::IsItemHovered())
+            {
+                std::string names = "Such as its own rail, carriage and belts:";
+                for (size_t part = 0; part < std::min<size_t>(mate.leftOut.size(), 20); ++part) names += "\n" + mate.leftOut[part].name;
+                if (mate.leftOut.size() > 20) names += "\n...";
+                tip(names.c_str());
+            }
+        }
     }
 
     const double lower = assembly.found.lowestNow - combination.nozzle.z;

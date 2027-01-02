@@ -2,6 +2,7 @@
 
 #include "adapters/plugins/ComponentResolverPlugin/BeamMount.h"
 #include "adapters/loaders/StepArchive.h"
+#include "adapters/plugins/ComponentResolverPlugin/LeftOut.h"
 #include "adapters/plugins/ComponentResolverPlugin/Mating.h"
 #include "adapters/plugins/ComponentResolverPlugin/Mods.h"
 #include "adapters/plugins/ComponentResolverPlugin/PartPlaces.h"
@@ -14,6 +15,7 @@
 #include <map>
 #include <regex>
 #include <set>
+#include <tuple>
 
 using domain::v1::ComponentFile;
 using domain::v1::ComponentPart;
@@ -241,7 +243,16 @@ namespace {
 
             std::set<std::string> overlaps;
             int inside = 0, parts = 0;
-            for (const Step& step : steps) findOverlaps(m_components[step.component].file, step.placement, step.mate.replacedPart, overlaps, inside, parts);
+            std::vector<std::set<int>> leftOut;
+            for (size_t i = 0; i < steps.size(); ++i)
+            {
+                // The same for many chains.
+                const Joint joint{ steps[i].mate.partOnAdded, steps[i].mate.replacedPart, i + 1 < steps.size() ? steps[i + 1].mate.partOnOther : -1, i > 0 };
+                const auto [known, isNew] = m_leftOut.emplace(std::make_tuple(steps[i].component, joint.part, joint.replaced, joint.used, joint.isOnHolder), std::set<int>());
+                if (isNew) known->second = partsToLeaveOut(m_components[steps[i].component], joint);
+                leftOut.push_back(known->second);
+                findOverlaps(m_components[steps[i].component].file, steps[i].placement, leftOut.back(), overlaps, inside, parts);
+            }
             combination.overlaps.assign(overlaps.begin(), overlaps.end());
 
             size_t fewestReasons = std::numeric_limits<size_t>::max(), doubts = 0;
@@ -254,7 +265,8 @@ namespace {
                 const Component& before = i > 0 ? m_components[steps[i - 1].component] : m_printer;
                 combination.mates.push_back({ component.file.path, component.file.parts[mate.partOnAdded].name,
                     before.file.parts[mate.partOnOther].name, mate.connector, mate.gap, steps[i].placement, mate.reasons, mate.doubts,
-                    mate.replacedPart >= 0 ? inFile(component.file, mate.replacedPart) : ports::PartInFile() });
+                    {} });
+                for (const int part : leftOut[i]) combination.mates.back().leftOut.push_back(inFile(component.file, part));
                 fewestReasons = std::min(fewestReasons, mate.reasons.size());
                 doubts += mate.doubts.size();
                 score += mate.score;
@@ -322,13 +334,13 @@ namespace {
             return combination.nozzle.z < all.min.z + 0.33 * (all.max.z - all.min.z);
         }
 
-        void findOverlaps(const ComponentFile& file, const glm::dmat4& placement, int leftOut, std::set<std::string>& names,
+        void findOverlaps(const ComponentFile& file, const glm::dmat4& placement, const std::set<int>& leftOut, std::set<std::string>& names,
             int& inside, int& parts) const
         {
             for (int i = 0; i < static_cast<int>(file.parts.size()); ++i)
             {
                 const ComponentPart& part = file.parts[i];
-                if (i == leftOut) continue;
+                if (leftOut.count(i)) continue;
                 // The rail and block in another file are the ones of the printer.
                 if (part.shape < 0 || isFastener(part.name) || isRail(file, part)) continue;
                 const Box box = boxOf(file, part, placement);
@@ -359,6 +371,7 @@ namespace {
         const bool m_isToolheadInFront;   // of the block, in the printer's file
         std::map<std::pair<int, int>, std::vector<Mate>> m_mates;
         std::map<std::vector<int>, int> m_scores;
+        std::map<std::tuple<int, int, int, int, bool>, std::set<int>> m_leftOut;   // by the file and its Joint
     };
 
 }

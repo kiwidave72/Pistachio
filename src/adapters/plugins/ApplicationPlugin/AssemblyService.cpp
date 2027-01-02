@@ -12,8 +12,11 @@
 #include <cmath>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <iterator>
 #include <set>
+#include <sstream>
+#include <stdexcept>
 #include <system_error>
 #include <utility>
 
@@ -64,6 +67,7 @@ namespace {
     {
         std::shared_ptr<Mesh> mesh;
         std::string problem;
+        std::string hash;
     };
 
     Loaded loadFile(const std::string& path, const core::ServiceRegistry& services)
@@ -77,6 +81,7 @@ namespace {
         domain::v1::ModelCache cache;
         Loaded loaded;
         loaded.mesh = adapters::loadPartMesh(*systemPath, hash, cache, services, &loaded.problem);
+        loaded.hash = hash;
         return loaded;
     }
 
@@ -90,6 +95,27 @@ namespace {
         std::vector<std::string> files;
         for (const auto& mate : combination.mates) files.push_back(mate.file);
         return files;
+    }
+
+    bool isSameMod(const ComponentMod& a, const ComponentMod& b)
+    {
+        return a.file == b.file && a.part == b.part && a.toolhead == b.toolhead;
+    }
+
+    // What is in a saved assembly stays in the list, also if it was not found again.
+    void addSaved(const ports::ComponentResolveResult& saved, ports::ComponentResolveResult& found)
+    {
+        for (const auto& combination : saved.combinations)
+            if (std::none_of(found.combinations.begin(), found.combinations.end(),
+                [&](const auto& c) { return filesOf(c) == filesOf(combination); })) found.combinations.push_back(combination);
+        for (const ComponentMod& mod : saved.mods)
+        {
+            if (std::any_of(found.mods.begin(), found.mods.end(), [&](const ComponentMod& m) { return isSameMod(m, mod); })) continue;
+            if (mod.seat && found.beams.size() != saved.beams.size()) continue;
+            // They are in the order of their kinds.
+            const auto last = std::find_if(found.mods.rbegin(), found.mods.rend(), [&](const ComponentMod& m) { return m.kind == mod.kind; });
+            found.mods.insert(last.base() == found.mods.begin() ? found.mods.end() : last.base(), mod);
+        }
     }
 
     // Then only one of them can be on it.
@@ -159,10 +185,11 @@ void AssemblyService::run(Work work, const std::string& label, std::function<voi
 void AssemblyService::continueWithWanted()
 {
     if (isBusy()) return;
-    if (!m_wantedPrinter.empty())
+    if (!m_wantedPrinter.empty() || !m_wantedSaved.empty())
     {
         m_wantedChoice.reset();
-        readPrinter();
+        if (m_wantedSaved.empty()) readPrinter();
+        else readSaved();
     }
     else if (m_wantedChoice) load(*std::exchange(m_wantedChoice, std::nullopt));
     else if (m_wantsLibrary) refreshLibrary();
@@ -218,6 +245,7 @@ void AssemblyService::refreshLibrary()
 void AssemblyService::openPrinter(const std::string& path)
 {
     m_wantedPrinter = path;
+    m_wantedSaved.clear();
     stopFinding();
     continueWithWanted();
 }
@@ -241,15 +269,224 @@ void AssemblyService::readPrinter()
             m_config.save();
 
             m_meshes = { { path, loaded->mesh } };
+            m_hashes = { { path, loaded->hash } };
             m_assembly.printer = path;
+            m_assembly.savedFile.clear();
+            m_assembly.isOnlySaved = false;
             m_assembly.hasFound = false;
             m_assembly.found = {};
             m_assembly.placings.clear();
+            m_changedParts.clear();
             m_assembly.replacedParts.clear();
             put({});
             m_wantsToolheads = true;
             m_wantsLibrary = !m_assembly.hasLibraryFiles;
         });
+}
+
+void AssemblyService::openSaved(const std::string& path)
+{
+    if (!m_isStarted)
+    {
+        // Instead of the printer of last time.
+        m_isStarted = true;
+        m_wantsLibrary = true;
+    }
+    m_wantedSaved = path;
+    m_wantedPrinter.clear();
+    stopFinding();
+    continueWithWanted();
+}
+
+std::string AssemblyService::locate(const assembly_file::CadFile& file, const fs::path& folder) const
+{
+    std::vector<fs::path> places{ fs::u8path(file.path) };
+    if (!file.relativePath.empty()) places.push_back((folder / fs::u8path(file.relativePath)).lexically_normal());
+    for (const auto& info : m_repositories.repositories())
+    {
+        const auto& repository = info.repository;
+        const bool isSame = file.repositoryUrl.empty() ? !file.repositoryName.empty() && repository.name == file.repositoryName
+            : domain::v1::isSameRepository(repository.url, file.repositoryUrl);
+        if (isSame) places.push_back(fs::u8path(repository.folder) / fs::u8path(file.pathInRepository));
+    }
+    std::error_code ignored;
+    for (fs::path& place : places)
+    {
+        if (!fs::is_regular_file(place, ignored)) continue;
+        const std::string path = place.make_preferred().u8string();
+        const auto* source = sourceOf(path);
+        if (!source) return path;
+        // Written as in Assembly::libraryFiles, to know it again in the list.
+        const fs::path root = fs::u8path(source->repository.folder);
+        return (root / place.lexically_relative(root)).u8string();
+    }
+    return file.path;
+}
+
+void AssemblyService::readSaved()
+{
+    const std::string path = std::exchange(m_wantedSaved, std::string());
+    auto saved = std::make_shared<assembly_file::SavedAssembly>();
+    try
+    {
+        std::ifstream file(fs::u8path(path), std::ios::binary);
+        if (!file) throw std::runtime_error("it can't be read");
+        std::ostringstream text;
+        text << file.rdbuf();
+        const fs::path folder = fs::u8path(path).parent_path();
+        *saved = assembly_file::fromText(text.str(), [&](const assembly_file::CadFile& cad) { return locate(cad, folder); });
+    }
+    catch (const std::exception& error)
+    {
+        m_assembly.problem = "Can't open " + fileName(path) + ": " + error.what();
+        return;
+    }
+
+    m_assembly.workFile = path;
+    auto loaded = std::make_shared<std::map<std::string, Loaded>>();
+    run(Work::LoadingToolhead, "Reading " + fileName(path), [saved, loaded, &services = m_services](Job& job)
+        {
+            for (const auto& file : saved->files)
+            {
+                job.progress->setMessage(fileName(file.path));
+                if (!loaded->count(file.path)) (*loaded)[file.path] = loadFile(file.path, services);
+            }
+        },
+        [this, path, saved, loaded]()
+        {
+            const Loaded& printer = loaded->at(saved->printer);
+            if (!printer.mesh)
+            {
+                // What was open stays.
+                m_assembly.problem = "Can't open " + fileName(path) + ", because of its printer " + saved->printer + ": " + printer.problem;
+                return;
+            }
+            m_config.set(k_namespace, k_printerKey, saved->printer);
+            m_config.save();
+
+            m_meshes.clear();
+            m_hashes.clear();
+            std::string missing, changed;
+            for (const auto& file : saved->files)
+            {
+                const Loaded& now = loaded->at(file.path);
+                if (!now.mesh)
+                {
+                    missing += "\n" + file.path + ": " + now.problem;
+                    continue;
+                }
+                if (now.hash != file.hash) changed += "\n" + file.path;
+                m_meshes[file.path] = now.mesh;
+                m_hashes[file.path] = now.hash;
+            }
+
+            m_assembly.printer = saved->printer;
+            // Or saving again would lose what is missing.
+            m_assembly.savedFile = missing.empty() ? path : std::string();
+            m_assembly.found = std::move(saved->found);
+            m_assembly.placings = std::move(saved->placings);
+            m_changedParts.clear();
+            m_assembly.hasFound = m_assembly.isOnlySaved = true;
+            findReplacedParts();
+
+            const auto& found = m_assembly.found;
+            Choice choice;
+            if (!found.combinations.empty())
+            {
+                const auto files = filesOf(found.combinations.front());
+                if (std::all_of(files.begin(), files.end(), [&](const std::string& file) { return m_meshes.count(file) != 0; })) choice.combination = 0;
+            }
+            for (int mod = 0; mod < static_cast<int>(found.mods.size()); ++mod)
+                if (m_meshes.count(found.mods[mod].file) && goesWith(mod, choice.combination)) choice.mods.insert(mod);
+            put(choice);
+
+            // Without all files, the others have another place in the list. The printer is always first.
+            for (const auto& [file, part, isVisible] : saved->visibility)
+                if (file == 0 || (missing.empty() && file > 0 && file < static_cast<int>(m_assembly.files.size())))
+                    for (const int i : findPart(*m_assembly.files[file].mesh, part)) setPartVisible(file, i, isVisible);
+
+            if (!missing.empty()) m_assembly.problem = "Left out of " + fileName(path) + ", because these files can't be opened:" + missing;
+            if (!changed.empty())
+                m_assembly.problem += (missing.empty() ? "" : "\n") + std::string("These files have changed since the assembly was saved, so check that everything is in its place:") + changed;
+            m_wantsLibrary = !m_assembly.hasLibraryFiles;
+        });
+}
+
+bool AssemblyService::save(const std::string& path)
+{
+    if (m_assembly.files.empty()) return false;
+    assembly_file::SavedAssembly saved;
+    saved.printer = m_assembly.printer;
+    const auto add = [&](const std::string& file)
+        {
+            if (std::any_of(saved.files.begin(), saved.files.end(), [&](const auto& known) { return known.path == file; })) return;
+            assembly_file::CadFile cad;
+            cad.path = file;
+            cad.hash = m_hashes[file];
+            if (const auto* source = sourceOf(file))
+            {
+                cad.repositoryName = source->repository.name;
+                cad.repositoryUrl = source->repository.url;
+                cad.pathInRepository = fs::u8path(file).lexically_relative(fs::u8path(source->repository.folder)).generic_u8string();
+            }
+            saved.files.push_back(std::move(cad));
+        };
+    for (const auto& file : m_assembly.files) add(file.path);
+
+    const auto& found = m_assembly.found;
+    saved.found.slot = found.slot;
+    saved.found.lowestNow = found.lowestNow;
+    saved.found.replacedParts = found.replacedParts;
+    std::string toolhead;
+    if (m_assembly.shown >= 0)
+    {
+        saved.found.combinations.push_back(found.combinations[m_assembly.shown]);
+        toolhead = found.combinations[m_assembly.shown].mates.back().file;
+    }
+    for (const int index : m_assembly.shownMods)
+    {
+        ComponentMod mod = found.mods[index];
+        if (const auto* version = versionFor(index, m_assembly.shown))
+        {
+            // Of the other toolheads, nothing is in the file.
+            mod.versions = { *version };
+            mod.versions.front().toolhead = toolhead;
+            saved.placings[static_cast<int>(saved.found.mods.size())] = m_assembly.placings.at(index);
+            saved.found.beams = found.beams;
+        }
+        saved.found.mods.push_back(std::move(mod));
+    }
+    for (int i = 0; i < static_cast<int>(m_assembly.files.size()); ++i)
+    {
+        const auto& file = m_assembly.files[i];
+        for (int index = 0; index < static_cast<int>(file.mesh->parts.size()); ++index)
+        {
+            const bool isVisible = file.hiddenParts.count(index) == 0;
+            if (isVisible == (m_hiddenAtFirst[i].count(index) == 0)) continue;
+            const auto& part = file.mesh->parts[index];
+            saved.visibility.push_back({ i, { part.name, part.parent >= 0 ? file.mesh->parts[part.parent].name : std::string(), part.placement }, isVisible });
+        }
+    }
+
+    // Under another name first, so that a file that is there stays as it is if this fails.
+    const fs::path target = fs::u8path(path);
+    fs::path temporary = target;
+    temporary += ".tmp";
+    std::error_code error;
+    std::ofstream file(temporary, std::ios::binary);
+    file << assembly_file::toText(std::move(saved), target.parent_path());
+    file.close();
+    if (file) fs::rename(temporary, target, error);
+    if (!file || error)
+    {
+        std::error_code ignored;
+        fs::remove(temporary, ignored);
+        m_assembly.problem = "Can't save " + path;
+        return false;
+    }
+    m_assembly.problem.clear();
+    m_assembly.savedFile = path;
+    return true;
 }
 
 void AssemblyService::setSourceIncluded(const std::string& id, bool isIncluded)
@@ -263,7 +500,7 @@ void AssemblyService::setSourceIncluded(const std::string& id, bool isIncluded)
         if (source.id == id) source.isIncluded = isIncluded;
 
     const bool isFinding = m_assembly.work == Work::FindingToolheads && !m_job->isStopped;
-    if (!isFinding && !m_wantsToolheads && !m_assembly.hasFound) return;
+    if (!isFinding && !m_wantsToolheads && (!m_assembly.hasFound || m_assembly.isOnlySaved)) return;
     if (isFinding) stopFinding();
     m_wantsToolheads = true;
     continueWithWanted();
@@ -336,6 +573,8 @@ void AssemblyService::find()
             // Another list, in which the numbers mean something else. What was shown
             // stays, if it is in there.
             m_wantedChoice.reset();
+            if (m_assembly.isOnlySaved) addSaved(m_assembly.found, *result);
+            m_assembly.isOnlySaved = false;
             Choice wanted;
             if (m_assembly.shown >= 0)
             {
@@ -348,8 +587,7 @@ void AssemblyService::find()
             {
                 const ComponentMod& before = m_assembly.found.mods[shown];
                 const auto& now = result->mods;
-                const auto same = std::find_if(now.begin(), now.end(), [&](const ComponentMod& mod)
-                    { return mod.file == before.file && mod.part == before.part && mod.toolhead == before.toolhead; });
+                const auto same = std::find_if(now.begin(), now.end(), [&](const ComponentMod& mod) { return isSameMod(mod, before); });
                 if (same != now.end()) wanted.mods.insert(static_cast<int>(same - now.begin()));
             }
             std::map<int, ports::BeamPlacing> placings;
@@ -366,14 +604,19 @@ void AssemblyService::find()
             m_assembly.placings = std::move(placings);
             m_assembly.hasFound = true;
 
-            const Mesh& mesh = *m_meshes.at(m_assembly.printer);
-            std::set<int> replaced;
-            for (const PartInFile& part : m_assembly.found.replacedParts)
-                for (const int i : findPart(mesh, part)) replaced.insert(i);
-            m_assembly.replacedParts.assign(replaced.begin(), replaced.end());
+            findReplacedParts();
             put({});
             if (wanted.combination != Assembly::k_asInFile || !wanted.mods.empty()) want(std::move(wanted));
         });
+}
+
+void AssemblyService::findReplacedParts()
+{
+    const Mesh& mesh = *m_meshes.at(m_assembly.printer);
+    std::set<int> replaced;
+    for (const PartInFile& part : m_assembly.found.replacedParts)
+        for (const int i : findPart(mesh, part)) replaced.insert(i);
+    m_assembly.replacedParts.assign(replaced.begin(), replaced.end());
 }
 
 AssemblyService::Choice AssemblyService::choice() const
@@ -479,7 +722,11 @@ void AssemblyService::load(const Choice& choice)
         {
             for (auto& [path, file] : *loaded)
             {
-                if (file.mesh) m_meshes[path] = file.mesh;
+                if (file.mesh)
+                {
+                    m_meshes[path] = file.mesh;
+                    m_hashes[path] = file.hash;
+                }
                 else m_assembly.problem = "Can't open " + fileName(path) + ": " + file.problem;
             }
             if (m_assembly.problem.empty()) put(choice);
@@ -497,8 +744,8 @@ void AssemblyService::put(const Choice& choice)
         for (const auto& mate : m_assembly.found.combinations[choice.combination].mates)
         {
             auto file = placed(mate.file, m_meshes.at(mate.file), mate.placement);
-            if (!mate.leftOut.name.empty())
-                for (const int part : findPart(*file.mesh, mate.leftOut)) file.hiddenParts.insert(part);
+            for (const PartInFile& leftOut : mate.leftOut)
+                for (const int part : findPart(*file.mesh, leftOut)) file.hiddenParts.insert(part);
             file.isOfToolhead = true;
             file.color = static_cast<int>(files.size());
             files.push_back(std::move(file));
@@ -530,6 +777,16 @@ void AssemblyService::put(const Choice& choice)
         files.push_back(std::move(copy));
     }
     for (const auto& [part, by] : moved) files[0].hiddenParts.insert(part);
+
+    m_hiddenAtFirst.clear();
+    for (const auto& file : files) m_hiddenAtFirst.push_back(file.hiddenParts);
+    for (int file = 0; file < static_cast<int>(files.size()); ++file)
+        for (auto changed = m_changedParts.lower_bound(changedPart(file, 0));
+            changed != m_changedParts.end() && changed->first < changedPart(file, static_cast<int>(files[file].mesh->parts.size())); ++changed)
+        {
+            if (changed->second) files[file].hiddenParts.erase(changed->first.part);
+            else files[file].hiddenParts.insert(changed->first.part);
+        }
 
     m_assembly.shown = choice.combination;
     m_assembly.shownMods = choice.mods;
@@ -582,12 +839,22 @@ void AssemblyService::addMod(int index, const Choice& choice, std::map<int, glm:
     }
 }
 
+AssemblyService::ChangedPart AssemblyService::changedPart(int file, int part) const
+{
+    const auto& files = m_assembly.files;
+    const auto copy = std::count_if(files.begin(), files.begin() + file, [&](const auto& other) { return other.path == files[file].path; });
+    return { files[file].path, static_cast<int>(copy), part };
+}
+
 void AssemblyService::setPartVisible(int file, int part, bool visible)
 {
-    if (file < 0 || file >= static_cast<int>(m_assembly.files.size())) return;
+    if (file < 0 || file >= static_cast<int>(m_assembly.files.size()) || part < 0) return;
     auto& hidden = m_assembly.files[file].hiddenParts;
     if (visible) hidden.erase(part);
     else hidden.insert(part);
+    const bool isVisibleAtFirst = m_hiddenAtFirst[file].count(part) == 0;
+    if (visible == isVisibleAtFirst) m_changedParts.erase(changedPart(file, part));
+    else m_changedParts[changedPart(file, part)] = visible;
     ++m_assembly.version;
 }
 

@@ -54,7 +54,7 @@ namespace {
             , actions(ctx, views, splash, window)
             , parts(ctx, actions, views, host)
             , profile(ctx, actions, host)
-            , assembly(ctx, views, host, [this]() { return actions.browsePrinter(); },
+            , assembly(ctx, views, actions, host,
                 [this]() { splash.open(StartupSplash::Tab::Repositories); })
             , viewport(ctx, views, actions, parts, profile, assembly, registry, host)
             , cycler(ctx, views)
@@ -201,6 +201,12 @@ private:
 
         file->addItem("repositories", "Repositories...", 20,
             [this]() { m_ui->splash.open(StartupSplash::Tab::Repositories); });
+
+        file->addSeparator(25);
+        file->addItem("open_assembly", "Open Assembly...", 30, [this]() { m_ui->actions.openAssemblyDialog(); },
+            {}, nullptr, [this]() { return m_ui->views.ready(); });
+        file->addItem("save_assembly", "Save Assembly As...", 31, [this]() { m_ui->actions.saveAssembly(true); },
+            {}, nullptr, [this]() { return m_ui->views.isAssemblyActive() && !m_ui->ctx.assembly()->assembly().files.empty(); });
 
         auto* views = m_registry->contributeMenu(k_pluginId, "Views", 200);
         const auto isReady = [this]() { return m_ui->views.ready(); };

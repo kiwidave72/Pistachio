@@ -70,6 +70,12 @@ public:
     // A STEP file, or a ZIP file, UTF-8.
     std::optional<std::string> browsePrinter();
 
+    // The assembly has a JSON file of its own, see ports::IAssemblyService.
+    void openAssemblyDialog();
+    void openAssembly(const std::filesystem::path& filePath);
+    // In the file that it is from. Asks for a file if there is none, or to save a copy.
+    void saveAssembly(bool isInNewFile);
+
     // What the last arrange did beyond the current plate, or what went wrong
     // with a drop. Empty if nothing.
     // Shown over the viewport until dismissed or the next action.

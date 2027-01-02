@@ -1,17 +1,21 @@
 #pragma once
 
+#include "adapters/plugins/ApplicationPlugin/AssemblyFile.h"
 #include "ports/IAssemblyService.h"
 #include "ports/IRepositoryService.h"
 #include "rootstock/core/IConfigPort.h"
 #include "rootstock/core/ServiceRegistry.h"
 
 #include <atomic>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 class TaskRunner;
@@ -29,6 +33,8 @@ public:
     void start() override;
     void refreshLibrary() override;
     void openPrinter(const std::string& path) override;
+    void openSaved(const std::string& path) override;
+    bool save(const std::string& path) override;
     void setSourceIncluded(const std::string& id, bool isIncluded) override;
     void findToolheads() override;
     void stopFinding() override;
@@ -57,7 +63,11 @@ private:
     std::set<std::string> excludedSources() const;   // ids, from the config
 
     void readPrinter();
+    void readSaved();
+    // Where a file of a saved assembly is now, or where it was.
+    std::string locate(const assembly_file::CadFile& file, const std::filesystem::path& folder) const;
     void find();
+    void findReplacedParts();   // of the printer, from Assembly::found
     // What to show, by the places in Assembly::found.
     struct Choice
     {
@@ -85,6 +95,7 @@ private:
 
     // Asked for while it was busy with something else.
     std::string m_wantedPrinter;
+    std::string m_wantedSaved;   // never both
     bool m_wantsLibrary = false;
     bool m_wantsToolheads = false;
     std::optional<Choice> m_wantedChoice;
@@ -92,4 +103,17 @@ private:
 
     // The files read for this printer, by their path.
     std::map<std::string, std::shared_ptr<domain::v1::Mesh>> m_meshes;
+    std::map<std::string, std::string> m_hashes;   // the same files
+    // What the user has hidden or shown. Kept while other things are shown.
+    struct ChangedPart
+    {
+        std::string file;
+        int copy = 0;   // the same file can be in Assembly::files more than once
+        int part = 0;
+
+        bool operator<(const ChangedPart& other) const { return std::tie(file, copy, part) < std::tie(other.file, other.copy, other.part); }
+    };
+    ChangedPart changedPart(int file, int part) const;
+    std::map<ChangedPart, bool> m_changedParts;     // whether it is visible
+    std::vector<std::set<int>> m_hiddenAtFirst;     // of each of Assembly::files
 };
