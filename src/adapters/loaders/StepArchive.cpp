@@ -8,6 +8,7 @@
 #include <cctype>
 #include <cstdio>
 #include <random>
+#include <set>
 #include <system_error>
 
 namespace fs = std::filesystem;
@@ -93,10 +94,27 @@ std::uintmax_t adapters::stepSize(const fs::path& path)
     return error ? 0 : size;
 }
 
-std::vector<fs::path> adapters::findStepFiles(const fs::path& folder)
+std::vector<fs::path> adapters::findComponentFiles(const fs::path& folder)
 {
-    std::vector<fs::path> files;
+    // A STEP file says where the parts go, and the STL files next to it are mostly the
+    // same parts. The groups are named after the first folder on the way to the file,
+    // or nothing for the files that are in no other folder.
+    struct Mesh
+    {
+        fs::path file, group;
+    };
+    std::vector<Mesh> meshes;
+    std::set<fs::path> withStep;
     std::error_code error;
+    const bool isRepository = fs::exists(folder / ".git", error);
+    const auto groupOf = [&](const fs::path& file)
+        {
+            const fs::path inFolder = file.lexically_relative(folder);
+            return isRepository || inFolder.parent_path().empty() ? fs::path() : *inFolder.begin();
+        };
+
+    std::vector<fs::path> files;
+    error.clear();
     fs::recursive_directory_iterator entry(folder, fs::directory_options::skip_permission_denied, error), end;
     while (!error && entry != end)
     {
@@ -110,9 +128,16 @@ std::vector<fs::path> adapters::findStepFiles(const fs::path& folder)
         else if (isStepFile(path) || (isZipFile(path) && Archive(path).hasStep()))
         {
             files.push_back(path);
+            withStep.insert(groupOf(path));
+        }
+        else if (isPartFile(path))
+        {
+            meshes.push_back({ path, groupOf(path) });
         }
         entry.increment(error);
     }
+    for (Mesh& mesh : meshes)
+        if (!withStep.count(mesh.group) && !withStep.count({})) files.push_back(std::move(mesh.file));
     std::sort(files.begin(), files.end());
     return files;
 }

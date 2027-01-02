@@ -447,6 +447,7 @@ ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath
     }
 
     std::vector<Component> components;
+    std::vector<Component> loose;   // parts for printing, that can be a mod but no toolhead
     for (size_t i = 1; i < sources.size(); ++i)
     {
         Source& source = sources[i];
@@ -456,7 +457,8 @@ ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath
             if (!goOn(source.path)) return result;
             read(source);
         }
-        if (source.problem.empty()) components.push_back(describe(std::move(source.file)));
+        if (!source.problem.empty()) continue;
+        (source.file.isForPrinting ? loose : components).push_back(describe(std::move(source.file)));
     }
     for (size_t i = 1; i < sources.size(); ++i)
     {
@@ -494,6 +496,7 @@ ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath
         if (!search.toToolhead.count(i)) others.push_back(&components[i]);
         else if (components[i].isToolhead) targets.push_back({ &components[i], components[i].file.path, {} });
     }
+    for (const Component& component : loose) others.push_back(&component);
     FoundMods mods = findMods(targets, others);
     result.mods = std::move(mods.mods);
     result.beams = std::move(mods.beams);
@@ -511,5 +514,7 @@ ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath
         if (search.toToolhead.count(i) || modFiles.count(components[i].file.path)) continue;
         (search.reached.count(i) ? result.unfinished : result.unused).push_back(components[i].file.path);
     }
+    for (const Component& component : loose)
+        if (!modFiles.count(component.file.path)) result.unused.push_back(component.file.path);
     return result;
 }

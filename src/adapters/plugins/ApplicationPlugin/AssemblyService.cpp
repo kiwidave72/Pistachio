@@ -218,10 +218,10 @@ void AssemblyService::refreshLibrary()
     std::vector<std::string> folders;
     for (const auto& info : m_repositories.repositories()) folders.push_back(info.repository.folder);
     auto files = std::make_shared<std::vector<std::string>>();
-    run(Work::LookingForFiles, "Looking for STEP files", [folders, files](Job&)
+    run(Work::LookingForFiles, "Looking for parts", [folders, files](Job&)
         {
             for (const std::string& folder : folders)
-                for (const fs::path& file : adapters::findStepFiles(fs::u8path(folder))) files->push_back(file.u8string());
+                for (const fs::path& file : adapters::findComponentFiles(fs::u8path(folder))) files->push_back(file.u8string());
             // A repository can be inside a folder that is on the list too.
             std::sort(files->begin(), files->end());
             files->erase(std::unique(files->begin(), files->end()), files->end());

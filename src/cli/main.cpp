@@ -84,8 +84,10 @@ namespace {
         "                       and the parts between them, instead of opening a workspace.\n"
         "                       ZIP files with a STEP file in them work too. The first time\n"
         "                       takes minutes, because every file has to be read\n"
-        "  --with <path>        File or folder to find the toolheads in, for --resolve. Can be\n"
-        "                       given more than once (default: the folders of the library)\n"
+        "  --with <path>        File or folder to find the toolheads and mods in, for --resolve.\n"
+        "                       STL and 3MF files are only used from folders without a STEP\n"
+        "                       file. Can be given more than once (default: the folders of\n"
+        "                       the library)\n"
         "  --nozzle <mm>        Nozzle size to use instead of the one in the settings.\n"
         "                       The line width follows from it\n"
         "  --layer-height <mm>  Height of every layer, instead of the ones in the settings\n"
@@ -535,7 +537,7 @@ namespace {
             if (!std::filesystem::exists(place)) throw std::runtime_error("there is no " + place.string());
             if (!std::filesystem::is_directory(place)) files.push_back(place.string());
             else
-                for (const auto& file : adapters::findStepFiles(place))
+                for (const auto& file : adapters::findComponentFiles(place))
                     if (!std::filesystem::equivalent(file, options.resolvePrinter)) files.push_back(file.string());
         }
 

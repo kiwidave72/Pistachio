@@ -4,7 +4,7 @@
 // StepArchive.h
 //
 // Big CAD files are often shared as a ZIP file with one STEP file in it. This
-// takes that file out.
+// takes that file out, and finds the files that the component resolver can use.
 // -----------------------------------------------------------------------
 
 #include <cstdint>
@@ -37,7 +37,9 @@ namespace adapters {
     std::uintmax_t stepSize(const std::filesystem::path& path);
 
     // All STEP files in a folder and the folders in it, and the ZIP files with one in
-    // them, in alphabetical order. Skips what can't be read and hidden folders.
-    std::vector<std::filesystem::path> findStepFiles(const std::filesystem::path& folder);
+    // them, in alphabetical order. Also the STL and 3MF files of what has no STEP files:
+    // a git repository, or else each folder right in this one. Skips what can't be read
+    // and hidden folders.
+    std::vector<std::filesystem::path> findComponentFiles(const std::filesystem::path& folder);
 
 }

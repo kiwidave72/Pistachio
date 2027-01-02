@@ -7,7 +7,9 @@
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
 #include <limits>
+#include <vector>
 
 namespace resolver {
 
@@ -30,6 +32,31 @@ namespace resolver {
     {
         const glm::dvec3 size = glm::max(glm::min(a.max, b.max) - glm::max(a.min, b.min), glm::dvec3(0.0));
         return size.x * size.y * size.z;
+    }
+
+    // About how much of a box is inside any of the others. They can lie in each other.
+    inline double coveredVolume(const Box& box, const std::vector<Box>& others)
+    {
+        constexpr int k_steps = 8;
+        std::vector<const Box*> near;
+        double most = 0.0;
+        for (const Box& other : others)
+            if (const double common = commonVolume(box, other); common > 0.0)
+            {
+                near.push_back(&other);
+                most = std::max(most, common);
+            }
+        if (near.size() < 2) return most;
+
+        int inside = 0;
+        for (int i = 0; i < k_steps * k_steps * k_steps; ++i)
+        {
+            const glm::dvec3 step(i % k_steps, i / k_steps % k_steps, i / k_steps / k_steps);
+            const glm::dvec3 point = box.min + box.size() * (step + 0.5) / static_cast<double>(k_steps);
+            inside += std::any_of(near.begin(), near.end(), [&](const Box* other)
+                { return glm::all(glm::lessThanEqual(other->min, point)) && glm::all(glm::lessThanEqual(point, other->max)); });
+        }
+        return std::max(most, box.volume() * inside / (k_steps * k_steps * k_steps));
     }
 
     // Of a part that has a shape.

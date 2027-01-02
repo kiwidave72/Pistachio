@@ -60,6 +60,9 @@ namespace domain::v1 {
         // Each part directly followed by those in it. Parts of the same shape share it.
         std::vector<ComponentPart> parts;
         std::vector<PartShape> shapes;
+        // STL and 3MF files are for printing: their parts lie next to each other on the
+        // plate, which says nothing about where they go.
+        bool isForPrinting = false;
     };
 
 }

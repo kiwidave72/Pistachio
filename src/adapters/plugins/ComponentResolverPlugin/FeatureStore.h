@@ -7,7 +7,7 @@
 
 namespace ports { class IComponentFeatureReader; }
 
-// Reads the holes, pins and flat faces of CAD files, and keeps them on disk,
+// Reads the holes, pins and flat faces of CAD files and STL and 3MF files, and keeps them on disk,
 // because reading a big assembly takes minutes. The copies are in
 // %LOCALAPPDATA%\Pistachio\ComponentCache, named after the hash of their file.
 // Any of them can be deleted.
@@ -20,7 +20,7 @@ public:
     explicit FeatureStore(std::filesystem::path folder = defaultFolder()) : m_folder(std::move(folder)) {}
 
     enum class Known { Nothing, Features, IsPrinter };
-    // What can be said about a STEP file, or a ZIP file with one in it, without reading
+    // What can be said about a file, or a ZIP file with a STEP file in it, without reading
     // all of it: from its copy, or because it is a whole printer, see WholePrinter.h.
     // Takes seconds at most.
     Known find(const std::string& path, const ports::IComponentFeatureReader& reader, domain::v1::ComponentFile& file) const;
