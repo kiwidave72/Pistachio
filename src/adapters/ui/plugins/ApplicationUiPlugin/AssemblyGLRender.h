@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <vector>
 
 // Draws the printer with a toolhead on it. The bottom of the printer is at world
@@ -43,7 +44,9 @@ public:
     static glm::vec3 fileColor(int color);
 
     bool* cadColors() { return &m_cadColors; }
-    // Leaves out what is between the camera and the toolhead, such as the door.
+    // Leaves out what is between the camera and the toolhead, such as the door. With a
+    // mod that is screwed to a beam only what is on the outside of the frame, to see
+    // that mod too.
     bool* lookInside() { return &m_lookInside; }
 
     const std::optional<PartId>& selected() const { return m_selected; }
@@ -64,12 +67,17 @@ private:
     };
     // How far from the camera the picture starts, along the middle of the view.
     float nearPlaneFor(const CameraState& camera) const;
+    // Or else looking inside starts at the toolhead.
+    bool showsInsideOfFrame() const;
+    // Also those on the outside of the frame, on the sides that the camera looks through.
+    std::set<int> hiddenParts(const ports::Assembly& assembly, int file, const CameraState& camera) const;
     std::optional<Hit> nearest(const glm::vec3& origin, const glm::vec3& direction, const CameraState& camera) const;
 
     void ensureGl();
     void ensureFramebuffer(uint32_t width, uint32_t height);
-    void drawFile(const ports::Assembly& assembly, int file) const;
+    void drawFile(const ports::Assembly& assembly, int file, const CameraState& camera) const;
     void drawSelected(const ports::Assembly& assembly) const;
+    static glm::mat4 printerToWorld(const ports::Assembly& assembly);   // from the coordinates of its file
     static glm::mat4 toWorld(const ports::Assembly& assembly, int file);
     static domain::v1::BoundingBox boundsOf(const ports::Assembly& assembly, int file, const std::vector<int>* parts = nullptr);
 
@@ -92,6 +100,10 @@ private:
 
     mutable domain::v1::BoundingBox m_toolheadBounds;
     mutable int m_toolheadBoundsVersion = -1;
+
+    // Around the parts of the printer, in the coordinates of its mesh.
+    mutable std::shared_ptr<const domain::v1::Mesh> m_partBoxesOf;
+    mutable std::vector<domain::v1::BoundingBox> m_partBoxes;
 
     // Kept as long as the files are shown, by their place in Assembly::files.
     std::vector<std::shared_ptr<const MeshBuffers>> m_buffers;

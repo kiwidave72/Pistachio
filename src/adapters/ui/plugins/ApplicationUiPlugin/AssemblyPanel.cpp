@@ -370,13 +370,78 @@ void AssemblyPanel::renderMod(const Assembly& assembly, int index)
         ImGui::Indent(24.0f);
         const auto file = std::find_if(assembly.files.begin(), assembly.files.end(), [&](const auto& f) { return f.mod == index; });
         if (!*m_views.assemblyScene()->cadColors() && file != assembly.files.end()) colorSquare(AssemblyGLRender::fileColor(file->color));
-        wrapped((mod.replaced.empty() ? "On " : "In place of ") + mod.partBefore);
+        if (mod.seat) renderPlacing(assembly, index);
+        else wrapped((mod.replaced.empty() ? "On " : "In place of ") + mod.partBefore);
         for (const std::string& reason : mod.reasons) wrappedDisabled(reason);
         for (const std::string& doubt : mod.doubts) colored(k_doubtColor, doubt);
         ImGui::Unindent(24.0f);
     }
     ImGui::PopID();
     if (isClicked) m_ctx.assembly()->setModShown(index, isShown);
+}
+
+// Where on the frame, for a mod that is screwed to a beam.
+void AssemblyPanel::renderPlacing(const Assembly& assembly, int index)
+{
+    const auto known = assembly.placings.find(index);
+    const auto* version = m_ctx.assembly()->modVersion(index);
+    if (known == assembly.placings.end() || !version) return;
+    ports::BeamPlacing placing = known->second;
+    const auto& beams = assembly.found.beams;
+    const auto& beam = beams[placing.beam];
+    bool isChanged = false;
+
+    ImGui::PushItemWidth(std::min(190.0f, ImGui::GetContentRegionAvail().x * 0.6f));
+    if (ImGui::BeginCombo("Beam", beam.name.c_str()))
+    {
+        for (int i = 0; i < static_cast<int>(beams.size()); ++i)
+        {
+            ImGui::PushID(i);
+            if (ImGui::Selectable(beams[i].name.c_str(), i == placing.beam) && i != placing.beam)
+            {
+                // The same side if it has that, and not one of its ends.
+                const glm::dvec3 before = ports::sideNormal(beam, placing.side);
+                placing.beam = i;
+                for (int side = ports::BeamPlacing::k_sides - 1; side >= 0; --side)
+                    if (glm::dot(ports::sideNormal(beams[i], side), before) > 0.5) placing.side = side;
+                placing.shift = 0.0;
+                isChanged = true;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::BeginCombo("Side", ports::sideName(beams[placing.beam], placing.side)))
+    {
+        for (int side = 0; side < ports::BeamPlacing::k_sides; ++side)
+            if (ImGui::Selectable(ports::sideName(beams[placing.beam], side), side == placing.side))
+            {
+                placing.side = side;
+                isChanged = true;
+            }
+        ImGui::EndCombo();
+    }
+
+    const int most = ports::mostOnBeam(beams[placing.beam], version->reach);
+    placing.count = std::min(placing.count, most);
+    if (most > 1 && ImGui::SliderInt("How many", &placing.count, 1, most)) isChanged = true;
+    const float shift = static_cast<float>(ports::mostShift(beams[placing.beam], version->reach, placing.count));
+    float by = static_cast<float>(placing.shift);
+    if (shift > 0.5f && ImGui::SliderFloat("Move along", &by, -shift, shift, "%.0f mm"))
+    {
+        placing.shift = by;
+        isChanged = true;
+    }
+    ImGui::PopItemWidth();
+    if (ImGui::SmallButton("Turn around"))
+    {
+        placing.isTurned = !placing.isTurned;
+        isChanged = true;
+    }
+    tip("The other way around, on the same side of the beam");
+    if (!version->name.empty()) wrapped("The one for this toolhead: " + version->name);
+    if (version->reach.width() > beams[placing.beam].length() + 1.0) colored(k_doubtColor, "it is longer than this beam");
+    if (isChanged) m_ctx.assembly()->setModPlacing(index, placing);
 }
 
 // Of the combination that is shown.
@@ -450,7 +515,7 @@ void AssemblyPanel::renderOthers(const Assembly& assembly)
     ImGui::Spacing();
     ImGui::Separator();
     list("##unfinished", "Fits, but its toolhead is missing", found.unfinished, true);
-    list("##unused", "Does not fit", found.unused, true);
+    list("##unused", "Don't know where these go", found.unused, true);
     list("##printers", "Whole printers, left out", found.printers, true);
     list("##problems", "Could not be read", found.problems, false);
 }

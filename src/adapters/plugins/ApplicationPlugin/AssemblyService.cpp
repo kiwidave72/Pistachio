@@ -244,6 +244,7 @@ void AssemblyService::readPrinter()
             m_assembly.printer = path;
             m_assembly.hasFound = false;
             m_assembly.found = {};
+            m_assembly.placings.clear();
             m_assembly.replacedParts.clear();
             put({});
             m_wantsToolheads = true;
@@ -351,7 +352,18 @@ void AssemblyService::find()
                     { return mod.file == before.file && mod.part == before.part && mod.toolhead == before.toolhead; });
                 if (same != now.end()) wanted.mods.insert(static_cast<int>(same - now.begin()));
             }
+            std::map<int, ports::BeamPlacing> placings;
+            for (int i = 0; i < static_cast<int>(result->mods.size()); ++i)
+            {
+                const ComponentMod& mod = result->mods[i];
+                if (!mod.seat) continue;
+                placings[i] = mod.placing;
+                // The beams are those of the same printer.
+                for (const auto& [known, placing] : m_assembly.placings)
+                    if (const ComponentMod& before = m_assembly.found.mods[known]; before.file == mod.file && before.part == mod.part) placings[i] = placing;
+            }
             m_assembly.found = std::move(*result);
+            m_assembly.placings = std::move(placings);
             m_assembly.hasFound = true;
 
             const Mesh& mesh = *m_meshes.at(m_assembly.printer);
@@ -412,6 +424,32 @@ void AssemblyService::setModShown(int mod, bool isShown)
     }
     else wanted.mods.erase(mod);
     want(std::move(wanted));
+}
+
+const ports::ComponentVersion* AssemblyService::versionFor(int mod, int combination) const
+{
+    if (mod < 0 || mod >= static_cast<int>(m_assembly.found.mods.size())) return nullptr;
+    const auto& versions = m_assembly.found.mods[mod].versions;
+    const std::string toolhead = combination >= 0 ? m_assembly.found.combinations[combination].mates.back().file : std::string();
+    const auto version = std::find_if(versions.begin(), versions.end(), [&](const auto& v) { return v.toolhead == toolhead; });
+    if (version != versions.end()) return &*version;
+    return versions.empty() ? nullptr : &versions.front();
+}
+
+void AssemblyService::setModPlacing(int mod, const ports::BeamPlacing& placing)
+{
+    const auto known = m_assembly.placings.find(mod);
+    const auto* version = versionFor(mod, m_assembly.shown);
+    const auto& beams = m_assembly.found.beams;
+    if (known == m_assembly.placings.end() || !version || beams.empty()) return;
+    ports::BeamPlacing& now = known->second;
+    now = placing;
+    now.beam = std::clamp(now.beam, 0, static_cast<int>(beams.size()) - 1);
+    now.side = std::clamp(now.side, 0, ports::BeamPlacing::k_sides - 1);
+    now.count = std::clamp(now.count, 1, ports::mostOnBeam(beams[now.beam], version->reach));
+    const double most = ports::mostShift(beams[now.beam], version->reach, now.count);
+    now.shift = std::clamp(now.shift, -most, most);
+    if (m_assembly.shownMods.count(mod)) put({ m_assembly.shown, m_assembly.shownMods });
 }
 
 void AssemblyService::load(const Choice& choice)
@@ -520,9 +558,20 @@ void AssemblyService::addMod(int index, const Choice& choice, std::map<int, glm:
     for (const auto& file : files) color = std::max(color, file.color);
     const auto& mesh = m_meshes.at(mod.file);
     std::set<int> leftOut;
-    for (const PartInFile& part : mod.leftOut)
+    std::vector<glm::dmat4> placements = mod.placements;
+    const auto* version = versionFor(index, choice.combination);
+    if (const auto known = m_assembly.placings.find(index); known != m_assembly.placings.end() && version)
+    {
+        // A dock for another toolhead can be wider.
+        const ports::FrameBeam& beam = m_assembly.found.beams[known->second.beam];
+        ports::BeamPlacing placing = known->second;
+        placing.count = std::min(placing.count, ports::mostOnBeam(beam, version->reach));
+        placements.clear();
+        for (int i = 0; i < placing.count; ++i) placements.push_back(ports::placeOnBeam(beam, *mod.seat, version->reach, placing, i));
+    }
+    for (const PartInFile& part : version ? version->leftOut : mod.leftOut)
         for (const int i : findPart(*mesh, part)) leftOut.insert(i);
-    for (const glm::dmat4& place : mod.placements)
+    for (const glm::dmat4& place : placements)
     {
         auto file = placed(mod.file, mesh, placement * place);
         file.hiddenParts = leftOut;

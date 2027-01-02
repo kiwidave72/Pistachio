@@ -9,9 +9,12 @@
 // See docs/Pistachio-Mating.md.
 // -----------------------------------------------------------------------
 
+#include "ports/BeamPlaces.h"
+
 #include <glm/glm.hpp>
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -60,6 +63,16 @@ namespace ports {
         std::vector<std::string> overlaps;  // parts that may be inside the printer's rail or frame
     };
 
+    // What to show of a file that has several versions of the same part in it, such as
+    // one dock for each toolhead.
+    struct ComponentVersion
+    {
+        std::string toolhead;   // the file of the toolhead that it is for, UTF-8, or empty for the one in the printer's file
+        std::string name;       // in the file of the mod, or empty if none has the name of this toolhead
+        std::vector<PartInFile> leftOut;
+        BeamReach reach;
+    };
+
     // A part, or a few of them, that changes the printer or a toolhead: another skirt,
     // another extruder mount, a top hat. Any number of them can be used together, as
     // long as they don't replace the same parts and don't have the same place.
@@ -84,6 +97,12 @@ namespace ports {
         std::vector<PartInFile> replaced;   // of the printer or toolhead
         std::vector<PartInFile> moved;      // of the printer, which go somewhere else
         glm::dvec3 movedBy{ 0.0 };
+
+        // Only for what is screwed to a beam. Then `placements` has the suggested place,
+        // and `leftOut` is for the toolhead in the printer's file.
+        std::optional<BeamSeat> seat;
+        BeamPlacing placing;                     // suggested
+        std::vector<ComponentVersion> versions;  // one for every toolhead
     };
 
     struct ComponentResolveResult
@@ -96,6 +115,7 @@ namespace ports {
 
         std::vector<ComponentCombination> combinations;   // the best first
         std::vector<ComponentMod> mods;        // for the printer and the toolheads above, by their kind
+        std::vector<FrameBeam> beams;          // of the printer, for mods that are screwed to one
         std::vector<std::string> unfinished;   // files that fit, with no toolhead for them
         std::vector<std::string> unused;       // files for which nothing was found
         std::vector<std::string> printers;     // whole printers, which were left out

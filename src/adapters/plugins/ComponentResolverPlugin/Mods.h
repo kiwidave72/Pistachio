@@ -18,7 +18,13 @@ namespace resolver {
         std::set<int> toolheadNow; // the parts of the printer that toolheads replace
     };
 
+    struct FoundMods
+    {
+        std::vector<ports::ComponentMod> mods;
+        std::vector<ports::FrameBeam> beams;   // of the printer
+    };
+
     // The printer is the first target. Uses all processors.
-    std::vector<ports::ComponentMod> findMods(const std::vector<ModTarget>& targets, const std::vector<const Component*>& files);
+    FoundMods findMods(const std::vector<ModTarget>& targets, const std::vector<const Component*>& files);
 
 }
