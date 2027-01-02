@@ -7,7 +7,6 @@
 #include "rootstock/core/ServiceRegistry.h"
 
 #include <atomic>
-#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -20,7 +19,6 @@
 #include <vector>
 
 class TaskRunner;
-struct AssemblyFileRead;
 
 // Reads the files and looks for combinations in the background, one thing at a
 // time. Remembers the printer in the config.
@@ -40,12 +38,9 @@ public:
     void setSourceIncluded(const std::string& id, bool isIncluded) override;
     void findToolheads() override;
     void stopFinding() override;
-    void keep(int combination) override;
+    void show(int combination) override;
     bool isModAvailable(int mod) const override;
-    void setModKept(int mod, bool isKept) override;
-    void look(const std::optional<ports::AssemblyPick>& pick) override;
-    const ports::Assembly* readForPicture(const ports::AssemblyPick& pick) override;
-    bool isUnreadable(const ports::AssemblyPick& pick) const override;
+    void setModShown(int mod, bool isShown) override;
     void setModPlacing(int mod, const ports::BeamPlacing& placing) override;
     const ports::ComponentVersion* modVersion(int mod) const override { return versionFor(mod, m_assembly.shown); }
     void setPartVisible(int file, int part, bool visible) override;
@@ -78,30 +73,15 @@ private:
     {
         int combination = ports::Assembly::k_asInFile;
         std::set<int> mods;
-        bool operator==(const Choice& other) const { return combination == other.combination && mods == other.mods; }
     };
-    Choice kept() const { return { m_assembly.kept, m_assembly.keptMods }; }
-    // What is picked and what is looked at.
-    Choice wanted() const;
-    // Takes off what is in the same place.
-    void putOn(int mod, Choice& choice) const;
-    void dropWhatDoesNotGo(Choice& choice) const;
-    std::vector<std::string> filesFor(const Choice& choice) const;
-    std::vector<std::string> unreadFilesFor(const Choice& choice) const;
-    static Choice choiceFor(const ports::AssemblyPick& pick);
+    // What was asked for last, also if it is not shown yet.
+    Choice choice() const;
     bool goesWith(int mod, int combination) const;
     const ports::ComponentVersion* versionFor(int mod, int combination) const;
-    void pick(Choice choice);
-    // Shows wanted(), now or as soon as its files are read.
-    void showWanted();
-    void readForChoice(const std::vector<std::string>& files);
-    void readForPicture();
-    void addRead(const std::map<std::string, AssemblyFileRead>& read);
+    void want(Choice choice);
+    void load(const Choice& choice);
     void put(const Choice& choice);
-    std::vector<ports::AssemblyFile> assemble(const Choice& choice) const;
-    void addMod(int mod, const Choice& choice, std::vector<ports::AssemblyFile>& files, std::map<int, glm::dvec3>& moved) const;
-    // Of files that were not used for the longest time, once there are too many.
-    void forgetMeshes();
+    void addMod(int mod, const Choice& choice, std::map<int, glm::dvec3>& moved);
 
     ports::IRepositoryService& m_repositories;
     ports::IConfigPort& m_config;
@@ -118,20 +98,12 @@ private:
     std::string m_wantedSaved;   // never both
     bool m_wantsLibrary = false;
     bool m_wantsToolheads = false;
-    bool m_wantsChoice = false;              // to show wanted()
-    std::vector<std::string> m_wantedForPicture;   // files
-    std::optional<ports::AssemblyPick> m_looked;
-    Choice m_lastKept;                       // the last one that was shown, without what was looked at
+    std::optional<Choice> m_wantedChoice;
+    std::optional<Choice> m_loadingChoice;   // whose files are being read
 
     // The files read for this printer, by their path.
     std::map<std::string, std::shared_ptr<domain::v1::Mesh>> m_meshes;
-    std::map<std::string, std::string> m_hashes;   // also of files that were forgotten
-    std::set<std::string> m_unreadable;
-    std::map<std::string, uint64_t> m_lastUsed;
-    uint64_t m_uses = 0;
-
-    ports::Assembly m_picture;
-    std::optional<std::pair<ports::AssemblyPick, int>> m_pictureOf;   // with Assembly::foundVersion
+    std::map<std::string, std::string> m_hashes;   // the same files
     // What the user has hidden or shown. Kept while other things are shown.
     struct ChangedPart
     {

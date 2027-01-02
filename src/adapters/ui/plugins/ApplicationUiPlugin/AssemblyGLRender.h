@@ -48,12 +48,6 @@ public:
     // mod that is screwed to a beam only what is on the outside of the frame, to see
     // that mod too.
     bool* lookInside() { return &m_lookInside; }
-    // Gives a mod the color of what is selected, to find it among the other parts. -1 for none.
-    void setHighlightedMod(int mod) { m_highlightedMod = mod; }
-    // Something on the outside is looked at, such as a door, so don't look inside now.
-    void setLooksAtOutside(bool isOutside) { m_looksAtOutside = isOutside; }
-    // Is this mod on the outside of the printer, where looking inside leaves it out?
-    static bool isOutside(const ports::ComponentMod& mod) { return mod.toolhead.empty() && !mod.isOnToolheadNow && !mod.seat; }
 
     const std::optional<PartId>& selected() const { return m_selected; }
     void select(std::optional<PartId> part) { m_selected = part; }
@@ -61,13 +55,8 @@ public:
     // Around what was added to the printer and the parts that it replaces.
     domain::v1::BoundingBox toolheadBounds() const;
     domain::v1::BoundingBox wholeBounds() const;
-    // Around a mod that is shown, by its place in Assembly::found. If it is there more
-    // than once, such as on both sides, around the one on the right, or all in one row.
-    domain::v1::BoundingBox modBounds(int mod) const;
     // Sees all of a box, from the front and a little to the right.
     static CameraState cameraFor(const domain::v1::BoundingBox& box, float fovYRadians, float aspect);
-    // Sees the toolhead, or for a mod, where it is. From the back or a side if it is there.
-    CameraState cameraForPart(int mod, float fovYRadians, float aspect) const;
 
 private:
     struct Hit
@@ -90,16 +79,11 @@ private:
     void drawSelected(const ports::Assembly& assembly) const;
     static glm::mat4 printerToWorld(const ports::Assembly& assembly);   // from the coordinates of its file
     static glm::mat4 toWorld(const ports::Assembly& assembly, int file);
-    // Without what is hidden in it. Nothing if all of it is.
-    static std::optional<domain::v1::BoundingBox> visibleBounds(const ports::Assembly& assembly, int file);
     static domain::v1::BoundingBox boundsOf(const ports::Assembly& assembly, int file, const std::vector<int>* parts = nullptr);
 
     std::function<const ports::Assembly*()> m_source;
     bool m_cadColors = true;
     bool m_lookInside = true;
-    bool m_looksAtOutside = false;
-    int m_highlightedMod = -1;
-    bool looksInside() const { return m_lookInside && !m_looksAtOutside; }
     std::optional<PartId> m_selected;
 
     // What the picture was made with.

@@ -249,8 +249,7 @@ The first four take the workspace to work on, and build plates are passed by id.
 | `PartSearch` | Finds parts by name for the search box of the parts panel |
 | `PartsPanel` | The panel over the left side of the 3D view: the tree, the properties and the part preview |
 | `ProfilePanel` | The panel next to it: the profile of the current project, its overrides and the Slice button |
-| `AssemblyPanel` | The wall of pictures in the assembly view, with the toolheads and mods that fit on the printer, and the details under the 3D view |
-| `AssemblyPictures` | Makes those pictures and keeps them on disk |
+| `AssemblyPanel` | The panel of the assembly view: the printer, and the toolheads and mods that fit on it |
 | `FloatingPanel` | What these panels share |
 | `AssemblyGLRender` | The 3D scene of the assembly view |
 | `BuildPlateViews` | The 3D scenes, their camera, and switching between them |
