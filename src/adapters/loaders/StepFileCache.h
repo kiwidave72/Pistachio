@@ -38,9 +38,14 @@ namespace adapters {
 
         explicit StepFileCache(std::filesystem::path folder = defaultFolder()) : m_folder(std::move(folder)) {}
 
-        // Null if there is no copy, or if it is damaged or from another reader.
+        // Null if there is no copy, or if it is damaged or from an earlier version. The
+        // caller then reads the STEP file, and save() replaces the copy.
         // The name and location of the file are left empty.
         std::shared_ptr<domain::v1::Mesh> load(const Key& key) const;
+
+        // Is there a copy of this file that load() can't use, because it is from another
+        // version of Pistachio or of the reader? Quick, only reads the start of it.
+        bool isOutdated(const Key& key) const;
 
         // Also deletes the copies that were not used for longest, once all of
         // them together are over mostBytes.

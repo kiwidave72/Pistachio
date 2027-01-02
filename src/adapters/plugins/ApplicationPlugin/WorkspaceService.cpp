@@ -19,6 +19,9 @@
 #include <iostream>
 #include <iterator>
 #include <memory>
+#include <optional>
+#include <set>
+#include <system_error>
 #include <utility>
 
 namespace {
@@ -265,6 +268,53 @@ bool WorkspaceService::load(domain::v1::WorkspaceStore& store, const std::filesy
 
     printf("[WorkspaceService] loaded %s (%d part(s) skipped)\n", pathText.c_str(), missing);
     return true;
+}
+
+std::vector<std::string> WorkspaceService::withOutdatedCopy(const std::vector<std::string>& paths)
+{
+    std::vector<std::string> outdated;
+    for (const std::string& path : paths)
+    {
+        if (!adapters::isStepFile(std::filesystem::path(path))) continue;
+        const std::string hash = adapters::scanning::FolderScanner().scanFile(path, adapters::partFileOptions()).file.fileHash;
+        if (!m_cache.getModel(hash) && adapters::hasOutdatedCopy(path, hash, m_services)) outdated.push_back(path);
+    }
+    return outdated;
+}
+
+std::vector<std::string> WorkspaceService::withOutdatedCopy(const std::filesystem::path& workspaceFile)
+{
+    std::set<std::string> outdated;   // several parts can be of the same file
+    try
+    {
+        std::ifstream file(workspaceFile);
+        domain::v1::Workspace saved;
+        nlohmann::json::parse(file).get_to(saved);
+        for (const auto* project : saved.projects)
+        {
+            if (!project) continue;
+            for (const auto* plate : project->buildPlates)
+            {
+                if (!plate) continue;
+                for (const auto& instance : plate->modelInstances)
+                {
+                    if (!instance || m_cache.getModel(instance->modelHash)) continue;
+                    // Found in the same places as load() does.
+                    const auto* asset = m_cache.getAsset(instance->modelHash);
+                    const auto path = asset ? std::optional<std::string>(asset->fileLocation)
+                        : core::toSystemPath(instance->fileLocation);
+                    std::error_code error;
+                    if (path && std::filesystem::exists(*path, error)
+                        && adapters::hasOutdatedCopy(*path, instance->modelHash, m_services)) outdated.insert(*path);
+                }
+            }
+        }
+    }
+    catch (const nlohmann::json::exception&)
+    {
+        return {};
+    }
+    return { outdated.begin(), outdated.end() };
 }
 
 bool WorkspaceService::save(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath)

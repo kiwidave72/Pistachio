@@ -26,7 +26,8 @@ public:
     // the toolpath view, because its toolpath is not of the new workspace.
     void newWorkspace();
 
-    // These return whether a workspace was loaded.
+    // These return whether a workspace was loaded, or will be once the saved copies of its
+    // STEP files are made again.
     bool openWorkspaceDialog();
     bool openRecentWorkspace(const std::string& path);
 
@@ -86,6 +87,7 @@ private:
     void whenRead(const std::vector<std::string>& paths,
         const std::function<void(const std::vector<std::string>& readable)>& add);
     bool openWorkspace(const std::filesystem::path& filePath);
+    bool openWorkspaceNow(const std::filesystem::path& filePath);
     bool viewsReady() const;
 
     ApplicationContext& m_ctx;
@@ -93,4 +95,5 @@ private:
     StartupSplash& m_splash;
     GLFWwindow* m_window;
     std::string m_notice;
+    std::filesystem::path m_openingLater;   // once its STEP files are read, empty if none
 };

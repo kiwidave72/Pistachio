@@ -23,6 +23,8 @@ public:
     bool load(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) override;
     bool save(domain::v1::WorkspaceStore& store, const std::filesystem::path& filePath) override;
     std::vector<ports::UnreadableFile> readParts(const std::vector<std::string>& paths) override;
+    std::vector<std::string> withOutdatedCopy(const std::vector<std::string>& paths) override;
+    std::vector<std::string> withOutdatedCopy(const std::filesystem::path& workspaceFile) override;
     ports::ArrangeResult addParts(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
         const std::vector<std::string>& paths) override;
     ports::ArrangeResult addPartsByFolder(domain::v1::WorkspaceStore& store, const std::string& buildPlateId,
