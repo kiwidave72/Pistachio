@@ -16,7 +16,6 @@
 
 #include <map>
 #include <memory>
-#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -44,18 +43,9 @@ namespace ports {
         bool isIncluded = true;
     };
 
-    // One of the things to pick: a combination, or a mod. By their place in `found`.
-    struct AssemblyPick
-    {
-        int combination = -1;   // or Assembly::k_asInFile. For a mod, the one that it is shown with
-        int mod = -1;           // or -1 for the combination itself
-        bool operator==(const AssemblyPick& other) const { return combination == other.combination && mod == other.mod; }
-        bool operator!=(const AssemblyPick& other) const { return !(*this == other); }
-    };
-
     struct Assembly
     {
-        enum class Work { None, LookingForFiles, ReadingPrinter, FindingToolheads, LoadingToolhead, ReadingForPicture };
+        enum class Work { None, LookingForFiles, ReadingPrinter, FindingToolheads, LoadingToolhead };
         static constexpr int k_asInFile = -1;
 
         std::string printer;     // the file, UTF-8. Empty if none was chosen
@@ -70,16 +60,9 @@ namespace ports {
 
         bool hasFound = false;   // then `found` is valid
         ComponentResolveResult found;
-        int foundVersion = 0;    // another one whenever `found` changes
         // The JSON file that it was opened from or saved to, UTF-8, or empty.
         std::string savedFile;
         bool isOnlySaved = false;   // `found` has only what is in that file, not what else would fit
-
-        // What the user has picked, by the places in `found`. Saving saves this. It is
-        // not shown yet while its files are being read.
-        int kept = k_asInFile;
-        std::set<int> keptMods;
-        bool isOnlyLooking = false;   // what is shown has something in it that was not picked, see look()
 
         // The combination that is shown, by its place in `found`, or k_asInFile.
         int shown = k_asInFile;
@@ -127,26 +110,15 @@ namespace ports {
         // Stops after the file that it is reading. What was read is kept for next time.
         virtual void stopFinding() = 0;
 
-        // Picks a combination, or the printer as it is in its file. What was shown
+        // Shows a combination, or the printer as it is in its file. What was shown
         // stays until the files are read. Mods stay if they also go with this one.
-        virtual void keep(int combination) = 0;
+        virtual void show(int combination) = 0;
 
-        // Whether a mod can be picked with the combination that is picked. Those for a
+        // Whether a mod can be shown with the combination that is shown. Those for a
         // toolhead only go with that toolhead.
         virtual bool isModAvailable(int mod) const = 0;
-        // Picks a mod or takes it off. Takes off others that are in the same place.
-        virtual void setModKept(int mod, bool isKept) = 0;
-
-        // Shows this with everything that was picked, without picking it. With nothing,
-        // it shows only what was picked again. Picking something does that too.
-        virtual void look(const std::optional<AssemblyPick>& pick) = 0;
-
-        // For a small picture of one pick, on the printer as it is in its file. Null
-        // while its files are still being read in the background, which waits for
-        // everything else. Ask again in the next frame. Valid until the next call.
-        virtual const Assembly* readForPicture(const AssemblyPick& pick) = 0;
-        // One of its files can't be read.
-        virtual bool isUnreadable(const AssemblyPick& pick) const = 0;
+        // Shows a mod or takes it off. Takes off others that are in the same place.
+        virtual void setModShown(int mod, bool isShown) = 0;
 
         // For a mod that is screwed to a beam. Puts it on a beam and a side that there
         // are, no more often than it fits, and not past the ends.

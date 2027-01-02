@@ -28,13 +28,6 @@ using ports::ComponentCombination;
 using ports::ComponentMod;
 using ports::PartInFile;
 
-struct AssemblyFileRead
-{
-    std::shared_ptr<Mesh> mesh;
-    std::string problem;
-    std::string hash;
-};
-
 struct AssemblyService::Job
 {
     std::atomic<bool> isStopped{ false };
@@ -70,16 +63,14 @@ namespace {
         return found;
     }
 
-    // For what was shown or had a picture made of it, and is not now.
-    constexpr size_t k_maxMeshBytes = size_t(1) << 30;
-
-    size_t bytesOf(const Mesh& mesh)
+    struct Loaded
     {
-        return mesh.vertices.size() * sizeof(mesh.vertices[0]) + mesh.indices.size() * sizeof(mesh.indices[0])
-            + mesh.colors.size() * sizeof(domain::v1::VertexColor);
-    }
+        std::shared_ptr<Mesh> mesh;
+        std::string problem;
+        std::string hash;
+    };
 
-    AssemblyFileRead loadFile(const std::string& path, const core::ServiceRegistry& services)
+    Loaded loadFile(const std::string& path, const core::ServiceRegistry& services)
     {
         const auto systemPath = core::toSystemPath(path);
         if (!systemPath) return { nullptr, "Pistachio can't read the characters in its path" };
@@ -88,7 +79,7 @@ namespace {
         if (hash.empty()) return { nullptr, "it can't be opened" };
         // Not the one of the workspace, which would keep these big meshes.
         domain::v1::ModelCache cache;
-        AssemblyFileRead loaded;
+        Loaded loaded;
         loaded.mesh = adapters::loadPartMesh(*systemPath, hash, cache, services, &loaded.problem);
         loaded.hash = hash;
         return loaded;
@@ -161,13 +152,11 @@ AssemblyService::~AssemblyService() = default;
 void AssemblyService::run(Work work, const std::string& label, std::function<void(Job&)> task, std::function<void()> finished)
 {
     m_assembly.work = work;
-    if (work != Work::ReadingForPicture) m_assembly.problem.clear();   // nobody asked for that one
+    m_assembly.problem.clear();
     m_job = std::make_shared<Job>();
     auto problem = std::make_shared<std::string>();
     m_taskRunner.group("Assembly")
         .sequential()
-        // The assembly view shows these, and pointing at pictures starts them all the time.
-        .showInList(work != Work::ReadingForPicture && work != Work::LoadingToolhead)
         .step(label, [job = m_job, task = std::move(task), problem](std::shared_ptr<TaskProgress> progress)
             {
                 job->progress = progress;
@@ -185,6 +174,7 @@ void AssemblyService::run(Work work, const std::string& label, std::function<voi
                 m_assembly.work = Work::None;
                 m_assembly.workFile.clear();
                 m_job.reset();
+                m_loadingChoice.reset();
                 if (problem->empty()) finished();
                 else m_assembly.problem = "Something went wrong: " + *problem;
                 continueWithWanted();
@@ -197,14 +187,13 @@ void AssemblyService::continueWithWanted()
     if (isBusy()) return;
     if (!m_wantedPrinter.empty() || !m_wantedSaved.empty())
     {
-        m_wantsChoice = false;
+        m_wantedChoice.reset();
         if (m_wantedSaved.empty()) readPrinter();
         else readSaved();
     }
-    else if (m_wantsChoice) showWanted();
+    else if (m_wantedChoice) load(*std::exchange(m_wantedChoice, std::nullopt));
     else if (m_wantsLibrary) refreshLibrary();
     else if (m_wantsToolheads) find();
-    else if (!m_wantedForPicture.empty()) readForPicture();
 }
 
 void AssemblyService::start()
@@ -265,7 +254,7 @@ void AssemblyService::readPrinter()
 {
     const std::string path = std::exchange(m_wantedPrinter, std::string());
     m_assembly.workFile = path;
-    auto loaded = std::make_shared<AssemblyFileRead>();
+    auto loaded = std::make_shared<Loaded>();
     run(Work::ReadingPrinter, "Reading " + fileName(path),
         [path, loaded, &services = m_services](Job&) { *loaded = loadFile(path, services); },
         [this, path, loaded]()
@@ -281,19 +270,14 @@ void AssemblyService::readPrinter()
 
             m_meshes = { { path, loaded->mesh } };
             m_hashes = { { path, loaded->hash } };
-            m_unreadable.clear();
             m_assembly.printer = path;
             m_assembly.savedFile.clear();
             m_assembly.isOnlySaved = false;
             m_assembly.hasFound = false;
             m_assembly.found = {};
-            ++m_assembly.foundVersion;
             m_assembly.placings.clear();
             m_changedParts.clear();
             m_assembly.replacedParts.clear();
-            m_looked.reset();
-            m_assembly.kept = Assembly::k_asInFile;
-            m_assembly.keptMods.clear();
             put({});
             m_wantsToolheads = true;
             m_wantsLibrary = !m_assembly.hasLibraryFiles;
@@ -359,7 +343,7 @@ void AssemblyService::readSaved()
     }
 
     m_assembly.workFile = path;
-    auto loaded = std::make_shared<std::map<std::string, AssemblyFileRead>>();
+    auto loaded = std::make_shared<std::map<std::string, Loaded>>();
     run(Work::LoadingToolhead, "Reading " + fileName(path), [saved, loaded, &services = m_services](Job& job)
         {
             for (const auto& file : saved->files)
@@ -370,7 +354,7 @@ void AssemblyService::readSaved()
         },
         [this, path, saved, loaded]()
         {
-            const AssemblyFileRead& printer = loaded->at(saved->printer);
+            const Loaded& printer = loaded->at(saved->printer);
             if (!printer.mesh)
             {
                 // What was open stays.
@@ -382,11 +366,10 @@ void AssemblyService::readSaved()
 
             m_meshes.clear();
             m_hashes.clear();
-            m_unreadable.clear();
             std::string missing, changed;
             for (const auto& file : saved->files)
             {
-                const AssemblyFileRead& now = loaded->at(file.path);
+                const Loaded& now = loaded->at(file.path);
                 if (!now.mesh)
                 {
                     missing += "\n" + file.path + ": " + now.problem;
@@ -401,7 +384,6 @@ void AssemblyService::readSaved()
             // Or saving again would lose what is missing.
             m_assembly.savedFile = missing.empty() ? path : std::string();
             m_assembly.found = std::move(saved->found);
-            ++m_assembly.foundVersion;
             m_assembly.placings = std::move(saved->placings);
             m_changedParts.clear();
             m_assembly.hasFound = m_assembly.isOnlySaved = true;
@@ -416,9 +398,6 @@ void AssemblyService::readSaved()
             }
             for (int mod = 0; mod < static_cast<int>(found.mods.size()); ++mod)
                 if (m_meshes.count(found.mods[mod].file) && goesWith(mod, choice.combination)) choice.mods.insert(mod);
-            m_looked.reset();
-            m_assembly.kept = choice.combination;
-            m_assembly.keptMods = choice.mods;
             put(choice);
 
             // Without all files, the others have another place in the list. The printer is always first.
@@ -436,11 +415,6 @@ void AssemblyService::readSaved()
 bool AssemblyService::save(const std::string& path)
 {
     if (m_assembly.files.empty()) return false;
-    if (m_assembly.isOnlyLooking)
-    {
-        m_looked.reset();
-        put(m_lastKept);
-    }
     assembly_file::SavedAssembly saved;
     saved.printer = m_assembly.printer;
     const auto add = [&](const std::string& file)
@@ -598,20 +572,20 @@ void AssemblyService::find()
             }
             // Another list, in which the numbers mean something else. What was shown
             // stays, if it is in there.
-            m_looked.reset();
+            m_wantedChoice.reset();
             if (m_assembly.isOnlySaved) addSaved(m_assembly.found, *result);
             m_assembly.isOnlySaved = false;
             Choice wanted;
-            if (m_assembly.kept >= 0)
+            if (m_assembly.shown >= 0)
             {
-                const auto before = filesOf(m_assembly.found.combinations[m_assembly.kept]);
+                const auto before = filesOf(m_assembly.found.combinations[m_assembly.shown]);
                 const auto& now = result->combinations;
                 const auto same = std::find_if(now.begin(), now.end(), [&](const ComponentCombination& c) { return filesOf(c) == before; });
                 if (same != now.end()) wanted.combination = static_cast<int>(same - now.begin());
             }
-            for (const int kept : m_assembly.keptMods)
+            for (const int shown : m_assembly.shownMods)
             {
-                const ComponentMod& before = m_assembly.found.mods[kept];
+                const ComponentMod& before = m_assembly.found.mods[shown];
                 const auto& now = result->mods;
                 const auto same = std::find_if(now.begin(), now.end(), [&](const ComponentMod& mod) { return isSameMod(mod, before); });
                 if (same != now.end()) wanted.mods.insert(static_cast<int>(same - now.begin()));
@@ -627,15 +601,12 @@ void AssemblyService::find()
                     if (const ComponentMod& before = m_assembly.found.mods[known]; before.file == mod.file && before.part == mod.part) placings[i] = placing;
             }
             m_assembly.found = std::move(*result);
-            ++m_assembly.foundVersion;
             m_assembly.placings = std::move(placings);
             m_assembly.hasFound = true;
 
             findReplacedParts();
-            m_assembly.kept = Assembly::k_asInFile;
-            m_assembly.keptMods.clear();
             put({});
-            pick(std::move(wanted));
+            if (wanted.combination != Assembly::k_asInFile || !wanted.mods.empty()) want(std::move(wanted));
         });
 }
 
@@ -648,52 +619,27 @@ void AssemblyService::findReplacedParts()
     m_assembly.replacedParts.assign(replaced.begin(), replaced.end());
 }
 
-AssemblyService::Choice AssemblyService::wanted() const
+AssemblyService::Choice AssemblyService::choice() const
 {
-    Choice choice = kept();
-    if (!m_looked) return choice;
-    if (m_looked->mod < 0) choice.combination = m_looked->combination;
-    else if (goesWith(m_looked->mod, choice.combination)) putOn(m_looked->mod, choice);
-    dropWhatDoesNotGo(choice);
-    return choice;
+    if (m_wantedChoice) return *m_wantedChoice;
+    return m_loadingChoice ? *m_loadingChoice : Choice{ m_assembly.shown, m_assembly.shownMods };
 }
 
-void AssemblyService::putOn(int mod, Choice& choice) const
-{
-    for (auto other = choice.mods.begin(); other != choice.mods.end();)
-        other = isInSamePlace(m_assembly.found.mods[*other], m_assembly.found.mods[mod]) ? choice.mods.erase(other) : std::next(other);
-    choice.mods.insert(mod);
-}
-
-void AssemblyService::dropWhatDoesNotGo(Choice& choice) const
+void AssemblyService::want(Choice choice)
 {
     for (auto mod = choice.mods.begin(); mod != choice.mods.end();)
         mod = goesWith(*mod, choice.combination) ? std::next(mod) : choice.mods.erase(mod);
+    m_wantedChoice = std::move(choice);
+    continueWithWanted();
 }
 
-void AssemblyService::pick(Choice choice)
-{
-    dropWhatDoesNotGo(choice);
-    m_looked.reset();
-    m_assembly.kept = choice.combination;
-    m_assembly.keptMods = std::move(choice.mods);
-    showWanted();
-}
-
-void AssemblyService::keep(int combination)
+void AssemblyService::show(int combination)
 {
     const int count = m_assembly.hasFound ? static_cast<int>(m_assembly.found.combinations.size()) : 0;
     if (combination < Assembly::k_asInFile || combination >= count || m_assembly.printer.empty()) return;
-    pick({ combination, m_assembly.keptMods });
-}
-
-void AssemblyService::look(const std::optional<ports::AssemblyPick>& pick)
-{
-    if (pick == m_looked || m_assembly.printer.empty()) return;
-    if (pick && (pick->combination >= static_cast<int>(m_assembly.found.combinations.size())
-        || pick->mod >= static_cast<int>(m_assembly.found.mods.size()))) return;
-    m_looked = pick;
-    showWanted();
+    Choice wanted = choice();
+    wanted.combination = combination;
+    want(std::move(wanted));
 }
 
 bool AssemblyService::goesWith(int mod, int combination) const
@@ -706,16 +652,21 @@ bool AssemblyService::goesWith(int mod, int combination) const
 
 bool AssemblyService::isModAvailable(int mod) const
 {
-    return mod >= 0 && mod < static_cast<int>(m_assembly.found.mods.size()) && goesWith(mod, m_assembly.kept);
+    return mod >= 0 && mod < static_cast<int>(m_assembly.found.mods.size()) && goesWith(mod, choice().combination);
 }
 
-void AssemblyService::setModKept(int mod, bool isKept)
+void AssemblyService::setModShown(int mod, bool isShown)
 {
     if (!isModAvailable(mod)) return;
-    Choice choice = kept();
-    if (isKept) putOn(mod, choice);
-    else choice.mods.erase(mod);
-    pick(std::move(choice));
+    Choice wanted = choice();
+    if (isShown)
+    {
+        for (auto other = wanted.mods.begin(); other != wanted.mods.end();)
+            other = isInSamePlace(m_assembly.found.mods[*other], m_assembly.found.mods[mod]) ? wanted.mods.erase(other) : std::next(other);
+        wanted.mods.insert(mod);
+    }
+    else wanted.mods.erase(mod);
+    want(std::move(wanted));
 }
 
 const ports::ComponentVersion* AssemblyService::versionFor(int mod, int combination) const
@@ -744,195 +695,49 @@ void AssemblyService::setModPlacing(int mod, const ports::BeamPlacing& placing)
     if (m_assembly.shownMods.count(mod)) put({ m_assembly.shown, m_assembly.shownMods });
 }
 
-std::vector<std::string> AssemblyService::filesFor(const Choice& choice) const
+void AssemblyService::load(const Choice& choice)
 {
-    std::vector<std::string> files{ m_assembly.printer };
-    for (const int mod : choice.mods) files.push_back(m_assembly.found.mods[mod].file);
+    std::vector<std::string> missing;
+    const auto need = [&](const std::string& path)
+        {
+            if (!m_meshes.count(path) && std::find(missing.begin(), missing.end(), path) == missing.end()) missing.push_back(path);
+        };
+    for (const int mod : choice.mods) need(m_assembly.found.mods[mod].file);
     if (choice.combination >= 0)
-        for (const auto& mate : m_assembly.found.combinations[choice.combination].mates) files.push_back(mate.file);
-    return files;
-}
-
-std::vector<std::string> AssemblyService::unreadFilesFor(const Choice& choice) const
-{
-    std::vector<std::string> files;
-    for (const std::string& path : filesFor(choice))
-        if (!m_meshes.count(path) && std::find(files.begin(), files.end(), path) == files.end()) files.push_back(path);
-    return files;
-}
-
-// Does not wait for other work if its files were read before, because pointing at
-// pictures has to be quick.
-void AssemblyService::showWanted()
-{
-    m_wantsChoice = false;
-    const Choice choice = wanted();
-    const auto missing = unreadFilesFor(choice);
+        for (const auto& mate : m_assembly.found.combinations[choice.combination].mates) need(mate.file);
     if (missing.empty())
     {
-        if (!m_looked) m_lastKept = choice;
-        if (!(choice == Choice{ m_assembly.shown, m_assembly.shownMods })) put(choice);
-        m_assembly.isOnlyLooking = !(choice == kept());
+        put(choice);
         return;
     }
-    m_wantsChoice = true;
-    if (isBusy()) return;
-    m_wantsChoice = false;
-    readForChoice(missing);
-}
 
-void AssemblyService::readForChoice(const std::vector<std::string>& missing)
-{
+    m_loadingChoice = choice;
     m_assembly.workFile = missing.back();   // the toolhead, or else what it goes on
-    auto read = std::make_shared<std::map<std::string, AssemblyFileRead>>();
-    run(Work::LoadingToolhead, "Reading " + fileName(missing.back()), [missing, read, &services = m_services](Job&)
+    auto loaded = std::make_shared<std::map<std::string, Loaded>>();
+    run(Work::LoadingToolhead, "Reading " + fileName(missing.back()), [missing, loaded, &services = m_services](Job&)
         {
-            for (const std::string& path : missing) (*read)[path] = loadFile(path, services);
+            for (const std::string& path : missing) (*loaded)[path] = loadFile(path, services);
         },
-        [this, missing, read]()
+        [this, choice, loaded]()
         {
-            addRead(*read);
-            // Something else can be wanted by now.
-            bool isStillWanted = false, hasProblem = false;
-            for (const std::string& path : unreadFilesFor(wanted())) isStillWanted = isStillWanted || read->count(path) != 0;
-            for (const auto& [path, file] : *read)
+            for (auto& [path, file] : *loaded)
             {
-                if (file.mesh) continue;
-                hasProblem = true;
-                m_assembly.problem = "Can't open " + fileName(path) + ": " + file.problem;
-            }
-            if (hasProblem && isStillWanted)
-            {
-                // What was shown stays.
-                if (!m_looked)
+                if (file.mesh)
                 {
-                    m_assembly.kept = m_lastKept.combination;
-                    m_assembly.keptMods = m_lastKept.mods;
+                    m_meshes[path] = file.mesh;
+                    m_hashes[path] = file.hash;
                 }
-                m_looked.reset();
+                else m_assembly.problem = "Can't open " + fileName(path) + ": " + file.problem;
             }
-            m_wantsChoice = true;
-        });
-}
-
-void AssemblyService::addRead(const std::map<std::string, AssemblyFileRead>& read)
-{
-    for (const auto& [path, file] : read)
-    {
-        if (!file.mesh)
-        {
-            m_unreadable.insert(path);
-            continue;
-        }
-        m_unreadable.erase(path);
-        m_meshes[path] = file.mesh;
-        m_hashes[path] = file.hash;
-        m_lastUsed[path] = ++m_uses;
-    }
-    forgetMeshes();
-}
-
-void AssemblyService::forgetMeshes()
-{
-    std::set<std::string> needed(m_wantedForPicture.begin(), m_wantedForPicture.end());
-    for (const Choice& choice : { kept(), wanted(), m_lastKept })
-        for (const std::string& path : filesFor(choice)) needed.insert(path);
-
-    size_t bytes = 0;
-    std::vector<std::pair<uint64_t, std::string>> others;
-    for (const auto& [path, mesh] : m_meshes)
-    {
-        if (needed.count(path)) continue;
-        bytes += bytesOf(*mesh);
-        others.push_back({ m_lastUsed[path], path });
-    }
-    std::sort(others.begin(), others.end());
-    // Not the last one that was read, or a picture that needs it would never be made.
-    for (size_t i = 0; i + 1 < others.size() && bytes > k_maxMeshBytes; ++i)
-    {
-        bytes -= bytesOf(*m_meshes[others[i].second]);
-        m_meshes.erase(others[i].second);
-    }
-}
-
-AssemblyService::Choice AssemblyService::choiceFor(const ports::AssemblyPick& pick)
-{
-    Choice choice{ pick.combination, {} };
-    if (pick.mod >= 0) choice.mods.insert(pick.mod);
-    return choice;
-}
-
-bool AssemblyService::isUnreadable(const ports::AssemblyPick& pick) const
-{
-    const auto files = filesFor(choiceFor(pick));
-    return std::any_of(files.begin(), files.end(), [&](const std::string& path) { return m_unreadable.count(path) != 0; });
-}
-
-const Assembly* AssemblyService::readForPicture(const ports::AssemblyPick& pick)
-{
-    const auto& found = m_assembly.found;
-    if (pick.combination >= static_cast<int>(found.combinations.size()) || pick.mod >= static_cast<int>(found.mods.size())
-        || m_assembly.files.empty() || (pick.mod >= 0 && !goesWith(pick.mod, pick.combination))) return nullptr;
-    const std::pair<ports::AssemblyPick, int> wanted{ pick, m_assembly.foundVersion };
-    if (m_pictureOf == wanted) return &m_picture;
-
-    const Choice choice = choiceFor(pick);
-    m_wantedForPicture.clear();
-    if (isUnreadable(pick)) return nullptr;
-    if (!unreadFilesFor(choice).empty())
-    {
-        m_wantedForPicture = filesFor(choice);
-        continueWithWanted();
-        return nullptr;
-    }
-    for (const std::string& path : filesFor(choice)) m_lastUsed[path] = ++m_uses;
-
-    // Only what drawing it needs.
-    m_picture.files = assemble(choice);
-    m_picture.found = {};
-    m_picture.found.beams = found.beams;
-    m_picture.shownMods.clear();
-    if (pick.mod >= 0)
-    {
-        m_picture.found.mods = { found.mods[pick.mod] };
-        m_picture.shownMods = { 0 };
-        for (auto& file : m_picture.files) file.mod = file.mod < 0 ? -1 : 0;
-    }
-    m_picture.printer = m_assembly.printer;
-    m_picture.shown = pick.combination;
-    m_picture.replacedParts = m_assembly.replacedParts;
-    ++m_picture.version;
-    m_pictureOf = wanted;
-    return &m_picture;
-}
-
-// One at a time, so that anything else can go first.
-void AssemblyService::readForPicture()
-{
-    std::string path;
-    for (const std::string& file : m_wantedForPicture)
-        if (!m_meshes.count(file) && !m_unreadable.count(file)) path = file;
-    if (path.empty())
-    {
-        m_wantedForPicture.clear();
-        return;
-    }
-    m_assembly.workFile = path;
-    auto read = std::make_shared<std::map<std::string, AssemblyFileRead>>();
-    run(Work::ReadingForPicture, "Making a picture of " + fileName(path),
-        [path, read, &services = m_services](Job&) { (*read)[path] = loadFile(path, services); },
-        [this, read]()
-        {
-            addRead(*read);
-            // Asked for again if it is still on screen.
-            m_wantedForPicture.clear();
+            if (m_assembly.problem.empty()) put(choice);
         });
 }
 
 // All of its files have been read.
-std::vector<ports::AssemblyFile> AssemblyService::assemble(const Choice& choice) const
+void AssemblyService::put(const Choice& choice)
 {
-    std::vector<ports::AssemblyFile> files{ placed(m_assembly.printer, m_meshes.at(m_assembly.printer), glm::dmat4(1.0)) };
+    auto& files = m_assembly.files;
+    files = { placed(m_assembly.printer, m_meshes.at(m_assembly.printer), glm::dmat4(1.0)) };
     if (choice.combination >= 0)
     {
         files[0].hiddenParts.insert(m_assembly.replacedParts.begin(), m_assembly.replacedParts.end());
@@ -948,7 +753,7 @@ std::vector<ports::AssemblyFile> AssemblyService::assemble(const Choice& choice)
     }
 
     std::map<int, glm::dvec3> moved;   // parts of the printer
-    for (const int mod : choice.mods) addMod(mod, choice, files, moved);
+    for (const int mod : choice.mods) addMod(mod, choice, moved);
     std::vector<glm::dvec3> moves;
     for (const auto& [part, by] : moved)
         if (std::find(moves.begin(), moves.end(), by) == moves.end()) moves.push_back(by);
@@ -972,14 +777,7 @@ std::vector<ports::AssemblyFile> AssemblyService::assemble(const Choice& choice)
         files.push_back(std::move(copy));
     }
     for (const auto& [part, by] : moved) files[0].hiddenParts.insert(part);
-    return files;
-}
 
-void AssemblyService::put(const Choice& choice)
-{
-    for (const std::string& path : filesFor(choice)) m_lastUsed[path] = ++m_uses;
-    auto& files = m_assembly.files;
-    files = assemble(choice);
     m_hiddenAtFirst.clear();
     for (const auto& file : files) m_hiddenAtFirst.push_back(file.hiddenParts);
     for (int file = 0; file < static_cast<int>(files.size()); ++file)
@@ -992,15 +790,13 @@ void AssemblyService::put(const Choice& choice)
 
     m_assembly.shown = choice.combination;
     m_assembly.shownMods = choice.mods;
-    m_assembly.isOnlyLooking = !(choice == kept());
-    if (!m_assembly.isOnlyLooking) m_lastKept = choice;
     ++m_assembly.version;
 }
 
-void AssemblyService::addMod(int index, const Choice& choice, std::vector<ports::AssemblyFile>& files,
-    std::map<int, glm::dvec3>& moved) const
+void AssemblyService::addMod(int index, const Choice& choice, std::map<int, glm::dvec3>& moved)
 {
     const ComponentMod& mod = m_assembly.found.mods[index];
+    auto& files = m_assembly.files;
     // The file that it changes. That of the toolhead is the last one of the combination.
     size_t changed = 0;
     glm::dmat4 placement(1.0);

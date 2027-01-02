@@ -31,12 +31,10 @@ namespace {
     const glm::vec3 k_selectedColor(1.0f, 0.62f, 0.15f);
     constexpr float k_biggerThanReplaced = 50.0f;  // mm that a new toolhead can stick out more, to each side
     constexpr float k_inFrontOfToolhead = 5.0f;   // mm that stay when looking inside
-    constexpr float k_leastAroundPart = 90.0f;    // mm to see of the printer with a small mod
-    constexpr float k_leastOfToolhead = 50.0f;    // and of a toolhead
-    // How far from the middle to the outside something has to be to see it from that side.
-    constexpr float k_atSideOfPrinter = 0.7f;
-    constexpr float k_atSideOfToolhead = 0.2f;
     constexpr float k_onFrame = 0.5f;             // mm, panels can be a little into it
+
+    constexpr float k_maxErrorPixels = 0.5f;      // with fewer triangles, for a view that stands still
+    constexpr std::chrono::milliseconds k_cameraRest(200);   // before all triangles are drawn
 
     GLuint compile(GLenum type, const char* source)
     {
@@ -63,17 +61,6 @@ namespace {
     glm::vec3 forwardOf(const CameraState& camera)
     {
         return { -std::cos(camera.pitch) * std::cos(camera.yaw), -std::sin(camera.pitch), -std::cos(camera.pitch) * std::sin(camera.yaw) };
-    }
-
-    // From where such a camera sees all of the box.
-    float distanceFor(const BoundingBox& box, const CameraState& camera, float fovYRadians, float aspect)
-    {
-        float distance = 5.0f;
-        for (const float y : { box.min.y, box.max.y })
-            distance = (std::max)(distance, distanceToFit({
-                glm::vec3(box.min.x, y, box.min.z), glm::vec3(box.max.x, y, box.min.z),
-                glm::vec3(box.min.x, y, box.max.z), glm::vec3(box.max.x, y, box.max.z) }, camera, fovYRadians, aspect));
-        return distance;
     }
 
     // Distance along the ray, or less than 0 if it misses. Direction does not have
@@ -171,14 +158,51 @@ void AssemblyGLRender::ensureFramebuffer(uint32_t width, uint32_t height)
     m_fboHeight = height;
 }
 
+bool AssemblyGLRender::isSameCamera(const CameraState& a, const CameraState& b)
+{
+    return a.target == b.target && a.distance == b.distance && a.yaw == b.yaw && a.pitch == b.pitch
+        && a.centerShiftX == b.centerShiftX && a.axisMode == b.axisMode;
+}
+
 bool AssemblyGLRender::isSamePicture(const Picture& picture) const
 {
-    const CameraState &a = picture.camera, &b = m_picture.camera;
     return picture.version == m_picture.version && picture.width == m_picture.width && picture.height == m_picture.height
         && picture.cadColors == m_picture.cadColors && picture.lookInside == m_picture.lookInside
-        && picture.selected == m_picture.selected
-        && a.target == b.target && a.distance == b.distance && a.yaw == b.yaw && a.pitch == b.pitch
-        && a.centerShiftX == b.centerShiftX && a.axisMode == b.axisMode;
+        && picture.selected == m_picture.selected && picture.simplified == m_picture.simplified
+        && isSameCamera(picture.camera, m_picture.camera);
+}
+
+bool AssemblyGLRender::canBeSimple(const CameraState& camera, uint32_t height)
+{
+    const auto now = std::chrono::steady_clock::now();
+    if (m_lastCamera && !isSameCamera(camera, *m_lastCamera)) m_cameraMovedAt = now;
+    m_lastCamera = camera;
+    if (now - m_cameraMovedAt < k_cameraRest) return true;
+
+    // Parts can be closer than what the camera looks at, so for half that distance.
+    const float pixelsPerMm = height / (2.0f * std::tan(camera.fovYRadians * 0.5f) * camera.distance * 0.5f);
+    return ports::IMeshLodService::k_maxError * pixelsPerMm <= k_maxErrorPixels;
+}
+
+int AssemblyGLRender::chooseMeshes(const Assembly* assembly, bool isSimple)
+{
+    const size_t count = assembly ? assembly->files.size() : 0;
+    std::vector<FileMeshes> files(count);
+    int simplified = 0;
+    for (size_t i = 0; i < count; ++i)
+    {
+        FileMeshes& file = files[i];
+        const auto& mesh = assembly->files[i].mesh;
+        // What is on the graphics card already stays there.
+        for (const FileMeshes& known : m_files)
+            if (known.original == mesh) { file = known; break; }
+        file.original = mesh;
+        if (!file.simplified && m_meshLod) file.simplified = m_meshLod->simplified(mesh);
+        file.isSimple = isSimple && file.simplified && file.simplified != mesh;
+        if (file.isSimple) ++simplified;
+    }
+    m_files = std::move(files);
+    return simplified;
 }
 
 void AssemblyGLRender::render(uint32_t width, uint32_t height, const CameraState& shared, const ViewportRenderContext&)
@@ -191,23 +215,21 @@ void AssemblyGLRender::render(uint32_t width, uint32_t height, const CameraState
     const int count = assembly ? static_cast<int>(assembly->files.size()) : 0;
     // The numbers mean other parts once the files are others.
     if (assembly && assembly->version != m_picture.version && m_selected
-        && (m_selected->file >= count || m_selected->file >= (int)m_meshes.size()
-            || assembly->files[m_selected->file].mesh != m_meshes[m_selected->file]))
+        && (m_selected->file >= count || m_selected->file >= (int)m_files.size()
+            || assembly->files[m_selected->file].mesh != m_files[m_selected->file].original))
         m_selected.reset();
 
-    const Picture picture{ assembly ? assembly->version : 0, width, height, shared, m_cadColors, looksInside(), m_selected };
+    const int simplified = chooseMeshes(assembly, canBeSimple(shared, height));
+    const Picture picture{ assembly ? assembly->version : 0, width, height, shared, m_cadColors, m_lookInside, simplified, m_selected };
     if (m_fbo && isSamePicture(picture)) return;
     m_picture = picture;
     ensureFramebuffer(width, height);
 
-    std::vector<std::shared_ptr<const MeshBuffers>> buffers;
-    m_meshes.clear();
-    for (int i = 0; i < count; ++i)
+    for (FileMeshes& file : m_files)
     {
-        m_meshes.push_back(assembly->files[i].mesh);
-        buffers.push_back(MeshBuffers::shared(m_meshes.back()));
+        auto& buffers = file.isSimple ? file.simplifiedBuffers : file.originalBuffers;
+        if (!buffers) buffers = MeshBuffers::shared(file.isSimple ? file.simplified : file.original);
     }
-    m_buffers = std::move(buffers);   // keeps those that are in both
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     glViewport(0, 0, (GLsizei)width, (GLsizei)height);
@@ -246,11 +268,10 @@ void AssemblyGLRender::render(uint32_t width, uint32_t height, const CameraState
 void AssemblyGLRender::drawFile(const Assembly& assembly, int file, const CameraState& camera) const
 {
     const auto& shown = assembly.files[file];
-    const bool isHighlighted = m_highlightedMod >= 0 && shown.mod == m_highlightedMod;
     glUniformMatrix4fv(glGetUniformLocation(m_shader, "uModel"), 1, GL_FALSE, glm::value_ptr(toWorld(assembly, file)));
-    glUniform3fv(glGetUniformLocation(m_shader, "uBaseColor"), 1, glm::value_ptr(isHighlighted ? k_selectedColor : fileColor(shown.color)));
-    glUniform1f(glGetUniformLocation(m_shader, "uMeshColors"), !isHighlighted && m_cadColors && m_buffers[file]->hasColors() ? 1.0f : 0.0f);
-    m_buffers[file]->draw(domain::v1::visibleRanges(*shown.mesh, hiddenParts(assembly, file, camera)));
+    glUniform3fv(glGetUniformLocation(m_shader, "uBaseColor"), 1, glm::value_ptr(fileColor(shown.color)));
+    glUniform1f(glGetUniformLocation(m_shader, "uMeshColors"), m_cadColors && m_files[file].buffers().hasColors() ? 1.0f : 0.0f);
+    m_files[file].buffers().draw(domain::v1::visibleRanges(m_files[file].mesh(), hiddenParts(assembly, file, camera)));
 }
 
 // Over the same part that is there already, and over others in the same place: a file
@@ -269,7 +290,7 @@ void AssemblyGLRender::drawSelected(const Assembly& assembly) const
     glDepthFunc(GL_LEQUAL);
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(-1.0f, -4.0f);
-    m_buffers[m_selected->file]->draw(domain::v1::visibleRanges(*file.mesh, hidden, m_selected->part));
+    m_files[m_selected->file].buffers().draw(domain::v1::visibleRanges(m_files[m_selected->file].mesh(), hidden, m_selected->part));
     glDisable(GL_POLYGON_OFFSET_FILL);
     glDepthFunc(GL_LESS);
 }
@@ -277,7 +298,7 @@ void AssemblyGLRender::drawSelected(const Assembly& assembly) const
 float AssemblyGLRender::nearPlaneFor(const CameraState& camera) const
 {
     float nearest = (std::max)(0.05f, camera.distance * 0.03f);
-    if (!looksInside() || showsInsideOfFrame()) return nearest;
+    if (!m_lookInside || showsInsideOfFrame()) return nearest;
 
     const BoundingBox box = toolheadBounds();
     const glm::vec3 forward = forwardOf(camera);
@@ -289,7 +310,7 @@ float AssemblyGLRender::nearPlaneFor(const CameraState& camera) const
 bool AssemblyGLRender::showsInsideOfFrame() const
 {
     const Assembly* assembly = m_source();
-    return looksInside() && assembly && !assembly->files.empty() && !assembly->found.beams.empty()
+    return m_lookInside && assembly && !assembly->files.empty() && !assembly->found.beams.empty()
         && std::any_of(assembly->shownMods.begin(), assembly->shownMods.end(), [&](int mod) { return assembly->found.mods[mod].seat.has_value(); });
 }
 
@@ -425,72 +446,15 @@ BoundingBox AssemblyGLRender::wholeBounds() const
         // Files can have other things in them that are not shown, so not their boxes.
         const auto& file = assembly->files[i];
         if (file.mod < 0 || file.isOfToolhead) continue;
-        const auto added = visibleBounds(*assembly, i);
-        if (!added) continue;
-        box.min = glm::min(box.min, added->min);
-        box.max = glm::max(box.max, added->max);
+        std::vector<int> parts;
+        for (int part = 0; part < static_cast<int>(file.mesh->parts.size()); ++part)
+            if (file.mesh->parts[part].nested == 0 && !file.hiddenParts.count(part)) parts.push_back(part);
+        if (file.mesh->parts.size() > 0 && parts.empty()) continue;
+        const BoundingBox added = boundsOf(*assembly, i, file.mesh->parts.empty() ? nullptr : &parts);
+        box.min = glm::min(box.min, added.min);
+        box.max = glm::max(box.max, added.max);
     }
     return box;
-}
-
-std::optional<BoundingBox> AssemblyGLRender::visibleBounds(const Assembly& assembly, int index)
-{
-    const auto& file = assembly.files[index];
-    const auto& all = file.mesh->parts;
-    if (all.empty()) return boundsOf(assembly, index);
-    std::vector<int> parts;
-    for (int part = 0; part < static_cast<int>(all.size()); ++part)
-    {
-        if (all[part].nested > 0) continue;
-        bool isHidden = false;
-        for (int in = part; in >= 0 && !isHidden; in = all[in].parent) isHidden = file.hiddenParts.count(in) != 0;
-        if (!isHidden) parts.push_back(part);
-    }
-    if (parts.empty()) return std::nullopt;
-    return boundsOf(assembly, index, &parts);
-}
-
-BoundingBox AssemblyGLRender::modBounds(int mod) const
-{
-    const Assembly* assembly = m_source();
-    std::optional<BoundingBox> box;
-    for (int i = 1; assembly && i < static_cast<int>(assembly->files.size()); ++i)
-    {
-        if (assembly->files[i].mod != mod) continue;
-        const auto added = visibleBounds(*assembly, i);
-        if (!added) continue;
-        if (box && !assembly->found.mods[mod].seat)
-        {
-            if (added->center().x > box->center().x) box = added;
-        }
-        else box = box ? BoundingBox{ glm::min(box->min, added->min), glm::max(box->max, added->max) } : *added;
-    }
-    return box ? *box : toolheadBounds();
-}
-
-CameraState AssemblyGLRender::cameraForPart(int mod, float fovYRadians, float aspect) const
-{
-    if (mod < 0) return cameraFor(toolheadBounds(), fovYRadians, aspect);
-
-    const Assembly& assembly = *m_source();
-    BoundingBox box = modBounds(mod);
-    const auto& wanted = assembly.found.mods[mod];
-    const bool isOnPrinter = wanted.toolhead.empty() && !wanted.isOnToolheadNow;
-    // With a bit of what is around it, to see where it is.
-    const glm::vec3 margin = glm::max(box.size() * 0.12f, (glm::vec3(isOnPrinter ? k_leastAroundPart : k_leastOfToolhead) - box.size()) * 0.5f);
-    const BoundingBox around{ box.min - margin, box.max + margin };
-
-    CameraState camera = cameraFor(around, fovYRadians, aspect);
-    if (wanted.seat) return camera;   // those face the inside
-    const BoundingBox whole = isOnPrinter ? boundsOf(assembly, 0) : toolheadBounds();
-    const glm::vec3 from = (box.center() - whole.center()) / glm::max(whole.size() * 0.5f, glm::vec3(1.0f));
-    const float least = isOnPrinter ? k_atSideOfPrinter : k_atSideOfToolhead;
-    const float sideways = std::abs(from.x);
-    if (from.z >= sideways || (std::max)(sideways, std::abs(from.z)) < least) return camera;
-    if (std::abs(from.x) > std::abs(from.z)) camera.yaw = from.x > 0.0f ? 0.5f : glm::pi<float>() - 0.5f;
-    else camera.yaw = -glm::half_pi<float>() + 0.5f;
-    camera.distance = distanceFor(around, camera, fovYRadians, aspect);
-    return camera;
 }
 
 BoundingBox AssemblyGLRender::toolheadBounds() const
@@ -509,7 +473,7 @@ BoundingBox AssemblyGLRender::toolheadBounds() const
     {
         if (!assembly->files[i].isOfToolhead) continue;
         ++files;
-        const BoundingBox box = visibleBounds(*assembly, i).value_or(around);
+        const BoundingBox box = boundsOf(*assembly, i);
         const glm::vec3 min = glm::max(box.min, around.min - margin), max = glm::min(box.max, around.max + margin);
         m_toolheadBounds.min = glm::min(knowsReplaced || files > 1 ? m_toolheadBounds.min : min, min);
         m_toolheadBounds.max = glm::max(knowsReplaced || files > 1 ? m_toolheadBounds.max : max, max);
@@ -524,6 +488,9 @@ CameraState AssemblyGLRender::cameraFor(const BoundingBox& box, float fovYRadian
     camera.target = box.center();
     camera.yaw = glm::half_pi<float>() - 0.5f;
     camera.pitch = 0.35f;
-    camera.distance = distanceFor(box, camera, fovYRadians, aspect);
+    for (const float y : { box.min.y, box.max.y })
+        camera.distance = (std::max)(y == box.min.y ? 5.0f : camera.distance, distanceToFit({
+            glm::vec3(box.min.x, y, box.min.z), glm::vec3(box.max.x, y, box.min.z),
+            glm::vec3(box.min.x, y, box.max.z), glm::vec3(box.max.x, y, box.max.z) }, camera, fovYRadians, aspect));
     return camera;
 }

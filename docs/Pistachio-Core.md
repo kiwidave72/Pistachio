@@ -249,8 +249,7 @@ The first four take the workspace to work on, and build plates are passed by id.
 | `PartSearch` | Finds parts by name for the search box of the parts panel |
 | `PartsPanel` | The panel over the left side of the 3D view: the tree, the properties and the part preview |
 | `ProfilePanel` | The panel next to it: the profile of the current project, its overrides and the Slice button |
-| `AssemblyPanel` | The wall of pictures in the assembly view, with the toolheads and mods that fit on the printer, and the details under the 3D view |
-| `AssemblyPictures` | Makes those pictures and keeps them on disk |
+| `AssemblyPanel` | The panel of the assembly view: the printer, and the toolheads and mods that fit on it |
 | `FloatingPanel` | What these panels share |
 | `AssemblyGLRender` | The 3D scene of the assembly view |
 | `BuildPlateViews` | The 3D scenes, their camera, and switching between them |
@@ -455,6 +454,7 @@ In the all-plates view, parts that are small on screen are drawn with a **simpli
 
 - **Making them:** `ports::IMeshLodService`, in `pistachio_application`, simplifies each mesh once, on its own thread, the first time the all-plates view needs it. All copies of a part share the result. Until it is ready, the original is drawn. `MeshSimplifier` does the work with the meshoptimizer library. The surface may move by about 0.25 mm (`k_maxError`). That is an estimate by the library: in tests it was up to twice as much in a few places.
 - **Choosing:** `SimplifiedParts` (`src/adapters/rendering`) decides for each part and frame. A part is drawn simplified while those 0.25 mm are less than half a pixel on screen, so zooming in brings the original back. The black edge lines and the mirrored parts follow the same choice.
+- **In the assembly view**, `AssemblyGLRender` uses the same service while the camera moves, and from far away. See [Mating](Pistachio-Mating.md#in-the-app).
 - **Only for drawing:** slicing, the one-plate view, and clicking on parts always use the original. The simplified meshes are never put in the `ModelCache`, so the slicer cannot pick one up.
 - **Only in memory:** nothing is saved to disk. A simplified mesh is dropped when its original is no longer loaded.
 

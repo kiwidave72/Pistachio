@@ -4,9 +4,11 @@
 #include "adapters/rendering/MeshBuffers.h"
 #include "domain/ModelCache.h"
 #include "ports/IAssemblyService.h"
+#include "ports/IMeshLodService.h"
 
 #include <glad/glad.h>
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -43,17 +45,15 @@ public:
     // The color for AssemblyFile::color, unless the colors of the CAD files are shown.
     static glm::vec3 fileColor(int color);
 
+    // Draws with fewer triangles while the camera moves, and where the difference is too
+    // small to see. Without it, always with all of them.
+    void setMeshLodService(ports::IMeshLodService* service) { m_meshLod = service; }
+
     bool* cadColors() { return &m_cadColors; }
     // Leaves out what is between the camera and the toolhead, such as the door. With a
     // mod that is screwed to a beam only what is on the outside of the frame, to see
     // that mod too.
     bool* lookInside() { return &m_lookInside; }
-    // Gives a mod the color of what is selected, to find it among the other parts. -1 for none.
-    void setHighlightedMod(int mod) { m_highlightedMod = mod; }
-    // Something on the outside is looked at, such as a door, so don't look inside now.
-    void setLooksAtOutside(bool isOutside) { m_looksAtOutside = isOutside; }
-    // Is this mod on the outside of the printer, where looking inside leaves it out?
-    static bool isOutside(const ports::ComponentMod& mod) { return mod.toolhead.empty() && !mod.isOnToolheadNow && !mod.seat; }
 
     const std::optional<PartId>& selected() const { return m_selected; }
     void select(std::optional<PartId> part) { m_selected = part; }
@@ -61,13 +61,8 @@ public:
     // Around what was added to the printer and the parts that it replaces.
     domain::v1::BoundingBox toolheadBounds() const;
     domain::v1::BoundingBox wholeBounds() const;
-    // Around a mod that is shown, by its place in Assembly::found. If it is there more
-    // than once, such as on both sides, around the one on the right, or all in one row.
-    domain::v1::BoundingBox modBounds(int mod) const;
     // Sees all of a box, from the front and a little to the right.
     static CameraState cameraFor(const domain::v1::BoundingBox& box, float fovYRadians, float aspect);
-    // Sees the toolhead, or for a mod, where it is. From the back or a side if it is there.
-    CameraState cameraForPart(int mod, float fovYRadians, float aspect) const;
 
 private:
     struct Hit
@@ -86,20 +81,20 @@ private:
 
     void ensureGl();
     void ensureFramebuffer(uint32_t width, uint32_t height);
+    // Is the camera moving, or so far away that fewer triangles look the same?
+    bool canBeSimple(const CameraState& camera, uint32_t height);
+    // Puts the files on the graphics card, the simplified ones if `isSimple` and they
+    // are ready. Says how many of those there are.
+    int chooseMeshes(const ports::Assembly* assembly, bool isSimple);
     void drawFile(const ports::Assembly& assembly, int file, const CameraState& camera) const;
     void drawSelected(const ports::Assembly& assembly) const;
     static glm::mat4 printerToWorld(const ports::Assembly& assembly);   // from the coordinates of its file
     static glm::mat4 toWorld(const ports::Assembly& assembly, int file);
-    // Without what is hidden in it. Nothing if all of it is.
-    static std::optional<domain::v1::BoundingBox> visibleBounds(const ports::Assembly& assembly, int file);
     static domain::v1::BoundingBox boundsOf(const ports::Assembly& assembly, int file, const std::vector<int>* parts = nullptr);
 
     std::function<const ports::Assembly*()> m_source;
     bool m_cadColors = true;
     bool m_lookInside = true;
-    bool m_looksAtOutside = false;
-    int m_highlightedMod = -1;
-    bool looksInside() const { return m_lookInside && !m_looksAtOutside; }
     std::optional<PartId> m_selected;
 
     // What the picture was made with.
@@ -109,10 +104,16 @@ private:
         uint32_t width = 0, height = 0;
         CameraState camera{};
         bool cadColors = false, lookInside = false;
+        int simplified = 0;   // how many of the files
         std::optional<PartId> selected;
     };
+    static bool isSameCamera(const CameraState& a, const CameraState& b);
     bool isSamePicture(const Picture& picture) const;
     Picture m_picture;
+
+    ports::IMeshLodService* m_meshLod = nullptr;
+    std::optional<CameraState> m_lastCamera;
+    std::chrono::steady_clock::time_point m_cameraMovedAt{};
 
     mutable domain::v1::BoundingBox m_toolheadBounds;
     mutable int m_toolheadBoundsVersion = -1;
@@ -122,8 +123,17 @@ private:
     mutable std::vector<domain::v1::BoundingBox> m_partBoxes;
 
     // Kept as long as the files are shown, by their place in Assembly::files.
-    std::vector<std::shared_ptr<const MeshBuffers>> m_buffers;
-    std::vector<std::shared_ptr<domain::v1::Mesh>> m_meshes;
+    struct FileMeshes
+    {
+        // Made when they are drawn for the first time.
+        std::shared_ptr<domain::v1::Mesh> original, simplified;
+        std::shared_ptr<const MeshBuffers> originalBuffers, simplifiedBuffers;
+        bool isSimple = false;   // in this picture
+
+        const domain::v1::Mesh& mesh() const { return isSimple ? *simplified : *original; }
+        const MeshBuffers& buffers() const { return isSimple ? *simplifiedBuffers : *originalBuffers; }
+    };
+    std::vector<FileMeshes> m_files;
 
     bool m_glInitialized = false;
     GLuint m_shader = 0;
