@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------
 // IAssemblyService.h
 //
-// A printer with one of the toolheads that fit on it, to look at. It has nothing
+// A printer with one of the toolheads that fit on it and any number of mods, to look at. It has nothing
 // to do with the build plates or the workspace. Implemented by the
 // pistachio_application plugin. Resolve it from core::ServiceRegistry at the point
 // of use, and call it on the main thread. See docs/Pistachio-Mating.md.
@@ -28,6 +28,9 @@ namespace ports {
         std::shared_ptr<domain::v1::Mesh> mesh;
         glm::mat4 placement{ 1.0f };   // from the mesh to the coordinates of the printer's file
         std::set<int> hiddenParts;     // by their place in Mesh::parts
+        bool isOfToolhead = false;     // one of the files of the combination, or a mod for its toolhead
+        int mod = -1;                  // which one it is from, by its place in `found`
+        int color = 0;                 // files with the same number belong together. 0 is the printer
     };
 
     // A repository or folder of the library, to look for toolheads in.
@@ -59,7 +62,10 @@ namespace ports {
 
         // The combination that is shown, by its place in `found`, or k_asInFile.
         int shown = k_asInFile;
-        std::vector<AssemblyFile> files;    // the printer, then the files of the combination
+        std::set<int> shownMods;            // by their place in `found`
+        // The printer, then the files of the combination, then those of the mods. A file
+        // can be in here several times, also the printer, for parts of it that a mod moves.
+        std::vector<AssemblyFile> files;
         std::vector<int> replacedParts;     // of the printer, by their place in Mesh::parts
         int version = 0;                    // another one whenever `files` changes
     };
@@ -92,8 +98,14 @@ namespace ports {
         virtual void stopFinding() = 0;
 
         // Shows a combination, or the printer as it is in its file. What was shown
-        // stays until the files are read.
+        // stays until the files are read. Mods stay if they also go with this one.
         virtual void show(int combination) = 0;
+
+        // Whether a mod can be shown with the combination that is shown. Those for a
+        // toolhead only go with that toolhead.
+        virtual bool isModAvailable(int mod) const = 0;
+        // Shows a mod or takes it off. Takes off others that are in the same place.
+        virtual void setModShown(int mod, bool isShown) = 0;
 
         virtual void setPartVisible(int file, int part, bool visible) = 0;
 

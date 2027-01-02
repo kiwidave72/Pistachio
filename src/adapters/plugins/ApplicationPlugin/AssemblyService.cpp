@@ -12,6 +12,7 @@
 #include <cmath>
 #include <exception>
 #include <filesystem>
+#include <iterator>
 #include <set>
 #include <system_error>
 #include <utility>
@@ -21,6 +22,7 @@ namespace fs = std::filesystem;
 using domain::v1::Mesh;
 using ports::Assembly;
 using ports::ComponentCombination;
+using ports::ComponentMod;
 using ports::PartInFile;
 
 struct AssemblyService::Job
@@ -90,10 +92,25 @@ namespace {
         return files;
     }
 
+    // Then only one of them can be on it.
+    bool isInSamePlace(const ComponentMod& a, const ComponentMod& b)
+    {
+        if (a.toolhead != b.toolhead) return false;
+        if (!a.place.empty() && a.place == b.place) return true;
+        for (const PartInFile& part : a.replaced)
+            for (const PartInFile& other : b.replaced)
+                if (part.name == other.name && part.parent == other.parent && isSamePlace(part.placement, other.placement)) return true;
+        return false;
+    }
+
     ports::AssemblyFile placed(const std::string& path, const std::shared_ptr<Mesh>& mesh, const glm::dmat4& placement)
     {
         const glm::dmat4 toFile = glm::translate(glm::dmat4(1.0), glm::dvec3(mesh->originInFile));
-        return { path, mesh, glm::mat4(placement * toFile), {} };
+        ports::AssemblyFile file;
+        file.path = path;
+        file.mesh = mesh;
+        file.placement = glm::mat4(placement * toFile);
+        return file;
     }
 
 }
@@ -131,6 +148,7 @@ void AssemblyService::run(Work work, const std::string& label, std::function<voi
                 m_assembly.work = Work::None;
                 m_assembly.workFile.clear();
                 m_job.reset();
+                m_loadingChoice.reset();
                 if (problem->empty()) finished();
                 else m_assembly.problem = "Something went wrong: " + *problem;
                 continueWithWanted();
@@ -143,10 +161,10 @@ void AssemblyService::continueWithWanted()
     if (isBusy()) return;
     if (!m_wantedPrinter.empty())
     {
-        m_wantedCombination.reset();
+        m_wantedChoice.reset();
         readPrinter();
     }
-    else if (m_wantedCombination) load(*std::exchange(m_wantedCombination, std::nullopt));
+    else if (m_wantedChoice) load(*std::exchange(m_wantedChoice, std::nullopt));
     else if (m_wantsLibrary) refreshLibrary();
     else if (m_wantsToolheads) find();
 }
@@ -227,7 +245,7 @@ void AssemblyService::readPrinter()
             m_assembly.hasFound = false;
             m_assembly.found = {};
             m_assembly.replacedParts.clear();
-            put(Assembly::k_asInFile);
+            put({});
             m_wantsToolheads = true;
             m_wantsLibrary = !m_assembly.hasLibraryFiles;
         });
@@ -297,7 +315,7 @@ void AssemblyService::find()
     }
 
     auto result = std::make_shared<ports::ComponentResolveResult>();
-    run(Work::FindingToolheads, "Finding toolheads that fit", [resolver, printer = *printer, files, result, &taskRunner = m_taskRunner](Job& job)
+    run(Work::FindingToolheads, "Finding toolheads and mods that fit", [resolver, printer = *printer, files, result, &taskRunner = m_taskRunner](Job& job)
         {
             *result = resolver->resolve(printer, files, [&](const std::string& file, double done)
                 {
@@ -316,13 +334,22 @@ void AssemblyService::find()
             }
             // Another list, in which the numbers mean something else. What was shown
             // stays, if it is in there.
-            m_wantedCombination.reset();
+            m_wantedChoice.reset();
+            Choice wanted;
             if (m_assembly.shown >= 0)
             {
                 const auto before = filesOf(m_assembly.found.combinations[m_assembly.shown]);
                 const auto& now = result->combinations;
                 const auto same = std::find_if(now.begin(), now.end(), [&](const ComponentCombination& c) { return filesOf(c) == before; });
-                if (same != now.end()) m_wantedCombination = static_cast<int>(same - now.begin());
+                if (same != now.end()) wanted.combination = static_cast<int>(same - now.begin());
+            }
+            for (const int shown : m_assembly.shownMods)
+            {
+                const ComponentMod& before = m_assembly.found.mods[shown];
+                const auto& now = result->mods;
+                const auto same = std::find_if(now.begin(), now.end(), [&](const ComponentMod& mod)
+                    { return mod.file == before.file && mod.part == before.part && mod.toolhead == before.toolhead; });
+                if (same != now.end()) wanted.mods.insert(static_cast<int>(same - now.begin()));
             }
             m_assembly.found = std::move(*result);
             m_assembly.hasFound = true;
@@ -332,64 +359,178 @@ void AssemblyService::find()
             for (const PartInFile& part : m_assembly.found.replacedParts)
                 for (const int i : findPart(mesh, part)) replaced.insert(i);
             m_assembly.replacedParts.assign(replaced.begin(), replaced.end());
-            put(Assembly::k_asInFile);
+            put({});
+            if (wanted.combination != Assembly::k_asInFile || !wanted.mods.empty()) want(std::move(wanted));
         });
+}
+
+AssemblyService::Choice AssemblyService::choice() const
+{
+    if (m_wantedChoice) return *m_wantedChoice;
+    return m_loadingChoice ? *m_loadingChoice : Choice{ m_assembly.shown, m_assembly.shownMods };
+}
+
+void AssemblyService::want(Choice choice)
+{
+    for (auto mod = choice.mods.begin(); mod != choice.mods.end();)
+        mod = goesWith(*mod, choice.combination) ? std::next(mod) : choice.mods.erase(mod);
+    m_wantedChoice = std::move(choice);
+    continueWithWanted();
 }
 
 void AssemblyService::show(int combination)
 {
     const int count = m_assembly.hasFound ? static_cast<int>(m_assembly.found.combinations.size()) : 0;
     if (combination < Assembly::k_asInFile || combination >= count || m_assembly.printer.empty()) return;
-    m_wantedCombination = combination;
-    continueWithWanted();
+    Choice wanted = choice();
+    wanted.combination = combination;
+    want(std::move(wanted));
 }
 
-void AssemblyService::load(int combination)
+bool AssemblyService::goesWith(int mod, int combination) const
+{
+    const ComponentMod& wanted = m_assembly.found.mods[mod];
+    if (combination == Assembly::k_asInFile) return wanted.toolhead.empty();
+    if (wanted.toolhead.empty()) return !wanted.isOnToolheadNow;
+    return m_assembly.found.combinations[combination].mates.back().file == wanted.toolhead;
+}
+
+bool AssemblyService::isModAvailable(int mod) const
+{
+    return mod >= 0 && mod < static_cast<int>(m_assembly.found.mods.size()) && goesWith(mod, choice().combination);
+}
+
+void AssemblyService::setModShown(int mod, bool isShown)
+{
+    if (!isModAvailable(mod)) return;
+    Choice wanted = choice();
+    if (isShown)
+    {
+        for (auto other = wanted.mods.begin(); other != wanted.mods.end();)
+            other = isInSamePlace(m_assembly.found.mods[*other], m_assembly.found.mods[mod]) ? wanted.mods.erase(other) : std::next(other);
+        wanted.mods.insert(mod);
+    }
+    else wanted.mods.erase(mod);
+    want(std::move(wanted));
+}
+
+void AssemblyService::load(const Choice& choice)
 {
     std::vector<std::string> missing;
-    if (combination >= 0)
-        for (const auto& mate : m_assembly.found.combinations[combination].mates)
-            if (!m_meshes.count(mate.file)) missing.push_back(mate.file);
+    const auto need = [&](const std::string& path)
+        {
+            if (!m_meshes.count(path) && std::find(missing.begin(), missing.end(), path) == missing.end()) missing.push_back(path);
+        };
+    for (const int mod : choice.mods) need(m_assembly.found.mods[mod].file);
+    if (choice.combination >= 0)
+        for (const auto& mate : m_assembly.found.combinations[choice.combination].mates) need(mate.file);
     if (missing.empty())
     {
-        put(combination);
+        put(choice);
         return;
     }
 
+    m_loadingChoice = choice;
     m_assembly.workFile = missing.back();   // the toolhead, or else what it goes on
     auto loaded = std::make_shared<std::map<std::string, Loaded>>();
     run(Work::LoadingToolhead, "Reading " + fileName(missing.back()), [missing, loaded, &services = m_services](Job&)
         {
             for (const std::string& path : missing) (*loaded)[path] = loadFile(path, services);
         },
-        [this, combination, loaded]()
+        [this, choice, loaded]()
         {
             for (auto& [path, file] : *loaded)
             {
                 if (file.mesh) m_meshes[path] = file.mesh;
                 else m_assembly.problem = "Can't open " + fileName(path) + ": " + file.problem;
             }
-            if (m_assembly.problem.empty()) put(combination);
+            if (m_assembly.problem.empty()) put(choice);
         });
 }
 
 // All of its files have been read.
-void AssemblyService::put(int combination)
+void AssemblyService::put(const Choice& choice)
 {
-    m_assembly.files = { placed(m_assembly.printer, m_meshes.at(m_assembly.printer), glm::dmat4(1.0)) };
-    if (combination >= 0)
+    auto& files = m_assembly.files;
+    files = { placed(m_assembly.printer, m_meshes.at(m_assembly.printer), glm::dmat4(1.0)) };
+    if (choice.combination >= 0)
     {
-        m_assembly.files[0].hiddenParts.insert(m_assembly.replacedParts.begin(), m_assembly.replacedParts.end());
-        for (const auto& mate : m_assembly.found.combinations[combination].mates)
+        files[0].hiddenParts.insert(m_assembly.replacedParts.begin(), m_assembly.replacedParts.end());
+        for (const auto& mate : m_assembly.found.combinations[choice.combination].mates)
         {
             auto file = placed(mate.file, m_meshes.at(mate.file), mate.placement);
             if (!mate.leftOut.name.empty())
                 for (const int part : findPart(*file.mesh, mate.leftOut)) file.hiddenParts.insert(part);
-            m_assembly.files.push_back(std::move(file));
+            file.isOfToolhead = true;
+            file.color = static_cast<int>(files.size());
+            files.push_back(std::move(file));
         }
     }
-    m_assembly.shown = combination;
+
+    std::map<int, glm::dvec3> moved;   // parts of the printer
+    for (const int mod : choice.mods) addMod(mod, choice, moved);
+    std::vector<glm::dvec3> moves;
+    for (const auto& [part, by] : moved)
+        if (std::find(moves.begin(), moves.end(), by) == moves.end()) moves.push_back(by);
+    for (const glm::dvec3& by : moves)
+    {
+        // The printer once more, with nothing but these parts.
+        auto copy = placed(m_assembly.printer, files[0].mesh, glm::translate(glm::dmat4(1.0), by));
+        const auto& parts = copy.mesh->parts;
+        for (int i = 0; i < static_cast<int>(parts.size()); ++i)
+        {
+            if (parts[i].nested > 0) continue;
+            bool isHere = false, isHidden = false;
+            for (int part = i; part >= 0; part = parts[part].parent)
+            {
+                const auto found = moved.find(part);
+                isHere = isHere || (found != moved.end() && found->second == by);
+                isHidden = isHidden || files[0].hiddenParts.count(part) != 0;
+            }
+            if (!isHere || isHidden) copy.hiddenParts.insert(i);
+        }
+        files.push_back(std::move(copy));
+    }
+    for (const auto& [part, by] : moved) files[0].hiddenParts.insert(part);
+
+    m_assembly.shown = choice.combination;
+    m_assembly.shownMods = choice.mods;
     ++m_assembly.version;
+}
+
+void AssemblyService::addMod(int index, const Choice& choice, std::map<int, glm::dvec3>& moved)
+{
+    const ComponentMod& mod = m_assembly.found.mods[index];
+    auto& files = m_assembly.files;
+    // The file that it changes. That of the toolhead is the last one of the combination.
+    size_t changed = 0;
+    glm::dmat4 placement(1.0);
+    if (!mod.toolhead.empty())
+    {
+        const auto& mates = m_assembly.found.combinations[choice.combination].mates;
+        changed = mates.size();
+        placement = mates.back().placement;
+    }
+    for (const PartInFile& part : mod.replaced)
+        for (const int i : findPart(*files[changed].mesh, part)) files[changed].hiddenParts.insert(i);
+    for (const PartInFile& part : mod.moved)
+        for (const int i : findPart(*files[0].mesh, part)) moved[i] += mod.movedBy;
+
+    int color = 0;
+    for (const auto& file : files) color = std::max(color, file.color);
+    const auto& mesh = m_meshes.at(mod.file);
+    std::set<int> leftOut;
+    for (const PartInFile& part : mod.leftOut)
+        for (const int i : findPart(*mesh, part)) leftOut.insert(i);
+    for (const glm::dmat4& place : mod.placements)
+    {
+        auto file = placed(mod.file, mesh, placement * place);
+        file.hiddenParts = leftOut;
+        file.isOfToolhead = !mod.toolhead.empty();
+        file.mod = index;
+        file.color = color + 1;
+        files.push_back(std::move(file));
+    }
 }
 
 void AssemblyService::setPartVisible(int file, int part, bool visible)

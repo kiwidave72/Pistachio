@@ -492,6 +492,20 @@ namespace {
         fprintf(out, "\n");
     }
 
+    void printMod(const ports::ComponentMod& mod, FILE* out)
+    {
+        static const char* const k_confidence[] = { "possible", "likely", "certain" };
+        const auto nameOf = [](const std::string& file) { return std::filesystem::u8path(file).filename().u8string(); };
+        fprintf(out, "\n%s: %s, %s (%s)\n", mod.kind.c_str(), nameOf(mod.file).c_str(), mod.part.c_str(), k_confidence[static_cast<int>(mod.confidence)]);
+        fprintf(out, "   %s %s of %s\n", mod.replaced.empty() ? "on" : "in place of", mod.partBefore.c_str(),
+            mod.toolhead.empty() ? "the printer" : nameOf(mod.toolhead).c_str());
+        for (const auto& reason : mod.reasons) fprintf(out, "     + %s\n", reason.c_str());
+        for (const auto& doubt : mod.doubts) fprintf(out, "     ? %s\n", doubt.c_str());
+        for (const glm::dmat4& p : mod.placements)
+            fprintf(out, "     moved to %.3f, %.3f, %.3f, axes (%.3f %.3f %.3f) (%.3f %.3f %.3f) (%.3f %.3f %.3f)\n", p[3].x, p[3].y, p[3].z,
+                p[0].x, p[0].y, p[0].z, p[1].x, p[1].y, p[1].z, p[2].x, p[2].y, p[2].z);
+    }
+
     void resolveComponents(core::Application& app, const Options& options, FILE* out)
     {
         auto& services = app.services();
@@ -530,6 +544,8 @@ namespace {
         fprintf(out, "\n%zu combination(s)\n", result.combinations.size());
         for (size_t i = 0; i < result.combinations.size(); ++i)
             printCombination(result.combinations[i], static_cast<int>(i) + 1, result.lowestNow, out);
+        fprintf(out, "\n%zu mod(s)\n", result.mods.size());
+        for (const auto& mod : result.mods) printMod(mod, out);
         list("Fits on the printer, but no toolhead was found for it:", result.unfinished);
         list("Nothing was found for:", result.unused);
         list("Left out, because they are whole printers:", result.printers);

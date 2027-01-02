@@ -565,6 +565,21 @@ void BuildPlateViews::followAssembly()
     if (shown == ports::Assembly::k_asInFile && assembly.shown != shown && assembly.printer == m_shownPrinter
         && m_assemblyFocus == AssemblyFocus::Printer)
         focusAssembly(AssemblyFocus::Toolhead);
+
+    // Skirts and doors are in front of the toolhead, where looking inside leaves them out.
+    std::set<std::string> mods;
+    for (const int shownMod : assembly.shownMods)
+    {
+        const auto& mod = assembly.found.mods[shownMod];
+        if (mod.toolhead.empty() && !mod.isOnToolheadNow) mods.insert(mod.file + "\n" + mod.part);
+    }
+    const bool hasNewOnPrinter = !std::includes(m_shownMods.begin(), m_shownMods.end(), mods.begin(), mods.end());
+    m_shownMods = std::move(mods);
+    if (hasNewOnPrinter && (*m_assemblyScene->lookInside() || m_assemblyFocus == AssemblyFocus::Toolhead))
+    {
+        *m_assemblyScene->lookInside() = false;
+        focusAssembly(AssemblyFocus::Printer);
+    }
     if (assembly.files.empty() || assembly.printer == m_shownPrinter) return;
     m_shownPrinter = assembly.printer;
     m_assemblyFocus = AssemblyFocus::Printer;

@@ -41,7 +41,7 @@ Documents for [what comes next](#what-comes-next):
 | --- | --- |
 | [Pistachio-Library](Pistachio-Library.md) | CAD files from several git repositories and their folders: what is built, and what is proposed |
 | [Pistachio-Twin](Pistachio-Twin.md) | Proposed: a digital twin of the user's real printer with OpenUSD, its mods, and the printer profile made from it |
-| [Pistachio-Mating](Pistachio-Mating.md) | Finding how a part or a toolhead fits on a printer model: what the ComponentResolver plugin does, the assembly view that shows the result, and the plans for more, with tests on the Voron 2.4, StealthChanger and AntHead files |
+| [Pistachio-Mating](Pistachio-Mating.md) | Finding how a toolhead or a mod, such as a skirt or a top hat, fits on a printer model: what the ComponentResolver plugin does, the assembly view that shows the result, and the plans for more, with tests on the Voron 2.4, StealthChanger and AntHead files |
 | [Pistachio-Manifold](Pistachio-Manifold.md) | Proposed: the plugin that slices with Manifold, its settings next to ours, and what is missing |
 | [Pistachio-Toolpath](Pistachio-Toolpath.md) | Proposed: what the G-code reader and viewer need for 5-axis G-code. How they work today is in [Pistachio-Core](Pistachio-Core.md#g-code-in-the-3d-view) |
 

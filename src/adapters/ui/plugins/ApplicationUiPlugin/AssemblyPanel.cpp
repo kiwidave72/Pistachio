@@ -12,6 +12,7 @@
 
 using ports::Assembly;
 using ports::ComponentCombination;
+using ports::ComponentMod;
 using ports::MateConfidence;
 
 namespace {
@@ -195,7 +196,7 @@ void AssemblyPanel::renderSources(const Assembly& assembly)
         ImGui::PushID(source.id.c_str());
         bool isIncluded = source.isIncluded;
         if (ImGui::Checkbox(source.name.c_str(), &isIncluded)) changed = source.id;
-        tip("Look for toolheads, and what they go on, in this repository");
+        tip("Look for toolheads and mods in this repository");
         ImGui::SameLine();
         ImGui::TextDisabled("%d", source.files);
         ImGui::PopID();
@@ -210,7 +211,7 @@ void AssemblyPanel::renderWork(const Assembly& assembly)
 {
     if (assembly.work == Assembly::Work::None)
     {
-        if (!assembly.printer.empty() && !assembly.hasFound && !m_isChoosing && ImGui::Button("Find toolheads"))
+        if (!assembly.printer.empty() && !assembly.hasFound && !m_isChoosing && ImGui::Button("Find toolheads and mods"))
             m_ctx.assembly()->findToolheads();
         return;
     }
@@ -227,7 +228,7 @@ void AssemblyPanel::renderWork(const Assembly& assembly)
         break;
     case Assembly::Work::LoadingToolhead: ImGui::TextDisabled("Reading %s%s", file.c_str(), shownDots); break;
     case Assembly::Work::FindingToolheads:
-        ImGui::TextDisabled("Finding toolheads that fit%s", shownDots);
+        ImGui::TextDisabled("Finding toolheads and mods%s", shownDots);
         wrappedDisabled("Reads every file of the repositories that are ticked. That can take long the first time.");
         if (ImGui::SmallButton("Stop")) m_ctx.assembly()->stopFinding();
         tip("Stops after the file that it is reading. What was read is kept for next time.");
@@ -265,13 +266,15 @@ void AssemblyPanel::renderCombinations(const Assembly& assembly)
         for (const int index : indices) renderCombination(assembly, index);
         ImGui::Unindent(10.0f);
     }
-    if (combinations.empty()) wrapped("Nothing in the ticked repositories fits on this printer.");
+    if (combinations.empty()) wrapped("There is no toolhead in the ticked repositories that fits on this printer.");
+    renderMods(assembly);
+    ImGui::Spacing();
 
     if (ImGui::SmallButton("Look again")) m_ctx.assembly()->findToolheads();
     tip("After you have added a repository or a folder");
     ImGui::SameLine();
     if (ImGui::SmallButton("Repositories...")) m_openRepositories();
-    tip("Add more toolheads");
+    tip("Add more toolheads and mods");
 
     if (assembly.shown != Assembly::k_asInFile) renderReplaced(assembly);
     renderOthers(assembly);
@@ -303,6 +306,79 @@ void AssemblyPanel::renderCombination(const Assembly& assembly, int index)
     ImGui::PopID();
 }
 
+// What else can be changed on the printer and on the toolhead that is shown, by its kind.
+// Any number of them can be ticked.
+void AssemblyPanel::renderMods(const Assembly& assembly)
+{
+    const auto& mods = assembly.found.mods;
+    for (const bool isOnPrinter : { true, false })
+    {
+        // They are in the order of their kinds already.
+        std::vector<std::pair<std::string, std::vector<int>>> kinds;
+        for (int i = 0; i < static_cast<int>(mods.size()); ++i)
+        {
+            if ((mods[i].toolhead.empty() && !mods[i].isOnToolheadNow) != isOnPrinter || !m_ctx.assembly()->isModAvailable(i)) continue;
+            if (kinds.empty() || kinds.back().first != mods[i].kind) kinds.push_back({ mods[i].kind, {} });
+            kinds.back().second.push_back(i);
+        }
+        if (kinds.empty()) continue;
+
+        ImGui::Spacing();
+        section(isOnPrinter ? "Mods for the printer" : "Mods for this toolhead");
+        ImGui::PushID(isOnPrinter ? "printer" : "toolhead");
+        for (const auto& [kind, indices] : kinds)
+        {
+            const auto shown = std::count_if(indices.begin(), indices.end(), [&](int i) { return assembly.shownMods.count(i) != 0; });
+            const std::string count = shown > 0 ? std::to_string(shown) + " of " + std::to_string(indices.size()) : std::to_string(indices.size());
+            ImGui::SetNextItemOpen(isOnPrinter, ImGuiCond_Once);
+            if (!ImGui::TreeNode(kind.c_str(), "%s (%s)", kind.c_str(), count.c_str())) continue;
+            for (const int index : indices) renderMod(assembly, index);
+            ImGui::TreePop();
+        }
+        ImGui::PopID();
+    }
+}
+
+void AssemblyPanel::renderMod(const Assembly& assembly, int index)
+{
+    const ComponentMod& mod = assembly.found.mods[index];
+    std::string label = stemOf(mod.file);
+    // A file can have several in it.
+    if (!mod.leftOut.empty() && label.find(mod.part) == std::string::npos) label += ", " + mod.part;
+
+    ImGui::PushID(index);
+    bool isShown = assembly.shownMods.count(index) != 0;
+    bool isClicked = ImGui::Checkbox("##show", &isShown);
+    ImGui::SameLine();
+    const auto [level, color] = confidenceText(mod.confidence);
+    ImGui::BeginGroup();
+    wrapped(label);
+    ImGui::TextColored(color, "%s", level);
+    ImGui::EndGroup();
+    if (ImGui::IsItemClicked())
+    {
+        isShown = !isShown;
+        isClicked = true;
+    }
+    if (ImGui::IsItemHovered())
+    {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        ImGui::SetTooltip("%s\nfrom %s", mod.file.c_str(), m_ctx.assembly()->sourceName(mod.file).c_str());
+    }
+    if (assembly.shownMods.count(index))
+    {
+        ImGui::Indent(24.0f);
+        const auto file = std::find_if(assembly.files.begin(), assembly.files.end(), [&](const auto& f) { return f.mod == index; });
+        if (!*m_views.assemblyScene()->cadColors() && file != assembly.files.end()) colorSquare(AssemblyGLRender::fileColor(file->color));
+        wrapped((mod.replaced.empty() ? "On " : "In place of ") + mod.partBefore);
+        for (const std::string& reason : mod.reasons) wrappedDisabled(reason);
+        for (const std::string& doubt : mod.doubts) colored(k_doubtColor, doubt);
+        ImGui::Unindent(24.0f);
+    }
+    ImGui::PopID();
+    if (isClicked) m_ctx.assembly()->setModShown(index, isShown);
+}
+
 // Of the combination that is shown.
 void AssemblyPanel::renderDetails(const Assembly& assembly)
 {
@@ -311,7 +387,7 @@ void AssemblyPanel::renderDetails(const Assembly& assembly)
     for (size_t i = 0; i < combination.mates.size(); ++i)
     {
         const auto& mate = combination.mates[i];
-        if (!*m_views.assemblyScene()->cadColors()) colorSquare(AssemblyGLRender::fileColor(static_cast<int>(i) + 1));
+        if (!*m_views.assemblyScene()->cadColors()) colorSquare(AssemblyGLRender::fileColor(assembly.files[i + 1].color));
         wrapped(stemOf(mate.file));
         tip(mate.file.c_str());
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
