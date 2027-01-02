@@ -20,7 +20,7 @@ How Pistachio finds out which parts belong together, such as a toolhead and the 
 - **Look for connectors, not for whole parts that look alike.** A connector is a place where parts are made to meet: a rail block, a hole pattern, a pin in a bushing.
 - **Names and the tree find candidates. Shape decides.** In the tested files, the exact position came from shapes. Names only said where to look.
 - **The result is a list of all combinations that fit**, each with its reasons. The user picks the ones to see in the assembly (**from Dave**), and only those are saved.
-- **Nothing is written for one toolhead.** A repository that is added later goes through the same steps.
+- **Nothing should be written for one product.** A repository that is added later goes through the same steps. The code is not there yet: some [names are fixed in it](#fixed-names-in-the-code).
 - **A short description per mod** says what shapes can't: what it is, and what it replaces.
 - **It gets its own assembly view.** It is the missing step between the [library](Pistachio-Library.md) and the [digital twin](Pistachio-Twin.md): the twin says which mods are on the printer, and the resolver says where they go.
 
@@ -98,16 +98,7 @@ Both take STEP files, and ZIP files with a STEP file in them. Mods can also be [
 
 ### Mods: skirts, top hats, extruders, docks
 
-**From Dave, 2 January 2027:** "we need to do more mod's like skirts, tophats, extruders". A mod changes some parts of the printer or of a toolhead, and any number of them can be used together. There are three ways to find where one goes. They use shapes, and no name of a mod is in the code.
-
-**What names are still used for,** because they never decide where something goes:
-
-- The heading of a mod in the list, such as Skirts or Extruders. Without a known word it is under **Other parts**.
-- Screws, motors, rails and other bought parts, which are not compared.
-- A nozzle or hot end, which makes a file a toolhead, and the words that make it a [whole printer](#what-is-built).
-- The version of a dock that is called after the toolhead.
-
-These words are in the code. **Proposed:** move them to a settings file, so that a new word needs no new version of Pistachio.
+**From Dave, 2 January 2027:** "we need to do more mod's like skirts, tophats, extruders". A mod changes some parts of the printer or of a toolhead, and any number of them can be used together. There are three ways to find where one goes. They use shapes to find the place. But some [fixed names](#fixed-names-in-the-code) decide which parts are looked at, and under which heading a mod is listed.
 
 **1. It looks like the part that it replaces.** Most mods are a changed copy of the original part. So the part is turned in the 24 ways that keep its axes straight, and moved to where most of its flat sides are on those of the other part.
 
@@ -161,6 +152,50 @@ These words are in the code. **Proposed:** move them to a settings file, so that
 - Parts with another shape and size than what they replace, such as new feet and filters. Those need their screw holes matched, as is done for toolheads.
 - Whole new motion parts, such as another gantry.
 - The plates with a logo in the sides of the Tophat.
+
+### Fixed names in the code
+
+**From Dave, 2 January 2027:** "we want to make it generic". The resolver should not need a change in the code for a part that it has never seen.
+
+**Today that is only half true.** Shapes decide **where** a part goes. But names in the CAD files decide **what is looked at**, and the words for that are in the code:
+
+| Words in the code | What they are for | What goes wrong with another name |
+| --- | --- | --- |
+| "nozzle", "hot end" | A file with one is a toolhead | **The toolhead is not found** |
+| "extruder", "toolhead", "heat block" and others | Find the toolhead in the printer's file, and with it the rail block that others go on | **No toolhead is found at all** for that printer |
+| Screws, inserts, magnets, motors, fans, bearings, pulleys, rails, beams | Bought parts are not compared, and screws come off with the part that they hold | **A printed part with such a word in its name can be skipped.** A bought part without one is compared, which can give a wrong match |
+| "belt", "rail", "2020", "extrusion" | [Parts that are left out](#what-is-built) because the printer has them already | They are shown twice, or too much is left out |
+| "extrusion", "2020", "bed" | Tell a whole printer | It is read like a mod, which takes minutes |
+| **Products:** Sherpa Mini, Orbiter, WWG2, Galileo, Clockwork, Revo, Dragon, Rapido, Klicky, Euclid, Beacon, Carto, EBB, NH36, Stealthburner and others | The heading in the list of mods | It is under another heading, or under **Other parts** |
+| **Products:** SB, BB, DB, RB and MiniSB, as short names of toolheads | Show the dock that is made for the toolhead | The first dock in the file is shown |
+| **Products:** StealthChanger and Voron, and words such as "mount" | Say nothing when the names of two files are compared. A name that both share is one reason for a match | A combination can get a level that is too high |
+
+**Numbers that are fixed too:**
+
+- The sizes and hole distances of rail blocks, MGN7 to MGN15, C and H. Another kind of rail, such as MGN12 from a brand with other holes, is not found.
+- Beams of 15 and 20 mm with M3 and M5 screws.
+- Limits such as "60% of the same space" and "28% of the flat sides". They were chosen with the files in this document, so they are not proven for others.
+
+**The plan to make it generic (proposed, not built):**
+
+1. **Words and sizes move to a settings file.** One file has all the words, short names, headings, rail blocks and beams. Pistachio ships it, and the user can add to it, also in another language. A new product then needs a new line and no new version. The limits stay in the code, because one that is wrong breaks everything.
+2. **Shape goes first, and a name is only a hint:**
+
+   | Part | How to know it without its name |
+   | --- | --- |
+   | Nozzle | A small, round part with a cone that ends in a flat tip with a thin hole, at the lowest point of its group |
+   | Screw | A round pin with a wider head on the same axis |
+   | Nut, insert, bearing, pulley | A small ring around one hole |
+   | Rail, beam | The same outline over a long length |
+   | Motor | A square block with four holes around a round shaft |
+   | Toolhead in the printer's file | What moves with the X rail block and has the nozzle |
+
+   If shape and name disagree, the shape wins, and the disagreement is a doubt that the user sees.
+3. **Nothing disappears without a word.** What was skipped, and why, is listed in the panel, with a way to say "this is a toolhead" or "do look at this one". That choice is saved, like a [description of a mod](#what-a-mod-declares).
+4. **Headings come from the printer.** A mod gets the heading of the part that it replaces, so a product name is not needed for it.
+5. **A test that proves it:** the same library with all names replaced by `Part 1`, `Part 2` and so on has to give the same places. Today it would not, because no toolhead would be found. Each step should bring the two results closer.
+
+Step 1 is the smallest and helps at once. Step 2 is what makes it generic. Steps 3 to 5 follow, but the test of step 5 is best made before step 2, to measure it.
 
 ### STL and 3MF files
 
@@ -275,7 +310,7 @@ Kinds of connector to start with:
 8. **Follow the chains**, such as rail, shuttle, backplate, toolhead, through everything in the library.
 9. **List every route that fits**, the best first, each with its reasons. See [All combinations](#all-combinations).
 
-The names in the tree set the order in which pairs are tried. A bad name makes the search slower, and does not hide a match.
+The names in the tree set the order in which pairs are tried. In this design, a bad name makes the search slower, and does not hide a match. In what is built, [it can hide one](#fixed-names-in-the-code).
 
 **What each hint is good for:**
 
@@ -466,6 +501,7 @@ The first time takes minutes for the printer, because a whole printer has to be 
 | `resolver::readMeshFeatures()` | **Built**, in the resolver plugin. The same from the triangles of STL and 3MF files |
 | `pistachio_component_resolver` | **Built.** Service plugin with the resolver, so that it also runs from `pistachio_cli` and in tests |
 | `resolver::isWholePrinter()` | **Built**, in the resolver plugin. Tells a printer from a toolhead by the names in its file |
+| Words, rail blocks and beams | In the code. To be a settings file, see [Fixed names in the code](#fixed-names-in-the-code) |
 | `resolver::findMods()`, `lookAlikes()`, `mountOnTop()`, `mountsOnFront()`, `mountsOnBeam()` | **Built**, in the resolver plugin. The [three ways](#mods-skirts-top-hats-extruders-docks) to find a mod |
 | `ports::placeOnBeam()`, `moveToBeam()` | **Built**, in `BeamPlaces.h`. Where a part is for the beam, side, number and shift that the user chose |
 | `ports::IAssemblyService` | **Built**, in `pistachio_application`. Reads the files in the background, asks the resolver, and has what is shown: the meshes, where they are, and what is hidden |
@@ -497,6 +533,7 @@ The first time takes minutes for the printer, because a whole printer has to be 
 5. **An index** of the library, so that a repository that is added later is compared by itself. Chains are built.
 6. **Assembly view.** **Built** with the list. Still to do: accepting, saving and picking by hand. Then saving to the twin, and values for the printer profile.
 7. **Built: STL and 3MF files**, with holes found from triangles.
+8. **No fixed names in the code:** a settings file first, and then shapes in place of names. See [the plan](#fixed-names-in-the-code).
 
 Dave asked for the assembly view before steps 3 to 5, on 2 January 2027.
 
