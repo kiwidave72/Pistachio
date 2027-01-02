@@ -37,7 +37,7 @@ Both take STEP files, and ZIP files with a STEP file in them. Without `--with`, 
 1. The STEP plugin measures each part: holes and pins, flat faces, size, volume and number of faces. That takes minutes for a big file, so it is saved in `%LOCALAPPDATA%\Pistachio\ComponentCache`.
 2. The place for a toolhead is the rail block that shares the smallest assembly with a toolhead in the printer's file. What is next to the block in that assembly would come off.
 3. Files are joined to the block, and then to each other, up to four in a row, until there is a toolhead. A toolhead is a file with a nozzle or a hot end in it.
-4. A combination is dropped if the hot end is not at the bottom.
+4. A combination is dropped if the hot end is not at the bottom, or if the nozzle is behind the rail while the toolhead in the printer's file is in front of it.
 
 **Whole printers are left out**, because they take the longest to read and are not what goes on another printer. A file is one if it has at least 1,000 parts, at least five names with "extrusion" or a size such as 2020, and a bed. Their names are in the text of the STEP file, so this takes about a second. The result lists them. The printer that was chosen is always read. So a toolhead that is only in the file of a whole printer is not found.
 
@@ -67,6 +67,13 @@ Both take STEP files, and ZIP files with a STEP file in them. Without `--with`, 
 - The A4T backplate has the same holes as the one for Xol, and A4T has parts for the Xol carriage. The three possible ones were not checked, and are probably wrong.
 - AntHead's adapter for a CNC carriage gives two more possible ones, if it is in the library too: both toolheads on that adapter.
 - Six backplates are listed as fitting, without a toolhead for them.
+
+**Result with a real library** of 388 files, from AntHead, StealthChanger, Xol, MadMax, Tophat, DoorBuffer, Pandora's Box, Double Dragon, Dueling Zero, Voron 2.4 and Trident, with all their user mods:
+
+- Reading takes a quarter of an hour or more the first time, and after that a search takes about 10 seconds. The 8 whole printers that are left out are half of the size of everything.
+- There are 56 combinations, 27 of them certain. Many are variants of each other, such as AntHead with numbered LEDs, or files that hold the same carriage.
+- MadMax was never looked at before, and AntHead and Xol were both found on it. Before the rule about the nozzle behind the rail, Xol was put on the back of MadMax, and called certain.
+- Nobody checked these 56 one by one. At least one certain one, Xol on a legacy StealthChanger with a Stealthburner, looks wrong. So **certain** is still not a promise.
 
 **Limits of this version:**
 

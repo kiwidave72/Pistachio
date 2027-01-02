@@ -181,6 +181,14 @@ namespace {
         return boxes;
     }
 
+    // On the side of the block that things are screwed to, and not behind the rail.
+    bool isInFront(const RailBlock& block, const glm::dvec3& point)
+    {
+        double face = std::numeric_limits<double>::lowest();
+        for (const ScrewHole& hole : block.side.holes) face = std::max(face, hole.end);
+        return glm::dot(point, block.side.normal) > face;
+    }
+
     struct Step
     {
         int component = -1;
@@ -207,8 +215,9 @@ namespace {
     class Search
     {
     public:
-        Search(const Component& printer, const std::vector<Component>& components, const Slot& slot, const std::vector<Box>& obstacles)
-            : m_printer(printer), m_components(components), m_slot(slot), m_obstacles(obstacles) {}
+        Search(const Component& printer, const std::vector<Component>& components, const Slot& slot, const std::vector<Box>& obstacles,
+            bool isToolheadInFront)
+            : m_printer(printer), m_components(components), m_slot(slot), m_obstacles(obstacles), m_isToolheadInFront(isToolheadInFront) {}
 
         // The best way for every chain of files that ends at a toolhead.
         std::map<std::vector<int>, ComponentCombination> found;
@@ -263,6 +272,7 @@ namespace {
             ComponentCombination combination;
             const Step& toolhead = steps.back();
             if (!findNozzle(m_components[toolhead.component].file, toolhead.placement, combination)) return;
+            if (m_isToolheadInFront && !isInFront(*m_slot.block, combination.nozzle)) return;
 
             std::set<std::string> overlaps;
             int inside = 0, parts = 0;
@@ -381,6 +391,7 @@ namespace {
         const std::vector<Component>& m_components;
         const Slot& m_slot;
         const std::vector<Box>& m_obstacles;
+        const bool m_isToolheadInFront;   // of the block, in the printer's file
         std::map<std::pair<int, int>, std::vector<Mate>> m_mates;
         std::map<std::vector<int>, int> m_scores;
     };
@@ -486,7 +497,8 @@ ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath
     if (!replaced.empty()) result.lowestNow = now.min.z;
 
     const std::vector<Box> boxes = obstacles(file, slot, replaced);
-    Search search(printer, components, slot, boxes);
+    const bool isToolheadInFront = !replaced.empty() && isInFront(*slot.block, (now.min + now.max) * 0.5);
+    Search search(printer, components, slot, boxes, isToolheadInFront);
     search.run();
 
     for (auto& [chain, combination] : search.found) result.combinations.push_back(std::move(combination));
