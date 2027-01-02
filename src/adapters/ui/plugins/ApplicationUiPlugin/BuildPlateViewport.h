@@ -30,7 +30,7 @@ private:
     // if there are none.
     ImVec2 renderLayerControls(ImVec2 topLeft, ImVec2 avail, float bottomSpace);
     void renderHiddenPlateMessage(ImVec2 viewportTopLeft, ImVec2 avail);
-    // Plates, Toolpath and Assembly, and for the plates one or all of them. Returns
+    // Plates, Toolpath and Assembly, and under them for the plates one or all. Returns
     // the middle of the bottom edge.
     ImVec2 renderViewSwitcher(ImVec2 viewportTopLeft, ImVec2 avail, ImVec2 layerControlsEnd);
     void renderAssemblyMessage(ImVec2 viewportTopLeft, ImVec2 avail);
