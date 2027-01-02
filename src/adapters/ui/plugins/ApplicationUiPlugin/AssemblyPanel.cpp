@@ -399,12 +399,7 @@ void AssemblyPanel::renderPlacing(const Assembly& assembly, int index)
             ImGui::PushID(i);
             if (ImGui::Selectable(beams[i].name.c_str(), i == placing.beam) && i != placing.beam)
             {
-                // The same side if it has that, and not one of its ends.
-                const glm::dvec3 before = ports::sideNormal(beam, placing.side);
-                placing.beam = i;
-                for (int side = ports::BeamPlacing::k_sides - 1; side >= 0; --side)
-                    if (glm::dot(ports::sideNormal(beams[i], side), before) > 0.5) placing.side = side;
-                placing.shift = 0.0;
+                placing = ports::moveToBeam(beams, placing, i);
                 isChanged = true;
             }
             ImGui::PopID();

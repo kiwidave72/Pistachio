@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <vector>
 
 namespace ports {
 
@@ -107,6 +108,45 @@ namespace ports {
         glm::dmat4 placement(turn);
         placement[3] = glm::dvec4(target - turn * middle, 1.0);
         return placement;
+    }
+
+    // The same on another beam: what points up, and into the printer, still does.
+    inline BeamPlacing moveToBeam(const std::vector<FrameBeam>& beams, const BeamPlacing& now, int beam)
+    {
+        glm::dvec3 min = beams.front().min, max = beams.front().max;
+        for (const FrameBeam& other : beams)
+        {
+            min = glm::min(min, other.min);
+            max = glm::max(max, other.max);
+        }
+        const auto directionsOf = [&](const BeamPlacing& placing)
+            {
+                const FrameBeam& on = beams[placing.beam];
+                const glm::dvec3 normal = sideNormal(on, placing.side);
+                glm::dvec3 along(0.0);
+                along[on.axis] = placing.isTurned ? -1.0 : 1.0;
+                const glm::dvec3 across = glm::cross(along, normal), inward = (min + max - on.min - on.max) * 0.5;
+                const auto sign = [&](const glm::dvec3& direction)
+                    {
+                        const double in = direction.x * inward.x + direction.y * inward.y;
+                        return in > 1.0 ? 1.0 : in < -1.0 ? -1.0 : 0.0;
+                    };
+                return glm::dvec4(normal.z, across.z, sign(normal), sign(across));
+            };
+        const glm::dvec4 before = directionsOf(now);
+        BeamPlacing best;
+        double leastChange = 1e9;
+        for (int side = 0; side < BeamPlacing::k_sides; ++side)
+            for (const bool isTurned : { false, true })
+            {
+                const BeamPlacing placing{ beam, side, isTurned, now.count, 0.0 };
+                const glm::dvec4 change = glm::abs(directionsOf(placing) - before);
+                const double sum = change.x + change.y + change.z + change.w + (side == now.side ? 0.0 : 0.01) + (isTurned == now.isTurned ? 0.0 : 0.01);
+                if (sum >= leastChange) continue;
+                leastChange = sum;
+                best = placing;
+            }
+        return best;
     }
 
 } // namespace ports
