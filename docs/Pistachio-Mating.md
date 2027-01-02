@@ -13,6 +13,7 @@ How Pistachio finds out which parts belong together, such as a toolhead and the 
 - The user picks from the results what they would like to see in the assembly.
 - More mods than toolheads: "skirts, tophats, extruders" and others.
 - It does not belong on the build plate. The plate is for preparing prints.
+- It has to be "generic enough that we dont have to change code for something different". Downloads from Printables.com will be common.
 
 ## The plan in short
 
@@ -31,7 +32,7 @@ Since 2 January 2027 there is a first version: the service plugin `pistachio_com
 pistachio_cli --resolve <printer.step> [--with <file or folder>]...
 ```
 
-Both take STEP files, and ZIP files with a STEP file in them. Without `--with`, it uses the folders of the [library](Pistachio-Library.md). It needs the [STEP plugin](Pistachio-STEP.md), and it moves and saves nothing.
+Both take STEP files, and ZIP files with a STEP file in them. Mods can also be [STL and 3MF files](#stl-and-3mf-files). Without `--with`, it uses the folders of the [library](Pistachio-Library.md). It needs the [STEP plugin](Pistachio-STEP.md), and it moves and saves nothing.
 
 **How it works now:**
 
@@ -99,9 +100,21 @@ Both take STEP files, and ZIP files with a STEP file in them. Without `--with`, 
 
 **From Dave, 2 January 2027:** "we need to do more mod's like skirts, tophats, extruders". A mod changes some parts of the printer or of a toolhead, and any number of them can be used together. There are three ways to find where one goes. They use shapes, and no name of a mod is in the code.
 
+**What names are still used for,** because they never decide where something goes:
+
+- The heading of a mod in the list, such as Skirts or Extruders. Without a known word it is under **Other parts**.
+- Screws, motors, rails and other bought parts, which are not compared.
+- A nozzle or hot end, which makes a file a toolhead, and the words that make it a [whole printer](#what-is-built).
+- The version of a dock that is called after the toolhead.
+
+These words are in the code. **Proposed:** move them to a settings file, so that a new word needs no new version of Pistachio.
+
 **1. It looks like the part that it replaces.** Most mods are a changed copy of the original part. So the part is turned in the 24 ways that keep its axes straight, and moved to where most of its flat sides are on those of the other part.
 
 - The score is the part of the flat area that both have in the same place, and a little more for each hole in the same place. Parts that have nothing to do with each other got 0.67 at most, real ones 0.75 or more. From 1.05 it is **certain**, and from 0.9 **likely**.
+- **Another design** has few flat sides in common, such as a honeycomb grille in place of a plain skirt. It still goes in if it takes up at least 60% of the same space, has two or more screw holes in the same places, and 28% of the flat sides. Alone, that is only **possible**.
+- **A file can hold several things,** such as the same mod for three sizes of printer. In a file with more than 60 parts, Pistachio looks for two or more parts that fit in the same way, and takes the smallest assembly in the file that has them all. What fits is shown, and the other sizes are left out. Four parts that agree are **certain**.
+- What such a set covers on the printer comes off too, such as the screws and the display in the old skirts.
 - Only parts of about the same size are compared. Screws, rails, beams, motors, fans, and everything below 800 mm3 never count, because every project has them.
 - The other parts in the file come along. In a file with loose parts, each one gets its own place.
 - A file of a printer can have several sizes of a part in the same place, such as its skirts. All of them are replaced. If the new part then touches something that stays, it is **possible** and the reason is given: it can be for another size.
@@ -145,10 +158,39 @@ Both take STEP files, and ZIP files with a STEP file in them. Without `--with`, 
 - Brackets with only one screw for the beam, or with M3 screws on a 2020 frame.
 - What goes on another mod: the links between the docks, the crossbar that the side brackets hold, and the docks with magnets that users made for the ModularDock.
 
-- Parts that look different from what they replace, such as StealthChanger's rear skirt, new feet, and filters. Those need their screw holes matched, as is done for toolheads.
-- Mods that are only STL files.
+- Parts with another shape and size than what they replace, such as new feet and filters. Those need their screw holes matched, as is done for toolheads.
 - Whole new motion parts, such as another gantry.
 - The plates with a logo in the sides of the Tophat.
+
+### STL and 3MF files
+
+**From Dave, 2 January 2027:** the resolver has to take the [Cheese Grater stealth skirts](https://www.printables.com/model/834833-voron-24-stealth-skirts-cheese-grater-honeycomb-ve/files), and "downloading and importing files from Printables.com will be a common things". Most downloads there have only STL or 3MF files. How to get them into Pistachio is in [Library](Pistachio-Library.md#downloads-from-printables).
+
+- **The holes and flat sides are found from the triangles,** so the three ways above work for these files too. Holes are only found along the three axes of the file.
+- **The file lies as it is printed,** and not as it is used. That does not matter for the first and third way, because every part is turned to all sides. Parts next to each other in one file say nothing about each other, so each one gets its own place.
+- **A STEP file comes first.** It says where all its parts go together, so it gives a better answer. STL and 3MF files are only used if there is no STEP file in the same git repository, or in the same folder directly under a plain folder.
+- A loose file can be a mod, but not a toolhead. The printer itself has to be a STEP file.
+- A part that was drawn at an angle on the plate, such as 45 degrees, is not found.
+- If files in different folders have the same name, such as one for each size, the list shows the folder too.
+
+**Result for the Cheese Grater skirts on the Voron 2.4:**
+
+| Download | Result |
+| --- | --- |
+| The CAD file, 2,359 parts with the sizes 250, 300 and 350 | The whole 250 set in one line, **certain**: 8 parts fit in the same way, and it is exactly where its author drew it. The 300 and 350 sets are left out, because the Voron file is a 250. The four Z idlers in the file are found as mods of their own |
+| Ten of its parts as loose STL files | Seven in the right place. Each side fits on the left and on the right, and is shown on both. The panel for the network socket is put in the middle of the back, as a part for a size 300, which is wrong. Two are not found: the front, and the middle of the back |
+
+- The loose files were made from the CAD file and turned, because Printables.com can't be reached from where this was tested. The real STL files were not tried.
+- The bottom panel and the belt covers in the same CAD file are not found.
+- The 250 set and one loose Voron skirt were looked at in the app, and are in the right place.
+
+**Result for 155 STL files of Voron itself,** without its CAD file: the 250 skirts go to the right place, and those for 300 and 350 are marked as maybe another size. All of it takes less than 3 seconds. Brackets for electronics are found as [screwed to a beam](#mods-skirts-top-hats-extruders-docks). 114 files are listed under **Don't know where these go**, which includes those that are the same as what is on the printer.
+
+Eight 3MF files of StealthChanger could be read, but none of them fits on this printer. So a 3MF file that does fit was not tested.
+
+**The 56 combinations** in the library above stay the same with these rules, and there are more mods. Most are **possible**, and they were not checked one by one.
+
+**If nothing is found,** there is no way yet to put a part in place. **Proposed:** the user clicks two holes or faces that belong together, and that is saved with the assembly. That covers what no rule will ever find.
 
 ## Tested on the real files
 
@@ -306,7 +348,7 @@ To order the results in a level, each check adds points, with the same shape cou
 | --- | --- | --- |
 | The same part in two STEP files | Below 0.001 mm | Tested, one pair |
 | Hole patterns in STEP files | About 0.01 mm between the sides, and up to the 0.1 mm play that designers leave | Tested, three pairs |
-| STL and 3MF files | Worse, because holes have to be guessed from triangles | Not tested |
+| STL files | Within 0.06 mm for parts that are a copy of the original. Two flat sides only count as the same below that | The skirts of the Voron, as STL files |
 
 This is how well the **drawings** line up. A printed part differs by a tenth of a millimetre or more, and the real offsets of a toolhead are still [measured on the printer](Pistachio-Twin.md#from-the-twin-to-a-printer-profile). How often the resolver picks the right mate is **not known**. Three repositories are too few to say.
 
@@ -390,7 +432,7 @@ Shapes can show that something fits. They can't say that it should replace what 
 **Built:** the assembly view, next to the plates and not on one (**from Dave**). It has no bed, no Arrange and no slicing, and it changes nothing in the workspace.
 
 - **Getting there:** the buttons **Plates**, **Toolpath** and **Assembly** at the top of the 3D view, the same three in the **Views** menu, or Ctrl+1, Ctrl+2 and Ctrl+3. Every view keeps what it was showing. See [Switching views](Pistachio-Core.md#switching-between-one-plate-and-all-plates).
-- **The printer** is a STEP file, or a ZIP file with one in it. It is picked from a list of all such files in the [library](Pistachio-Library.md), or with **Browse...**. Pistachio remembers it, and opens it again the next time that the assembly view is opened.
+- **The printer** is a STEP file, or a ZIP file with one in it. It is picked from a list of such files in the [library](Pistachio-Library.md), or with **Browse...**. Pistachio remembers it, and opens it again the next time that the assembly view is opened.
 - **The list of combinations** (**from Dave**) fills by itself once the printer is open, with everything in the library that fits. It has one line for each way to connect, under the name of the toolhead's repository. Clicking a line shows that toolhead on the printer, in place of the one before. The first line brings back the toolhead from the printer's own file.
 - **The line that is shown** also gives the files that it is made of, the reasons and doubts, how much higher or lower the nozzle is than the toolhead in the printer's file, and which parts may touch the rail or frame.
 - **Mods for the printer** and **Mods for this toolhead** are lists with tickboxes, by kind: skirts, top hats, doors and panels, extruders, hot end mounts and more. Any number can be shown at the same time. Ticking one takes off another that is in the same place. Those for the printer stay when another toolhead is picked, and a mod for a toolhead is only listed with that toolhead.
@@ -402,7 +444,7 @@ Shapes can show that something fits. They can't say that it should replace what 
 - **Look inside** leaves out everything between the camera and the toolhead, such as the door. **Colors from the CAD files** can be switched off, and then every file has one color of its own.
 - **Clicking a part** in the 3D view selects it, gives its name and what it is in, and can hide it. Dragging turns the printer, also when the drag starts on a part.
 
-- **Look in** has a tickbox for each repository or folder with STEP files in it (**from Dave**), and the number of those files. Pistachio remembers what is not ticked. A change starts the search again, also while it is busy, and what was read is kept.
+- **Look in** has a tickbox for each repository or folder with parts in it (**from Dave**), and the number of those files. Pistachio remembers what is not ticked. A change starts the search again, also while it is busy, and what was read is kept.
 
 The first time takes minutes for the printer, because a whole printer has to be read twice: once for its triangles, and once for its holes and pins. Both are kept on disk. **Stop** ends the search after the file that it is reading, and the next search goes on from there. The time that is left is an estimate from the size of the files that are not read yet.
 
@@ -420,14 +462,15 @@ The first time takes minutes for the printer, because a whole printer has to be 
 | `domain::v1::Connector`, `Mate`, `Assembly` | Plain data, without OpenCASCADE types |
 | `ports::IComponentResolver` | **Built.** Takes the printer and the files, returns every combination and mod with level, reasons and transform. Changes nothing |
 | Mate index | The groups, connectors and mates that were found, saved next to the library, so that only new files are compared |
-| `ports::IComponentFeatureReader` | **Built.** Holes, pins, flat faces and shape of each nested part. `pistachio_step` fills it from true faces, and another source could do it from triangles |
+| `ports::IComponentFeatureReader` | **Built.** Holes, pins, flat faces and shape of each nested part. `pistachio_step` fills it from true faces |
+| `resolver::readMeshFeatures()` | **Built**, in the resolver plugin. The same from the triangles of STL and 3MF files |
 | `pistachio_component_resolver` | **Built.** Service plugin with the resolver, so that it also runs from `pistachio_cli` and in tests |
 | `resolver::isWholePrinter()` | **Built**, in the resolver plugin. Tells a printer from a toolhead by the names in its file |
 | `resolver::findMods()`, `lookAlikes()`, `mountOnTop()`, `mountsOnFront()`, `mountsOnBeam()` | **Built**, in the resolver plugin. The [three ways](#mods-skirts-top-hats-extruders-docks) to find a mod |
 | `ports::placeOnBeam()`, `moveToBeam()` | **Built**, in `BeamPlaces.h`. Where a part is for the beam, side, number and shift that the user chose |
 | `ports::IAssemblyService` | **Built**, in `pistachio_application`. Reads the files in the background, asks the resolver, and has what is shown: the meshes, where they are, and what is hidden |
 | `AssemblyPanel`, `AssemblyGLRender` | **Built**, in `pistachio_application_ui`. The panel and the 3D picture |
-| `adapters::StepArchive` | **Built**, in the core. Finds STEP files in a folder, also in ZIP files, and unpacks them |
+| `adapters::StepArchive` | **Built**, in the core. Finds the files for the resolver in a folder, also STEP files in ZIP files, and unpacks those |
 
 ## What is missing
 
@@ -453,7 +496,7 @@ The first time takes minutes for the printer, because a whole printer has to be 
 4. **Descriptions** for Voron 2.4, StealthChanger and AntHead, with roles, variants and what is replaced.
 5. **An index** of the library, so that a repository that is added later is compared by itself. Chains are built.
 6. **Assembly view.** **Built** with the list. Still to do: accepting, saving and picking by hand. Then saving to the twin, and values for the printer profile.
-7. **STL files**, with holes guessed from triangles.
+7. **Built: STL and 3MF files**, with holes found from triangles.
 
 Dave asked for the assembly view before steps 3 to 5, on 2 January 2027.
 

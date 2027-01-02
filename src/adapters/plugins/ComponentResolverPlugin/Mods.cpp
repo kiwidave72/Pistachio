@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <regex>
 #include <thread>
@@ -25,7 +26,14 @@ namespace {
     using namespace resolver;
 
     constexpr double k_leastVolume = 800.0;    // mm3, smaller parts are alike too easily
-    constexpr int k_mostParts = 60;            // with more in it, a file is not one mod but a whole machine
+    constexpr int k_mostParts = 60;            // with more in it, a file is not one mod but has several things in it
+    constexpr size_t k_leastOfSet = 2;         // parts that fit in the same way, for one of those things
+    constexpr size_t k_surelySet = 4;
+    constexpr double k_supportSpace = 0.4;     // for a part in a place that another part suggests
+    constexpr double k_supportFlats = 0.2;
+    constexpr double k_coveredPart = 0.6;      // of the box of a part that is in the boxes of new ones
+    constexpr double k_coveredScrew = 0.9;
+    constexpr double k_filled = 0.1;           // of its box, or else the box says nothing about a part
     constexpr double k_certainScore = 1.05;
     constexpr double k_likelyScore = 0.9;
     constexpr double k_samePlace = 0.5;        // mm
@@ -152,7 +160,7 @@ namespace {
             const Solid& solid = added.shapes.at(part.shape);
             const glm::dvec4 middle((solid.min + solid.max) * 0.5, 1.0);
             // Only what it is most like, or else a skirt also goes on every other skirt.
-            double best = 0.0;
+            double best = 0.0, bestInSpace = 0.0;
             std::vector<Match> matches;
             for (const int j : target.parts)
             {
@@ -164,13 +172,15 @@ namespace {
                 if (likes == known.end()) likes = known.emplace(key, lookAlikes(solid, solidBefore)).first;
                 for (const LookAlike& like : likes->second)
                 {
-                    best = std::max(best, like.score());
+                    if (like.isOtherDesign) bestInSpace = std::max(bestInSpace, like.score() + like.space);
+                    else best = std::max(best, like.score());
                     matches.push_back({ i, j, like, like.isSame(solid, solidBefore) });
                 }
             }
             for (const Match& match : matches)
             {
                 if (match.like.score() < best - 0.1) continue;
+                if (match.like.isOtherDesign && match.like.score() + match.like.space < bestInSpace - 0.05) continue;
                 const glm::dmat4 placement = other.parts[match.target].placement * match.like.placement * glm::inverse(part.placement);
                 const auto same = std::find_if(places.begin(), places.end(), [&](const Place& place)
                     {
@@ -220,7 +230,7 @@ namespace {
         std::vector<ComponentMod> modsFrom(const Solids& added) const
         {
             std::vector<ComponentMod> mods;
-            if (added.solidParts > k_mostParts) return mods;
+            if (added.solidParts > k_mostParts) return setsFrom(added);
             const ComponentFile& file = added.component->file;
 
             // The best place for the file. Then other places for parts that are not in
@@ -252,13 +262,14 @@ namespace {
 
             for (size_t g = 0; g < groups.size(); ++g)
             {
-                // The first one brings all that is in the file, but not what has a place of its own.
+                // The first one brings all that is in the file, but not what has a place of its own
+                // or only lies next to it on the plate.
                 std::set<int> shown;
                 for (int i = 0; i < static_cast<int>(file.parts.size()); ++i)
                 {
                     if (file.parts[i].shape < 0) continue;
                     const bool isHere = made[g].first.count(i) != 0;
-                    if (isHere || (g == 0 && !usedParts.count(i))) shown.insert(i);
+                    if (isHere || (g == 0 && !usedParts.count(i) && !file.isForPrinting)) shown.insert(i);
                 }
                 // The very same parts are no change.
                 const auto& matches = groups[g].front().matches;
@@ -274,7 +285,100 @@ namespace {
         }
 
     private:
-        ComponentMod makeMod(const ComponentFile& file, const std::vector<Place>& places, const std::set<int>& shown) const
+        // For a file with many parts: a set for each size of printer, for example, each in
+        // an assembly of its own. Several parts of a set have to fit in the same way.
+        std::vector<ComponentMod> setsFrom(const Solids& added) const
+        {
+            std::vector<ComponentMod> mods;
+            const ComponentFile& file = added.component->file;
+            std::set<int> usedParts, usedTargets;
+            for (Place& place : supported(added))
+            {
+                if (place.matches.size() < k_leastOfSet) continue;
+                const int set = setOf(file, place);
+                if (set < 0 || place.matches.size() < k_leastOfSet) continue;
+                if (std::all_of(place.matches.begin(), place.matches.end(), [](const Match& match) { return match.isSame; })) continue;
+                if (std::any_of(place.matches.begin(), place.matches.end(), [&](const Match& match) { return usedTargets.count(match.target) != 0; })) continue;
+                std::set<int> shown;
+                for (int i = set; i < static_cast<int>(file.parts.size()) && isIn(file, i, set); ++i)
+                    if (file.parts[i].shape >= 0) shown.insert(i);
+                if (std::any_of(shown.begin(), shown.end(), [&](int part) { return usedParts.count(part) != 0; })) continue;
+
+                std::set<int> replaced;
+                ComponentMod mod = makeMod(file, { place }, shown, &replaced);
+                mod.part = file.parts[set].name;
+                // Not from the name of the file, which has more in it.
+                mod.kind = kindOf(namesOf(m_target.component->file, place.matches.front().target) + "\n" + mod.part, m_target.toolhead.empty());
+                usedParts.insert(shown.begin(), shown.end());
+                // What it replaces is gone, so a smaller set can't go there as well.
+                for (const Match& match : place.matches) usedTargets.insert(match.target);
+                usedTargets.insert(replaced.begin(), replaced.end());
+                mods.push_back(std::move(mod));
+            }
+            return mods;
+        }
+
+        // All places that a part of the file suggests, and those in which the file has the
+        // same origin as the printer, with every part that agrees. The one with the most
+        // support first.
+        std::vector<Place> supported(const Solids& added) const
+        {
+            std::vector<Place> places = placesOn(added, m_solids);
+            for (const glm::dmat3& turn : quarterTurns()) places.push_back({ glm::dmat4(turn), {} });
+            const ComponentFile& file = added.component->file;
+            const ComponentFile& target = m_target.component->file;
+            for (Place& place : places)
+            {
+                if (!isStraight(place.placement)) continue;
+                for (const int i : added.parts)
+                {
+                    if (std::any_of(place.matches.begin(), place.matches.end(), [&](const Match& match) { return match.part == i; })) continue;
+                    const Solid& solid = added.shapes.at(file.parts[i].shape);
+                    const Box box = boxOf(file, file.parts[i], place.placement);
+                    Match best;
+                    for (size_t j = 0; j < m_solids.parts.size(); ++j)
+                    {
+                        const double common = commonVolume(box, m_boxes[j]);
+                        if (common < k_supportSpace * (box.volume() + m_boxes[j].volume() - common)) continue;
+                        const ComponentPart& before = target.parts[m_solids.parts[j]];
+                        const Solid& solidBefore = m_solids.shapes.at(before.shape);
+                        const LookAlike like = compareAt(solid, solidBefore, glm::inverse(before.placement) * place.placement * file.parts[i].placement);
+                        if (like.holes < 1 || (like.first + like.second) * 0.5 < k_supportFlats || like.score() <= best.like.score()) continue;
+                        best = { i, m_solids.parts[j], like, like.isSame(solid, solidBefore) };
+                    }
+                    if (best.part >= 0) place.matches.push_back(best);
+                }
+            }
+            std::stable_sort(places.begin(), places.end(), [](const Place& a, const Place& b) { return a.score() > b.score(); });
+            return places;
+        }
+
+        // The smallest assembly with all of these parts in it. Not the whole file: then it
+        // is the one in there with the most of them, and the others are taken out.
+        static int setOf(const ComponentFile& file, Place& place)
+        {
+            int set = file.parts[place.matches.front().part].parent;
+            const auto hasAll = [&](int assembly)
+                {
+                    return std::all_of(place.matches.begin(), place.matches.end(), [&](const Match& match) { return isIn(file, match.part, assembly); });
+                };
+            while (set >= 0 && !hasAll(set)) set = file.parts[set].parent;
+            if (set >= 0 && file.parts[set].parent >= 0) return set;
+
+            std::map<int, size_t> counts;
+            for (const Match& match : place.matches)
+            {
+                int top = match.part;
+                while (file.parts[top].parent >= 0 && file.parts[top].parent != set) top = file.parts[top].parent;
+                ++counts[top];
+            }
+            const int most = std::max_element(counts.begin(), counts.end(), [](const auto& a, const auto& b) { return a.second < b.second; })->first;
+            auto& matches = place.matches;
+            matches.erase(std::remove_if(matches.begin(), matches.end(), [&](const Match& match) { return !isIn(file, match.part, most); }), matches.end());
+            return file.parts[most].shape >= 0 ? -1 : matches.size() < k_leastOfSet ? most : setOf(file, place);
+        }
+
+        ComponentMod makeMod(const ComponentFile& file, const std::vector<Place>& places, const std::set<int>& shown, std::set<int>* gone = nullptr) const
         {
             const ComponentFile& target = m_target.component->file;
             const Match& best = *std::max_element(places.front().matches.begin(), places.front().matches.end(),
@@ -296,21 +400,24 @@ namespace {
                 mod.placements.push_back(place.placement);
                 for (const Match& match : place.matches) addReplaced(match.target, replaced, alike);
             }
+            const size_t together = places.front().matches.size();
+            if (together > 1 && m_target.toolhead.empty()) addCovered(file, places, shown, replaced);
             for (const int part : replaced) mod.replaced.push_back(inFile(target, part));
+            if (gone) *gone = replaced;
             mod.isOnToolheadNow = m_target.toolheadNow.count(best.target) != 0;
 
             const auto percent = static_cast<int>(std::lround((best.like.first + best.like.second) * 50.0));
             mod.reasons.push_back(best.isSame ? "it has the same part" : std::to_string(percent) + "% of its flat sides are the same");
             if (best.like.holes > 0 && !best.isSame)
                 mod.reasons.push_back(std::to_string(best.like.holes) + (best.like.holes == 1 ? " hole is" : " holes are") + " in the same place");
-            if (places.front().matches.size() > 1)
-                mod.reasons.push_back(std::to_string(places.front().matches.size()) + " of its parts fit in the same way");
+            if (together > 1)
+                mod.reasons.push_back(std::to_string(together) + " of its parts fit in the same way");
 
             // The files of toolheads have the parts for every hot end in one place.
             if (m_target.toolhead.empty()) findOverlap(file, places.front(), replaced, alike, mod);
             const double score = best.like.score();
-            mod.confidence = score > k_certainScore && mod.doubts.empty() ? MateConfidence::Certain
-                : score > k_likelyScore && mod.doubts.empty() ? MateConfidence::Likely : MateConfidence::Possible;
+            mod.confidence = (score > k_certainScore || together >= k_surelySet) && mod.doubts.empty() ? MateConfidence::Certain
+                : (score > k_likelyScore || together > k_leastOfSet) && mod.doubts.empty() ? MateConfidence::Likely : MateConfidence::Possible;
             return mod;
         }
 
@@ -330,6 +437,29 @@ namespace {
                 if (common <= 0.9 * smallest || !hasLikeSize(solid, m_solids.shapes.at(file.parts[other].shape))) continue;
                 alike.insert(other);
                 addWithAssembly(part, other, replaced);
+            }
+        }
+
+        // What is where several new parts come. They don't have to be like it: a new front
+        // can have a bigger display in place of a small one with a cover next to it.
+        void addCovered(const ComponentFile& file, const std::vector<Place>& places, const std::set<int>& shown, std::set<int>& replaced) const
+        {
+            const ComponentFile& target = m_target.component->file;
+            std::vector<Box> boxes;
+            for (const Place& place : places)
+                for (const int i : shown)
+                {
+                    const Box box = boxOf(file, file.parts[i], place.placement);
+                    if (!isFastener(file.parts[i].name) && file.shapes[file.parts[i].shape].volume > k_filled * box.volume()) boxes.push_back(box);
+                }
+            for (int i = 0; i < static_cast<int>(target.parts.size()); ++i)
+            {
+                const ComponentPart& part = target.parts[i];
+                if (part.shape < 0 || replaced.count(i) || m_target.toolheadNow.count(i)) continue;
+                const Box box = boxOf(target, part);
+                const double least = (isFastener(part.name) ? k_coveredScrew : k_coveredPart) * box.volume();
+                // Of a part that is cut in other places, several new ones cover a bit each.
+                if (coveredVolume(box, boxes) > least) replaced.insert(i);
             }
         }
 

@@ -79,6 +79,25 @@ git checkout
 
 StealthChanger shows why the folder structure matters. It has 354 STL, 184 STEP and 53 3MF files, and many are in `UserMods` or `Legacy`. Nobody wants them all in one flat list.
 
+## Downloads from Printables
+
+**From Dave, 2 January 2027:** "downloading and importing files from Printables.com will be a common things."
+
+**Works now:**
+
+1. Download the files on the website, and unpack the ZIP file. If there is a CAD file (STEP), take it too: it says where everything goes.
+2. Keep one folder for all downloads, with a folder in it for each of them. Put the CAD file and the STL files of one download in the same folder.
+3. **Add folder...** on the **Repositories** tab, once. Later downloads in that folder are found with **Scan**.
+
+The parts are then in the parts panel, and the [assembly view](Pistachio-Mating.md#stl-and-3mf-files) looks where they go. If a download has a STEP file, the assembly view uses that one and not its STL files. This works for other websites too, as nothing in it is made for Printables.
+
+**Proposed, in this order:**
+
+- **Take a ZIP file as it is:** drop it on the window or pick it, and Pistachio unpacks it into a folder of its own. Files with a path that leads out of that folder are refused.
+- **Remember where it came from:** the address, the author, the license and the date, in a small file next to the parts. Many licenses ask for the name of the author.
+- **Tell when there is a newer version.** Printables has no history like git, so the best that is possible is to compare the files.
+- **Paste an address** and let Pistachio download it. First find out if Printables allows that for programs, and how signing in works. This was not looked at. Until then, the browser does the download.
+
 ## Which git
 
 | | The `git` program | libgit2 library |
@@ -225,7 +244,8 @@ A repository often has the same part twice: in a STEP assembly and as an STL. Da
 1. **Several repositories:** add, clone, fetch, pull, branches, log. Done.
 2. **Identity:** repository, path and commit in the workspace.
 3. **Update:** compare, mark changed parts, choose.
-4. **STEP and STL together**, zip files, and links to the digital twin.
+4. **Downloads:** ZIP files as they are, with the address and license.
+5. **STEP and STL together**, and links to the digital twin.
 
 ## Questions
 

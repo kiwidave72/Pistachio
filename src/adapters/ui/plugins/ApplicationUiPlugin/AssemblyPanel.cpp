@@ -170,7 +170,7 @@ void AssemblyPanel::renderChoosePrinter(const Assembly& assembly)
     if (!assembly.hasLibraryFiles) return;
     if (assembly.libraryFiles.empty())
     {
-        wrapped("There are no STEP files in your repositories and folders.");
+        wrapped("There are no STEP, STL or 3MF files in your repositories and folders.");
         if (ImGui::Button("Repositories...")) m_openRepositories();
         return;
     }
@@ -250,7 +250,7 @@ void AssemblyPanel::renderWork(const Assembly& assembly)
     const std::string file = stemOf(assembly.workFile);
     switch (assembly.work)
     {
-    case Assembly::Work::LookingForFiles: ImGui::TextDisabled("Looking for STEP files%s", shownDots); break;
+    case Assembly::Work::LookingForFiles: ImGui::TextDisabled("Looking for parts%s", shownDots); break;
     case Assembly::Work::ReadingPrinter:
         ImGui::TextDisabled("Reading %s%s", file.c_str(), shownDots);
         ImGui::TextDisabled("A whole printer takes minutes the first time.");
@@ -375,6 +375,10 @@ void AssemblyPanel::renderMod(const Assembly& assembly, int index)
 {
     const ComponentMod& mod = assembly.found.mods[index];
     std::string label = stemOf(mod.file);
+    // Downloads often have a folder for each size, with the same names in them.
+    const auto& mods = assembly.found.mods;
+    if (std::any_of(mods.begin(), mods.end(), [&](const ComponentMod& other) { return other.file != mod.file && stemOf(other.file) == label; }))
+        label = std::filesystem::u8path(mod.file).parent_path().filename().u8string() + " / " + label;
     // A file can have several in it.
     if (!mod.leftOut.empty() && label.find(mod.part) == std::string::npos) label += ", " + mod.part;
 

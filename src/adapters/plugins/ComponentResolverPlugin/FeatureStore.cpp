@@ -1,6 +1,8 @@
 #include "adapters/plugins/ComponentResolverPlugin/FeatureStore.h"
 
 #include "adapters/loaders/StepArchive.h"
+#include "adapters/loaders/PartMeshLoader.h"
+#include "adapters/plugins/ComponentResolverPlugin/MeshFeatures.h"
 #include "adapters/plugins/ComponentResolverPlugin/WholePrinter.h"
 #include "adapters/scanning/FileHash.h"
 #include "ports/IComponentFeatureReader.h"
@@ -89,9 +91,21 @@ namespace {
         return name;
     }
 
-    std::string versionOf(const ports::IComponentFeatureReader& reader)
+    bool isMeshFile(const fs::path& path)
     {
-        return std::to_string(k_format) + ", " + reader.featureVersion();
+        return adapters::isPartFile(path) && !adapters::isStepFile(path);
+    }
+
+    // The copy can be from the same file with another name.
+    void setForPrinting(const fs::path& path, ComponentFile& file)
+    {
+        file.isForPrinting = true;
+        if (file.parts.size() == 1) file.parts.front().name = path.stem().u8string();
+    }
+
+    std::string versionOf(const fs::path& path, const ports::IComponentFeatureReader& reader)
+    {
+        return std::to_string(k_format) + ", " + (isMeshFile(path) ? resolver::k_meshFeaturesVersion : reader.featureVersion());
     }
 
     // Empty if there is no place for it.
@@ -126,10 +140,12 @@ FeatureStore::Known FeatureStore::find(const std::string& path, const ports::ICo
         {
             std::ifstream saved(copy, std::ios::binary);
             const json j = json::parse(saved);
-            if (j.at("version").get<std::string>() == versionOf(reader))
+            if (j.at("version").get<std::string>() == versionOf(source, reader))
             {
                 fromJson(j, file);
                 file.path = source.u8string();
+                if (isMeshFile(source)) setForPrinting(source, file);
+                if (file.isForPrinting) return Known::Features;
                 return resolver::isWholePrinter(file) ? Known::IsPrinter : Known::Features;
             }
         }
@@ -139,6 +155,8 @@ FeatureStore::Known FeatureStore::find(const std::string& path, const ports::ICo
         }
         file = {};
     }
+
+    if (isMeshFile(source)) return Known::Nothing;
 
     // An empty file, so that a big ZIP file is not unpacked every time.
     const fs::path mark = m_folder.empty() ? fs::path()
@@ -169,15 +187,17 @@ std::string FeatureStore::read(const std::string& path, ports::IComponentFeature
         const std::string problem = adapters::unpackStep(source, unpacked);
         if (!problem.empty()) return problem;
     }
-    const std::string problem = reader.readFeatures(unpacked.path.empty() ? path : unpacked.path.string(), file);
+    const std::string problem = isMeshFile(source) ? resolver::readMeshFeatures(path, file)
+        : reader.readFeatures(unpacked.path.empty() ? path : unpacked.path.string(), file);
     file.path = source.u8string();
+    if (isMeshFile(source)) setForPrinting(source, file);
     const fs::path copy = copyOf(m_folder, hash);
     if (!problem.empty() || copy.empty()) return problem;
 
     try
     {
         json j = toJson(file);
-        j["version"] = versionOf(reader);
+        j["version"] = versionOf(source, reader);
         fs::create_directories(m_folder);
         // Under another name until it is complete, so that nobody finds half a file.
         adapters::TemporaryFile unfinished{ m_folder / (randomName() + ".tmp") };
