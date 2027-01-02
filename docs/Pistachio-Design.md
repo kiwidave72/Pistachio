@@ -41,7 +41,7 @@ Documents for [what comes next](#what-comes-next):
 | --- | --- |
 | [Pistachio-Library](Pistachio-Library.md) | CAD files from several git repositories and their folders: what is built, and what is proposed |
 | [Pistachio-Twin](Pistachio-Twin.md) | Proposed: a digital twin of the user's real printer with OpenUSD, its mods, and the printer profile made from it |
-| [Pistachio-Mating](Pistachio-Mating.md) | Proposed: finding how a part or a toolhead fits on a printer model, and moving it into place, with tests on the Voron 2.4, StealthChanger and AntHead files |
+| [Pistachio-Mating](Pistachio-Mating.md) | Finding how a part or a toolhead fits on a printer model: what the ComponentResolver plugin does, the assembly view that shows the result, and the plans for more, with tests on the Voron 2.4, StealthChanger and AntHead files |
 | [Pistachio-Manifold](Pistachio-Manifold.md) | Proposed: the plugin that slices with Manifold, its settings next to ours, and what is missing |
 | [Pistachio-Toolpath](Pistachio-Toolpath.md) | Proposed: what the G-code reader and viewer need for 5-axis G-code. How they work today is in [Pistachio-Core](Pistachio-Core.md#g-code-in-the-3d-view) |
 
@@ -131,7 +131,7 @@ Preparing parts early, tighter arranging and the extra build plate views also ha
 | **3MF files**, opened like STL and STEP files | The third format that CAD projects come in | Built | [Pistachio-3MF](Pistachio-3MF.md) |
 | **Git repositories** | Projects can be cloned quickly, with their STEP, 3MF and STL files. Several repositories and their folders replace the **STL Files** setting, which was a short cut | Built: add, clone, fetch, pull, log, branches, read only, and plain folders on the same list. Next: which version of a part a workspace uses | [Pistachio-Library](Pistachio-Library.md) |
 | **Digital twin** with OpenUSD | Large STEP files hold a whole printer or toolhead, and are the source of truth for its STL files. The twin is the user's actual printer with its mods, such as a StealthChanger shuttle, toolhead docks or an AMS, and the printer profile follows from it | Design only | [Pistachio-Twin](Pistachio-Twin.md) |
-| **Mating** of parts | To see that parts or groups of parts belong together, by names, sizes and the part tree, and move them into place. All combinations are found, also for a toolhead in a repository that is added later, and the user picks what to see. Example: an AntHead toolhead in place of the StealthChanger on a Voron 2.4. Not on the build plate, which is for preparing prints | Design only | [Pistachio-Mating](Pistachio-Mating.md) |
+| **Mating** of parts | To see that parts or groups of parts belong together, by names, sizes and the part tree, and move them into place. All combinations are found, also for a toolhead in a repository that is added later, and the user picks what to see. Example: an AntHead toolhead in place of the StealthChanger on a Voron 2.4. Not on the build plate, which is for preparing prints | First version built, with an assembly view to look at the combinations | [Pistachio-Mating](Pistachio-Mating.md) |
 | **Manifold** plugin | [Manifold](https://github.com/andrewmcgr/manifold) is a slicer for planar, non-planar and 5-axis printing. A plugin calls its command line tool, `manifold-frontend`, and its settings are mapped to our profiles | Design only | [Pistachio-Manifold](Pistachio-Manifold.md) |
 | **5-axis G-code** in the 3D view | To show what Manifold makes | Design only | [Pistachio-Toolpath](Pistachio-Toolpath.md) |
 

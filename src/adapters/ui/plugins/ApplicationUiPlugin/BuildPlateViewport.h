@@ -3,6 +3,7 @@
 #include "rootstock/ui/ContributionRegistry.h"
 #include "rootstock/ui/IGuiHost.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/AssemblyPanel.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/CameraGizmoOverlay.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/PartMoveGizmo.h"
@@ -10,15 +11,15 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/ProfilePanel.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
 
-// The "Build Plate" window: draws the active 3D view with its overlays and the
-// parts and profile panels on top, and turns mouse input into camera moves and selection.
+// The "Build Plate" window: draws the active 3D view with its overlays and its
+// panels on top, and turns mouse input into camera moves and selection.
 class BuildPlateViewport
 {
 public:
     // registry may be null, then nothing can be dropped on the viewport.
     BuildPlateViewport(ApplicationContext& ctx, BuildPlateViews& views, WorkspaceActions& actions,
-        PartsPanel& parts, ProfilePanel& profile, adapters::ContributionRegistry* registry, IGuiHost& host)
-        : m_ctx(ctx), m_views(views), m_actions(actions), m_parts(parts), m_profile(profile), m_registry(registry), m_host(host) {}
+        PartsPanel& parts, ProfilePanel& profile, AssemblyPanel& assembly, adapters::ContributionRegistry* registry, IGuiHost& host)
+        : m_ctx(ctx), m_views(views), m_actions(actions), m_parts(parts), m_profile(profile), m_assembly(assembly), m_registry(registry), m_host(host) {}
 
     // inputEnabled is false while something modal is on top.
     void render(bool inputEnabled);
@@ -29,8 +30,10 @@ private:
     // if there are none.
     ImVec2 renderLayerControls(ImVec2 topLeft, ImVec2 avail, float bottomSpace);
     void renderHiddenPlateMessage(ImVec2 viewportTopLeft, ImVec2 avail);
-    // Returns the middle of the button's bottom edge.
-    ImVec2 renderViewToggle(ImVec2 viewportTopLeft, ImVec2 avail, ImVec2 layerControlsEnd);
+    // Plates, Toolpath and Assembly, and for the plates one or all of them. Returns
+    // the middle of the bottom edge.
+    ImVec2 renderViewSwitcher(ImVec2 viewportTopLeft, ImVec2 avail, ImVec2 layerControlsEnd);
+    void renderAssemblyMessage(ImVec2 viewportTopLeft, ImVec2 avail);
     void renderNotice(ImVec2 viewportTopLeft, ImVec2 avail, ImVec2 gizmoTopRight);
 
     // The ray through a pixel of the viewport.
@@ -42,6 +45,7 @@ private:
     WorkspaceActions& m_actions;
     PartsPanel& m_parts;
     ProfilePanel& m_profile;
+    AssemblyPanel& m_assembly;
     adapters::ContributionRegistry* m_registry;
     IGuiHost& m_host;
     CameraGizmoOverlay m_gizmo;
@@ -55,4 +59,5 @@ private:
     bool m_orbiting = false;
     bool m_orbitArmed = false;
     bool m_panning = false;
+    bool m_mayPick = false;   // the button went down in the assembly view
 };

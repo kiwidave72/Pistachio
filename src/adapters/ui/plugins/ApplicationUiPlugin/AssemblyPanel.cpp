@@ -1,0 +1,372 @@
+#include "adapters/ui/plugins/ApplicationUiPlugin/AssemblyPanel.h"
+
+#include "adapters/ui/IconsFontAwesome5.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <utility>
+#include <vector>
+
+using ports::Assembly;
+using ports::ComponentCombination;
+using ports::MateConfidence;
+
+namespace {
+
+    const ImVec4 k_problemColor(1.0f, 0.55f, 0.45f, 1.0f);
+    const ImVec4 k_doubtColor(1.0f, 0.78f, 0.35f, 1.0f);
+
+    std::string stemOf(const std::string& path)
+    {
+        return std::filesystem::u8path(path).stem().u8string();
+    }
+
+    std::pair<const char*, ImVec4> confidenceText(MateConfidence confidence)
+    {
+        switch (confidence)
+        {
+        case MateConfidence::Certain: return { "certain", ImVec4(0.45f, 0.85f, 0.45f, 1.0f) };
+        case MateConfidence::Likely: return { "likely", ImVec4(0.65f, 0.80f, 0.40f, 1.0f) };
+        default: return { "possible", k_doubtColor };
+        }
+    }
+
+    void tip(const char* text)
+    {
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text);
+    }
+
+    void section(const char* title)
+    {
+        ImGui::TextDisabled("%s", title);
+        ImGui::Separator();
+    }
+
+    // The name of a part from a file is not a format.
+    void wrapped(const std::string& text)
+    {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(text.c_str());
+        ImGui::PopTextWrapPos();
+    }
+
+    void colored(const ImVec4& color, const std::string& text)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, color);
+        wrapped(text);
+        ImGui::PopStyleColor();
+    }
+
+    // A whole printer is most likely called assembly, but so are toolheads.
+    bool looksLikePrinter(const std::string& path)
+    {
+        std::string name = stemOf(path);
+        for (char& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        const auto has = [&](const char* word) { return name.find(word) != std::string::npos; };
+        return (has("assembly") || has("printer")) && !has("head");
+    }
+
+    void colorSquare(const glm::vec3& color)
+    {
+        const float size = ImGui::GetFontSize() * 0.7f;
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float top = at.y + (ImGui::GetTextLineHeight() - size) * 0.5f;
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x, top), ImVec2(at.x + size, top + size),
+            ImGui::GetColorU32(ImVec4(color.r, color.g, color.b, 1.0f)), 2.0f);
+        ImGui::Dummy(ImVec2(size, ImGui::GetTextLineHeight()));
+        ImGui::SameLine();
+    }
+
+}
+
+void AssemblyPanel::render(ImVec2 topLeft, float maxWidth, float height)
+{
+    const Assembly& assembly = m_ctx.assembly()->assembly();
+    if (!m_panel.begin(topLeft, maxWidth, height, "Assembly")) return;
+    ImGui::Separator();
+
+    const bool choosing = assembly.printer.empty() || m_isChoosing;
+    const auto& selected = m_views.assemblyScene()->selected();
+    const float below = !choosing && selected ? ImGui::GetTextLineHeightWithSpacing() * 2.0f + ImGui::GetFrameHeightWithSpacing() * 2.0f : 0.0f;
+    ImGui::BeginChild("##contents", ImVec2(0.0f, -below));
+    if (!assembly.problem.empty()) colored(k_problemColor, assembly.problem);
+    if (choosing)
+    {
+        renderChoosePrinter(assembly);
+    }
+    else
+    {
+        renderPrinter(assembly);
+        renderWork(assembly);
+        if (assembly.hasFound) renderCombinations(assembly);
+    }
+    ImGui::EndChild();
+    if (below > 0.0f) renderSelected(assembly);
+    m_panel.end();
+}
+
+void AssemblyPanel::renderChoosePrinter(const Assembly& assembly)
+{
+    renderWork(assembly);
+    wrapped("Choose the CAD file of your printer. It is a STEP file, or a ZIP file with one in it.");
+    ImGui::Spacing();
+    if (ImGui::Button(ICON_FA_FOLDER_OPEN "  Browse..."))
+    {
+        if (const auto path = m_browse())
+        {
+            m_ctx.assembly()->openPrinter(*path);
+            m_isChoosing = false;
+        }
+    }
+    if (m_isChoosing)
+    {
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) m_isChoosing = false;
+    }
+
+    ImGui::Spacing();
+    section("In your library");
+    if (!assembly.hasLibraryFiles) return;
+    if (assembly.libraryFiles.empty())
+    {
+        wrapped("There are no STEP files in your repositories and folders.");
+        if (ImGui::Button("Repositories...")) m_openRepositories();
+        return;
+    }
+    std::vector<std::string> files = assembly.libraryFiles;
+    std::stable_partition(files.begin(), files.end(), looksLikePrinter);
+    for (const std::string& path : files)
+    {
+        ImGui::PushID(path.c_str());
+        if (ImGui::Selectable("##file"))
+        {
+            m_ctx.assembly()->openPrinter(path);
+            m_isChoosing = false;
+        }
+        tip(path.c_str());
+        ImGui::SameLine(0.0f, 0.0f);
+        ImGui::TextUnformatted(stemOf(path).c_str());
+        const std::string source = m_ctx.assembly()->sourceName(path);
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", source.c_str());
+        ImGui::PopID();
+    }
+}
+
+void AssemblyPanel::renderPrinter(const Assembly& assembly)
+{
+    if (!*m_views.assemblyScene()->cadColors()) colorSquare(AssemblyGLRender::fileColor(0));
+    wrapped(stemOf(assembly.printer));
+    tip(assembly.printer.c_str());
+    if (ImGui::SmallButton("Change printer...")) m_isChoosing = true;
+    ImGui::Spacing();
+
+    if (ImGui::Button("Toolhead")) m_views.focusAssembly(BuildPlateViews::AssemblyFocus::Toolhead);
+    tip("Zoom in on the toolhead");
+    ImGui::SameLine();
+    if (ImGui::Button("Whole printer")) m_views.focusAssembly(BuildPlateViews::AssemblyFocus::Printer);
+    ImGui::Checkbox("Look inside", m_views.assemblyScene()->lookInside());
+    tip("Leaves out what is in front of the toolhead, such as the door");
+    ImGui::Checkbox("Colors from the CAD files", m_views.assemblyScene()->cadColors());
+}
+
+void AssemblyPanel::renderWork(const Assembly& assembly)
+{
+    if (assembly.work == Assembly::Work::None)
+    {
+        if (!assembly.printer.empty() && !assembly.hasFound && !m_isChoosing && ImGui::Button("Find toolheads"))
+            m_ctx.assembly()->findToolheads();
+        return;
+    }
+    ImGui::Spacing();
+    const char dots[4] = { '.', '.', '.', '\0' };
+    const char* shownDots = dots + 2 - static_cast<int>(ImGui::GetTime() * 2.0) % 3;
+    const std::string file = stemOf(assembly.workFile);
+    switch (assembly.work)
+    {
+    case Assembly::Work::LookingForFiles: ImGui::TextDisabled("Looking for STEP files%s", shownDots); break;
+    case Assembly::Work::ReadingPrinter:
+        ImGui::TextDisabled("Reading %s%s", file.c_str(), shownDots);
+        ImGui::TextDisabled("A whole printer takes minutes the first time.");
+        break;
+    case Assembly::Work::LoadingToolhead: ImGui::TextDisabled("Reading %s%s", file.c_str(), shownDots); break;
+    case Assembly::Work::FindingToolheads:
+        ImGui::TextDisabled("Finding toolheads that fit%s", shownDots);
+        ImGui::TextDisabled("Takes minutes the first time.");
+        if (ImGui::SmallButton("Stop")) m_ctx.assembly()->stopFinding();
+        tip("Stops after the file that it is reading. What was read is kept for next time.");
+        break;
+    default: break;
+    }
+}
+
+void AssemblyPanel::renderCombinations(const Assembly& assembly)
+{
+    const auto& combinations = assembly.found.combinations;
+    ImGui::Spacing();
+    section("Toolheads that fit");
+
+    ImGui::PushID("asInFile");
+    if (ImGui::RadioButton("The one in the printer's file", assembly.shown == Assembly::k_asInFile))
+        m_ctx.assembly()->show(Assembly::k_asInFile);
+    ImGui::PopID();
+
+    // Under the name of the toolhead. Both are in the order that they were found in,
+    // so the best is first.
+    std::vector<std::pair<std::string, std::vector<int>>> toolheads;
+    for (int i = 0; i < static_cast<int>(combinations.size()); ++i)
+    {
+        const std::string name = m_ctx.assembly()->sourceName(combinations[i].mates.back().file);
+        auto known = std::find_if(toolheads.begin(), toolheads.end(), [&](const auto& toolhead) { return toolhead.first == name; });
+        if (known == toolheads.end()) known = toolheads.insert(known, { name, {} });
+        known->second.push_back(i);
+    }
+    for (const auto& [name, indices] : toolheads)
+    {
+        ImGui::Spacing();
+        ImGui::TextUnformatted(name.c_str());
+        ImGui::Indent(10.0f);
+        for (const int index : indices) renderCombination(assembly, index);
+        ImGui::Unindent(10.0f);
+    }
+    if (combinations.empty()) wrapped("Nothing in your library fits on this printer.");
+
+    if (ImGui::SmallButton("Look again")) m_ctx.assembly()->findToolheads();
+    tip("After you have added a repository or a folder");
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Repositories...")) m_openRepositories();
+    tip("Add more toolheads");
+
+    if (assembly.shown != Assembly::k_asInFile) renderReplaced(assembly);
+    renderOthers(assembly);
+}
+
+void AssemblyPanel::renderCombination(const Assembly& assembly, int index)
+{
+    const ComponentCombination& combination = assembly.found.combinations[index];
+    std::string label = "on the X rail";
+    if (combination.mates.size() > 1)
+    {
+        const auto& holder = combination.mates[combination.mates.size() - 2];
+        label = "on " + m_ctx.assembly()->sourceName(holder.file);
+        if (label != "on " + stemOf(holder.file)) label += ", " + stemOf(holder.file);
+    }
+
+    ImGui::PushID(index);
+    const bool isShown = assembly.shown == index;
+    if (ImGui::RadioButton("##show", isShown)) m_ctx.assembly()->show(index);
+    ImGui::SameLine();
+    const auto [level, color] = confidenceText(combination.confidence);
+    ImGui::BeginGroup();
+    wrapped(label);
+    ImGui::TextColored(color, "%s", level);
+    ImGui::EndGroup();
+    if (ImGui::IsItemClicked()) m_ctx.assembly()->show(index);
+    if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (isShown) renderDetails(assembly);
+    ImGui::PopID();
+}
+
+// Of the combination that is shown.
+void AssemblyPanel::renderDetails(const Assembly& assembly)
+{
+    const ComponentCombination& combination = assembly.found.combinations[assembly.shown];
+    ImGui::Indent(18.0f);
+    for (size_t i = 0; i < combination.mates.size(); ++i)
+    {
+        const auto& mate = combination.mates[i];
+        if (!*m_views.assemblyScene()->cadColors()) colorSquare(AssemblyGLRender::fileColor(static_cast<int>(i) + 1));
+        wrapped(stemOf(mate.file));
+        tip(mate.file.c_str());
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        for (const std::string& reason : mate.reasons) wrapped(reason);
+        ImGui::PopStyleColor();
+        for (const std::string& doubt : mate.doubts) colored(k_doubtColor, doubt);
+    }
+
+    const double lower = assembly.found.lowestNow - combination.nozzle.z;
+    char text[128];
+    const char* what = combination.hasNozzle ? "Nozzle" : "Hot end";
+    if (std::fabs(lower) < 0.05) std::snprintf(text, sizeof(text), "%s as low as the toolhead now", what);
+    else std::snprintf(text, sizeof(text), "%s %.1f mm %s than the toolhead now", what, std::fabs(lower), lower > 0.0 ? "lower" : "higher");
+    wrapped(text);
+
+    if (!combination.overlaps.empty() && ImGui::TreeNode("##overlaps", "%d parts may touch the rail or frame", (int)combination.overlaps.size()))
+    {
+        for (const std::string& part : combination.overlaps) wrapped(part);
+        ImGui::TreePop();
+    }
+    ImGui::Unindent(18.0f);
+}
+
+void AssemblyPanel::renderReplaced(const Assembly& assembly)
+{
+    ImGui::Spacing();
+    section("Comes off the printer");
+    if (assembly.replacedParts.empty())
+    {
+        wrapped("Nothing, or Pistachio could not tell which parts.");
+        return;
+    }
+    const auto& printer = assembly.files.front();
+    for (const int part : assembly.replacedParts)
+    {
+        bool visible = printer.hiddenParts.count(part) == 0;
+        ImGui::PushID(part);
+        if (ImGui::Checkbox("##visible", &visible)) m_ctx.assembly()->setPartVisible(0, part, visible);
+        tip("Show it with the new toolhead");
+        ImGui::SameLine();
+        ImGui::TextUnformatted(printer.mesh->parts[part].name.c_str());
+        ImGui::PopID();
+    }
+}
+
+void AssemblyPanel::renderOthers(const Assembly& assembly)
+{
+    const auto list = [](const char* id, const char* title, const std::vector<std::string>& files, bool isPath)
+        {
+            if (files.empty() || !ImGui::TreeNode(id, "%s (%d)", title, (int)files.size())) return;
+            for (const std::string& file : files)
+            {
+                wrapped(isPath ? stemOf(file) : file);
+                if (isPath) tip(file.c_str());
+            }
+            ImGui::TreePop();
+        };
+    const auto& found = assembly.found;
+    if (found.unfinished.empty() && found.unused.empty() && found.problems.empty()) return;
+    ImGui::Spacing();
+    ImGui::Separator();
+    list("##unfinished", "Fits, but its toolhead is missing", found.unfinished, true);
+    list("##unused", "Does not fit", found.unused, true);
+    list("##problems", "Could not be read", found.problems, false);
+}
+
+// The part that was clicked in the 3D view.
+void AssemblyPanel::renderSelected(const Assembly& assembly)
+{
+    const auto selected = *m_views.assemblyScene()->selected();
+    if (selected.file >= static_cast<int>(assembly.files.size())) return;
+    const auto& file = assembly.files[selected.file];
+    const auto& parts = file.mesh->parts;
+
+    ImGui::Separator();
+    if (selected.part < 0 || selected.part >= static_cast<int>(parts.size()))
+    {
+        ImGui::TextUnformatted(stemOf(file.path).c_str());
+        return;
+    }
+    const auto& part = parts[selected.part];
+    ImGui::TextUnformatted(part.name.c_str());
+    ImGui::TextDisabled("in %s", part.parent >= 0 ? parts[part.parent].name.c_str() : stemOf(file.path).c_str());
+    bool visible = file.hiddenParts.count(selected.part) == 0;
+    if (ImGui::Checkbox("Visible", &visible)) m_ctx.assembly()->setPartVisible(selected.file, selected.part, visible);
+    if (part.parent >= 0)
+    {
+        ImGui::SameLine();
+        if (ImGui::Button("Select what it is in")) m_views.assemblyScene()->select(AssemblyGLRender::PartId{ selected.file, part.parent });
+    }
+}

@@ -164,6 +164,7 @@ void TaskRunner::waitAll()
 
 void TaskRunner::shutdown()
 {
+    isShuttingDown_ = true;
     waitAll();
 
     {

@@ -1,0 +1,451 @@
+#include "adapters/plugins/ComponentResolverPlugin/ComponentResolver.h"
+
+#include "adapters/plugins/ComponentResolverPlugin/Mating.h"
+#include "ports/IComponentFeatureReader.h"
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <limits>
+#include <map>
+#include <regex>
+#include <set>
+
+using domain::v1::ComponentFile;
+using domain::v1::ComponentPart;
+using domain::v1::PartShape;
+using ports::ComponentCombination;
+using ports::ComponentMate;
+using ports::ComponentResolveResult;
+using ports::MateConfidence;
+
+namespace {
+
+    using namespace resolver;
+
+    constexpr size_t k_longestChain = 4;     // files between the rail and the toolhead, with the toolhead
+    constexpr double k_overlap = 1.0;        // mm, less is two parts that touch
+
+    struct Box
+    {
+        glm::dvec3 min{ std::numeric_limits<double>::max() };
+        glm::dvec3 max{ std::numeric_limits<double>::lowest() };
+
+        void add(const Box& other)
+        {
+            min = glm::min(min, other.min);
+            max = glm::max(max, other.max);
+        }
+    };
+
+    Box boxOf(const ComponentFile& file, const ComponentPart& part, const glm::dmat4& placement = glm::dmat4(1.0))
+    {
+        const PartShape& shape = file.shapes[part.shape];
+        Box box;
+        for (int corner = 0; corner < 8; ++corner)
+        {
+            const glm::dvec3 point(placement * part.placement * glm::dvec4(corner & 1 ? shape.max.x : shape.min.x,
+                corner & 2 ? shape.max.y : shape.min.y, corner & 4 ? shape.max.z : shape.min.z, 1.0));
+            box.add({ point, point });
+        }
+        return box;
+    }
+
+    bool isIn(const ComponentFile& file, int part, int assembly)
+    {
+        for (; part >= 0; part = file.parts[part].parent)
+            if (part == assembly) return true;
+        return false;
+    }
+
+    ports::PartInFile inFile(const ComponentFile& file, int part)
+    {
+        const int parent = file.parts[part].parent;
+        return { file.parts[part].name, parent >= 0 ? file.parts[parent].name : std::string(), file.parts[part].placement };
+    }
+
+    // The nozzle itself, not its mount or its light.
+    bool isNozzle(const ComponentFile& file, const ComponentPart& part)
+    {
+        if (part.shape < 0 || lowerCase(part.name).find("nozzle") == std::string::npos) return false;
+        const glm::dvec3 size = file.shapes[part.shape].size();
+        const double longest = std::max({ size.x, size.y, size.z }), shortest = std::min({ size.x, size.y, size.z });
+        return longest < 30.0 && shortest < 12.0 && longest > 4.0;
+    }
+
+    // A hot end, or a part of one. For files that have no nozzle in them.
+    bool isHotEnd(const ComponentFile& file, int part)
+    {
+        static const std::regex words("hot[ _-]?end", std::regex::icase);
+        static const std::regex others("mount|duct|cover|cooling|guide|spacer|[ _-]fan", std::regex::icase);
+        if (file.parts[part].shape < 0 || isFastener(file.parts[part].name)) return false;
+        for (; part >= 0; part = file.parts[part].parent)
+            if (std::regex_search(file.parts[part].name, words) && !std::regex_search(file.parts[part].name, others)) return true;
+        return false;
+    }
+
+    bool isToolheadName(const std::string& name)
+    {
+        static const std::regex words("nozzle|hot[ _-]?end|toolhead|tool[ _-]head|heat[ _-]?block|extruder|heatbreak", std::regex::icase);
+        return std::regex_search(name, words);
+    }
+
+    Component describe(ComponentFile file)
+    {
+        Component component;
+        const std::filesystem::path path = std::filesystem::u8path(file.path);
+        component.name = path.stem().u8string();
+        component.folder = path.parent_path().u8string();
+        component.connectors = findConnectors(file);
+        component.isToolhead = std::any_of(file.parts.begin(), file.parts.end(),
+            [&](const ComponentPart& part) { return isNozzle(file, part); });
+        for (int i = 0; i < static_cast<int>(file.parts.size()) && !component.isToolhead; ++i) component.isToolhead = isHotEnd(file, i);
+        component.file = std::move(file);
+        return component;
+    }
+
+    // The rail block that the toolhead is on, and the smallest assembly with both.
+    struct Slot
+    {
+        const RailBlock* block = nullptr;
+        int assembly = -1;
+    };
+
+    Slot findSlot(const Component& printer)
+    {
+        const ComponentFile& file = printer.file;
+        std::vector<int> depth(file.parts.size(), 0);
+        for (size_t i = 0; i < file.parts.size(); ++i)
+            if (file.parts[i].parent >= 0) depth[i] = depth[file.parts[i].parent] + 1;
+
+        // Assemblies with something of a toolhead in them.
+        std::set<int> withToolhead;
+        for (int i = 0; i < static_cast<int>(file.parts.size()); ++i)
+        {
+            if (!isToolheadName(file.parts[i].name)) continue;
+            for (int part = file.parts[i].parent; part >= 0; part = file.parts[part].parent) withToolhead.insert(part);
+        }
+
+        Slot best;
+        for (const RailBlock& block : printer.connectors.blocks)
+        {
+            for (int part = file.parts[block.part].parent; part >= 0; part = file.parts[part].parent)
+            {
+                if (!withToolhead.count(part)) continue;
+                if (!best.block || depth[part] > depth[best.assembly]) best = { &block, part };
+                break;
+            }
+        }
+        return best;
+    }
+
+    // What is next to the block in its assembly rides on it. Its own assembly, with
+    // the seals and end caps, is part of the block.
+    std::set<int> partsToReplace(const ComponentFile& file, const Slot& slot, ComponentResolveResult& result)
+    {
+        int block = slot.block->part;
+        while (file.parts[block].parent != slot.assembly) block = file.parts[block].parent;
+
+        std::set<int> replaced;
+        for (int i = 0; i < static_cast<int>(file.parts.size()); ++i)
+        {
+            if (!isIn(file, i, slot.assembly) || i == slot.assembly || isIn(file, i, block)) continue;
+            replaced.insert(i);
+            if (file.parts[i].parent != slot.assembly) continue;
+            result.replacedParts.push_back(inFile(file, i));
+            if (!isFastener(file.parts[i].name)) result.replaced.push_back(file.parts[i].name);
+        }
+        return replaced;
+    }
+
+    // Long straight parts near the block, such as its rail and the beam behind it.
+    // For others, such as a belt, a box around them says nothing.
+    std::vector<Box> obstacles(const ComponentFile& file, const Slot& slot, const std::set<int>& replaced)
+    {
+        const Box block = boxOf(file, file.parts[slot.block->part]);
+        std::vector<Box> boxes;
+        for (int i = 0; i < static_cast<int>(file.parts.size()); ++i)
+        {
+            const ComponentPart& part = file.parts[i];
+            if (part.shape < 0 || replaced.count(i) || i == slot.block->part || isFastener(part.name)) continue;
+            const PartShape& shape = file.shapes[part.shape];
+            const glm::dvec3 size = shape.size();
+            if (std::max({ size.x, size.y, size.z }) < 100.0 || shape.volume < 0.3 * size.x * size.y * size.z) continue;
+            const Box box = boxOf(file, part);
+            bool isNear = true;
+            for (int axis = 0; axis < 3; ++axis)
+                isNear = isNear && box.min[axis] < block.max[axis] + 50.0 && box.max[axis] > block.min[axis] - 50.0;
+            if (isNear) boxes.push_back(box);
+        }
+        return boxes;
+    }
+
+    struct Step
+    {
+        int component = -1;
+        Mate mate;
+        glm::dmat4 placement{ 1.0 };   // onto the printer
+    };
+
+    class Search
+    {
+    public:
+        Search(const Component& printer, const std::vector<Component>& components, const Slot& slot, const std::vector<Box>& obstacles)
+            : m_printer(printer), m_components(components), m_slot(slot), m_obstacles(obstacles) {}
+
+        // The best way for every chain of files that ends at a toolhead.
+        std::map<std::vector<int>, ComponentCombination> found;
+        std::set<int> reached;      // files that fit on the printer, directly or not
+        std::set<int> toToolhead;   // those that are in a combination
+
+        void run()
+        {
+            for (int i = 0; i < static_cast<int>(m_components.size()); ++i)
+                for (const Mate& mate : matesOnBlock(m_components[i], m_printer, *m_slot.block)) follow({ { i, mate, mate.placement } });
+        }
+
+    private:
+        const std::vector<Mate>& matesBetween(int added, int before)
+        {
+            const auto [known, isNew] = m_mates.emplace(std::make_pair(added, before), std::vector<Mate>());
+            if (isNew)
+            {
+                const Component& a = m_components[added];
+                const Component& b = m_components[before];
+                known->second = matesByPins(a, b);
+                // Every printed part has screw holes, so only for what holds a toolhead.
+                if (known->second.empty() && a.isToolhead) known->second = matesByScrews(a, b);
+            }
+            return known->second;
+        }
+
+        void follow(const std::vector<Step>& steps)
+        {
+            const int last = steps.back().component;
+            if (m_components[last].isToolhead)
+            {
+                finish(steps);
+                return;
+            }
+            reached.insert(last);
+            if (steps.size() >= k_longestChain) return;
+            for (int next = 0; next < static_cast<int>(m_components.size()); ++next)
+            {
+                if (std::any_of(steps.begin(), steps.end(), [&](const Step& step) { return step.component == next; })) continue;
+                for (const Mate& mate : matesBetween(next, last))
+                {
+                    std::vector<Step> longer = steps;
+                    longer.push_back({ next, mate, steps.back().placement * mate.placement });
+                    follow(longer);
+                }
+            }
+        }
+
+        void finish(const std::vector<Step>& steps)
+        {
+            ComponentCombination combination;
+            const Step& toolhead = steps.back();
+            if (!findNozzle(m_components[toolhead.component].file, toolhead.placement, combination)) return;
+
+            std::set<std::string> overlaps;
+            int inside = 0, parts = 0;
+            for (const Step& step : steps) findOverlaps(m_components[step.component].file, step.placement, step.mate.replacedPart, overlaps, inside, parts);
+            combination.overlaps.assign(overlaps.begin(), overlaps.end());
+
+            size_t fewestReasons = std::numeric_limits<size_t>::max(), doubts = 0;
+            int score = 0;
+            std::vector<int> files;
+            for (size_t i = 0; i < steps.size(); ++i)
+            {
+                const Mate& mate = steps[i].mate;
+                const Component& component = m_components[steps[i].component];
+                const Component& before = i > 0 ? m_components[steps[i - 1].component] : m_printer;
+                combination.mates.push_back({ component.file.path, component.file.parts[mate.partOnAdded].name,
+                    before.file.parts[mate.partOnOther].name, mate.connector, mate.gap, steps[i].placement, mate.reasons, mate.doubts,
+                    mate.replacedPart >= 0 ? inFile(component.file, mate.replacedPart) : ports::PartInFile() });
+                fewestReasons = std::min(fewestReasons, mate.reasons.size());
+                doubts += mate.doubts.size();
+                score += mate.score;
+                files.push_back(steps[i].component);
+                toToolhead.insert(steps[i].component);
+            }
+            if (inside * 4 > parts)
+            {
+                combination.mates.back().doubts.push_back("a large part of it is inside the rail or the frame of the printer");
+                ++doubts;
+            }
+            combination.confidence = fewestReasons >= 2 && doubts == 0 ? MateConfidence::Certain
+                : fewestReasons >= 2 || doubts == 0 ? MateConfidence::Likely : MateConfidence::Possible;
+
+            const auto known = m_scores.find(files);
+            if (known == m_scores.end() || score > known->second)
+            {
+                m_scores[files] = score;
+                found[files] = std::move(combination);
+            }
+            else if (score == known->second && !isSamePlace(found[files], combination))
+            {
+                // Two places that are as good as each other. The one with fewer overlaps is shown.
+                if (combination.overlaps.size() < found[files].overlaps.size()) std::swap(found[files], combination);
+                found[files].confidence = MateConfidence::Possible;
+                found[files].mates.back().doubts = { "it fits in another way too, which looks as good" };
+            }
+        }
+
+        static bool isSamePlace(const ComponentCombination& a, const ComponentCombination& b)
+        {
+            return glm::length(a.nozzle - b.nozzle) < 1.0;
+        }
+
+        // False if the nozzle does not point down in this place. Many files have several
+        // nozzles in them, for different hot ends. The tip is where most of them have it.
+        static bool findNozzle(const ComponentFile& file, const glm::dmat4& placement, ComponentCombination& combination)
+        {
+            Box all;
+            std::vector<glm::dvec3> tips, hotEnds;
+            for (int i = 0; i < static_cast<int>(file.parts.size()); ++i)
+            {
+                const ComponentPart& part = file.parts[i];
+                if (part.shape < 0) continue;
+                const Box box = boxOf(file, part, placement);
+                all.add(box);
+                const glm::dvec3 tip((box.min.x + box.max.x) * 0.5, (box.min.y + box.max.y) * 0.5, box.min.z);
+                if (isNozzle(file, part)) tips.push_back(tip);
+                else if (isHotEnd(file, i)) hotEnds.push_back(tip);
+            }
+            combination.hasNozzle = !tips.empty();
+            if (tips.empty())
+            {
+                combination.nozzle = *std::min_element(hotEnds.begin(), hotEnds.end(),
+                    [](const glm::dvec3& a, const glm::dvec3& b) { return a.z < b.z; });
+            }
+            size_t most = 0;
+            for (const glm::dvec3& tip : tips)
+            {
+                const size_t count = std::count_if(tips.begin(), tips.end(), [&](const glm::dvec3& other) { return glm::length(other - tip) < 0.5; });
+                if (count < most || (count == most && tip.z <= combination.nozzle.z)) continue;
+                most = count;
+                combination.nozzle = tip;
+            }
+            return combination.nozzle.z < all.min.z + 0.33 * (all.max.z - all.min.z);
+        }
+
+        void findOverlaps(const ComponentFile& file, const glm::dmat4& placement, int leftOut, std::set<std::string>& names,
+            int& inside, int& parts) const
+        {
+            for (int i = 0; i < static_cast<int>(file.parts.size()); ++i)
+            {
+                const ComponentPart& part = file.parts[i];
+                if (i == leftOut) continue;
+                // The rail and block in another file are the ones of the printer.
+                if (part.shape < 0 || isFastener(part.name) || isRail(file, part)) continue;
+                const Box box = boxOf(file, part, placement);
+                bool isInside = false;
+                for (const Box& obstacle : m_obstacles)
+                {
+                    const glm::dvec3 common = glm::min(box.max, obstacle.max) - glm::max(box.min, obstacle.min);
+                    if (common.x > k_overlap && common.y > k_overlap && common.z > k_overlap) isInside = true;
+                }
+                ++parts;
+                if (!isInside) continue;
+                ++inside;
+                names.insert(part.name);
+            }
+        }
+
+        static bool isRail(const ComponentFile& file, const ComponentPart& part)
+        {
+            static const std::regex words("mgn|rail|2020|extrusion", std::regex::icase);
+            if (std::regex_search(part.name, words) && !std::regex_search(part.name, std::regex("mount|carriage_|adapter", std::regex::icase))) return true;
+            return part.parent >= 0 && isRail(file, file.parts[part.parent]);
+        }
+
+        const Component& m_printer;
+        const std::vector<Component>& m_components;
+        const Slot& m_slot;
+        const std::vector<Box>& m_obstacles;
+        std::map<std::pair<int, int>, std::vector<Mate>> m_mates;
+        std::map<std::vector<int>, int> m_scores;
+    };
+
+}
+
+ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath, const std::vector<std::string>& files,
+    const std::function<bool(const std::string&)>& progress)
+{
+    ComponentResolveResult result;
+    ports::IComponentFeatureReader* reader = m_reader();
+    if (!reader)
+    {
+        result.problem = "STEP files can't be read, because this Pistachio was built without OpenCASCADE";
+        return result;
+    }
+    const auto read = [&](const std::string& path, Component& component)
+        {
+            if (progress && !progress(path))
+            {
+                result.isStopped = true;
+                return std::string("stopped");
+            }
+            ComponentFile file;
+            const std::string problem = m_store.load(path, *reader, file);
+            if (problem.empty()) component = describe(std::move(file));
+            return problem;
+        };
+
+    Component printer;
+    const std::string problem = read(printerPath, printer);
+    if (result.isStopped) return result;
+    if (!problem.empty())
+    {
+        result.problem = "can't read the printer: " + problem;
+        return result;
+    }
+    const Slot slot = findSlot(printer);
+    if (!slot.block)
+    {
+        result.problem = printer.connectors.blocks.empty() ? "no rail block was found in the file of the printer"
+            : "no toolhead was found next to a rail block in the file of the printer";
+        return result;
+    }
+
+    std::vector<Component> components;
+    for (const std::string& path : files)
+    {
+        Component component;
+        const std::string fileProblem = read(path, component);
+        if (result.isStopped)
+        {
+            result.problems.clear();
+            return result;
+        }
+        if (fileProblem.empty()) components.push_back(std::move(component));
+        else result.problems.push_back(std::filesystem::path(path).u8string() + ": " + fileProblem);
+    }
+
+    const ComponentFile& file = printer.file;
+    const int parent = file.parts[slot.block->part].parent;
+    result.slot = std::string(slot.block->size->name) + " rail block in " + file.parts[parent].name;
+    const std::set<int> replaced = partsToReplace(file, slot, result);
+    Box now;
+    for (const int part : replaced)
+        if (file.parts[part].shape >= 0) now.add(boxOf(file, file.parts[part]));
+    if (!replaced.empty()) result.lowestNow = now.min.z;
+
+    const std::vector<Box> boxes = obstacles(file, slot, replaced);
+    Search search(printer, components, slot, boxes);
+    search.run();
+
+    for (auto& [chain, combination] : search.found) result.combinations.push_back(std::move(combination));
+    std::stable_sort(result.combinations.begin(), result.combinations.end(), [](const ComponentCombination& a, const ComponentCombination& b)
+        {
+            if (a.confidence != b.confidence) return a.confidence > b.confidence;
+            return a.mates.size() < b.mates.size();
+        });
+    for (int i = 0; i < static_cast<int>(components.size()); ++i)
+    {
+        if (search.toToolhead.count(i)) continue;
+        (search.reached.count(i) ? result.unfinished : result.unused).push_back(components[i].file.path);
+    }
+    return result;
+}

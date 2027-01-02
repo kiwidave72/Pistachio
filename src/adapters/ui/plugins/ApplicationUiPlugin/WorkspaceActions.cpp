@@ -412,6 +412,14 @@ std::optional<std::string> WorkspaceActions::browseFolder(const std::wstring& ti
     return std::filesystem::path(*folder).u8string();
 }
 
+std::optional<std::string> WorkspaceActions::browsePrinter()
+{
+    const auto file = core::showOpenFileDialog(L"Choose the CAD File of a Printer",
+        { { L"STEP files, also in a ZIP file", L"*.step;*.stp;*.zip" } }, glfwGetWin32Window(m_window));
+    if (!file) return std::nullopt;
+    return std::filesystem::path(*file).u8string();
+}
+
 void WorkspaceActions::populateRecentMenu(ports::MenuContribution& menu)
 {
     int priority = 0;

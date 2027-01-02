@@ -5,7 +5,10 @@
 #include <TDF_Label.hxx>
 #include <TDF_LabelSequence.hxx>
 #include <TDocStd_Document.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopoDS_Shape.hxx>
+
+#include <glm/glm.hpp>
 
 #include <cstddef>
 #include <string>
@@ -24,6 +27,8 @@ namespace step {
 
     // UTF-8, or empty.
     std::string nameOf(const TDF_Label& label);
+
+    glm::dmat4 toMatrix(const TopLoc_Location& place);
 
     std::size_t countBodies(const TopoDS_Shape& shape);
 

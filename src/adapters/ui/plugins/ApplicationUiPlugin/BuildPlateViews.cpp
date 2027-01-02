@@ -1,6 +1,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
 
 #include "adapters/rendering/CameraFit.h"
+#include "domain/ToolpathStore.h"
 #include "ports/BedSize.h"
 #include "ports/ProjectProfiles.h"
 
@@ -10,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -55,6 +57,7 @@ BuildPlateViews::~BuildPlateViews()
     // The registry outlives this plugin.
     m_ctx.renderers->unregisterRenderer("editable_scene");
     m_ctx.renderers->unregisterRenderer("multi_plate_scene");
+    m_ctx.renderers->unregisterRenderer("assembly_scene");
 }
 
 void BuildPlateViews::create()
@@ -65,6 +68,13 @@ void BuildPlateViews::create()
 
     m_multiPlateScene = std::make_unique<MultiPlateSceneGLRender>();
     m_ctx.renderers->registerRenderer("multi_plate_scene", m_multiPlateScene.get());
+
+    m_assemblyScene = std::make_unique<AssemblyGLRender>([&ctx = m_ctx]() -> const ports::Assembly*
+        {
+            const auto* service = ctx.assembly();
+            return service ? &service->assembly() : nullptr;
+        });
+    m_ctx.renderers->registerRenderer("assembly_scene", m_assemblyScene.get());
 
     const ComponentSource components = [this](const std::string& modelHash)
         { return m_ctx.partFiles()->extractedParts(modelHash); };
@@ -147,6 +157,7 @@ void BuildPlateViews::update()
 
     if (!ready()) return;
 
+    followAssembly();
     followProject();
     followBedSize();
 
@@ -293,6 +304,7 @@ void BuildPlateViews::switchToMultiPlate()
 {
     if (!ready()) return;
 
+    leaveAssembly();
     m_pendingSwitchToEditable = false;
 
     auto* activePlate = m_editableScene->sceneLayout().getActivePlate();
@@ -441,6 +453,11 @@ void BuildPlateViews::setViewArea(float width, float height, float coveredLeft)
 
 CameraState BuildPlateViews::fitCamera()
 {
+    if (isAssemblyActive())
+    {
+        return AssemblyGLRender::cameraFor(m_assemblyFocus == AssemblyFocus::Toolhead ? m_assemblyScene->toolheadBounds()
+            : m_assemblyScene->wholeBounds(), m_controller.camera().fovYRadians, m_aspect);
+    }
     return isMultiPlateActive()
         ? m_multiPlateScene->computeOverviewCamera(m_controller.camera().fovYRadians, m_aspect)
         : editableSceneDefaultCamera();
@@ -461,20 +478,6 @@ bool BuildPlateViews::isZoomedToFit()
 // "come back to the single-plate view" target. The distance is the one that
 // fits the whole plate in the viewport -- shared by the
 // toggle button and the multi-plate double-click handoff below.
-// Like the one-plate view, the toolpath view has its plate at the world origin,
-// so a camera from the all-plates view would look past it.
-void BuildPlateViews::showToolpath()
-{
-    if (ready() && isMultiPlateActive())
-    {
-        m_pendingSwitchToEditable = false;
-        const CameraState camera = editableSceneDefaultCamera();
-        makeRoomFor(camera);
-        m_controller.setCameraImmediate(camera);
-    }
-    m_controller.setActiveRenderer("toolpath_ribbon");
-}
-
 CameraState BuildPlateViews::editableSceneDefaultCamera() const
 {
     CameraState c;
@@ -488,6 +491,84 @@ CameraState BuildPlateViews::editableSceneDefaultCamera() const
         distanceToFit(m_editableScene->plinthCorners(), c, fovY, m_aspect));
     c.farPlane = (c.distance + 2.0f * glm::length(half)) * 1.25f;
     return c;
+}
+
+// Like the one-plate view, the toolpath view has its plate at the world origin,
+// so a camera from the all-plates view would look past it.
+void BuildPlateViews::showToolpath()
+{
+    leaveAssembly();
+    if (isPlatesActive()) m_wasShowingAllPlates = isShowingAllPlates();
+    if (ready() && isMultiPlateActive())
+    {
+        m_pendingSwitchToEditable = false;
+        const CameraState camera = editableSceneDefaultCamera();
+        makeRoomFor(camera);
+        m_controller.setCameraImmediate(camera);
+    }
+    m_controller.setActiveRenderer("toolpath_ribbon");
+}
+
+bool BuildPlateViews::canShowToolpath() const
+{
+    const auto* store = m_ctx.app.services().resolve<domain::v1::ToolpathStore>();
+    return m_ctx.renderers->resolve("toolpath_ribbon") && store && store->hasToolpath();
+}
+
+void BuildPlateViews::showPlates()
+{
+    if (!ready() || isPlatesActive()) return;
+    if (m_wasShowingAllPlates)
+    {
+        switchToMultiPlate();
+        return;
+    }
+    leaveAssembly();
+    m_controller.setActiveRenderer("editable_scene");
+}
+
+void BuildPlateViews::showAssembly()
+{
+    if (!ready() || isAssemblyActive()) return;
+
+    if (isPlatesActive()) m_wasShowingAllPlates = isShowingAllPlates();
+    m_pendingSwitchToEditable = false;
+    m_controller.setActiveRenderer("assembly_scene");
+    if (m_assemblyCamera) m_controller.setCameraImmediate(*m_assemblyCamera);
+    m_ctx.assembly()->start();
+}
+
+void BuildPlateViews::leaveAssembly()
+{
+    if (!ready() || !isAssemblyActive()) return;
+
+    m_assemblyCamera = m_controller.camera();
+    m_controller.setActiveRenderer("editable_scene");
+    const CameraState camera = editableSceneDefaultCamera();
+    makeRoomFor(camera);
+    m_controller.setCameraImmediate(camera);
+}
+
+void BuildPlateViews::focusAssembly(AssemblyFocus focus)
+{
+    if (!ready() || !isAssemblyActive() || m_ctx.assembly()->assembly().files.empty()) return;
+    m_assemblyFocus = focus;
+    m_controller.animateTo(fitCamera(), 0.6f);
+}
+
+void BuildPlateViews::followAssembly()
+{
+    if (!isAssemblyActive()) return;
+    const ports::Assembly& assembly = m_ctx.assembly()->assembly();
+    const int shown = std::exchange(m_shownCombination, assembly.shown);
+    // Once. After that the camera stays, to compare them.
+    if (shown == ports::Assembly::k_asInFile && assembly.shown != shown && assembly.printer == m_shownPrinter
+        && m_assemblyFocus == AssemblyFocus::Printer)
+        focusAssembly(AssemblyFocus::Toolhead);
+    if (assembly.files.empty() || assembly.printer == m_shownPrinter) return;
+    m_shownPrinter = assembly.printer;
+    m_assemblyFocus = AssemblyFocus::Printer;
+    m_controller.setCameraImmediate(fitCamera());
 }
 
 // The far plane only grows here: the other plates are still on screen while
