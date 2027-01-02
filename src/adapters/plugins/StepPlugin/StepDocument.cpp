@@ -5,6 +5,7 @@
 #include <TopExp_Explorer.hxx>
 #include <XCAFDoc_DocumentTool.hxx>
 #include <XCAFDoc_ShapeTool.hxx>
+#include <gp_Trsf.hxx>
 
 #include <filesystem>
 #include <vector>
@@ -44,6 +45,15 @@ std::string step::nameOf(const TDF_Label& label)
     Standard_PCharacter start = text.data();
     name.ToUTF8CString(start);
     return text.data();
+}
+
+glm::dmat4 step::toMatrix(const TopLoc_Location& place)
+{
+    const gp_Trsf transform = place.Transformation();
+    glm::dmat4 matrix(1.0);
+    for (int row = 1; row <= 3; ++row)
+        for (int column = 1; column <= 4; ++column) matrix[column - 1][row - 1] = transform.Value(row, column);
+    return matrix;
 }
 
 std::size_t step::countBodies(const TopoDS_Shape& shape)

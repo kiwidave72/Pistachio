@@ -17,6 +17,7 @@
 #include "domain/WorkspaceStore.h"
 #include "rootstock/core/EventSubscriptions.h"
 #include "ports/IAbTestService.h"
+#include "ports/IComponentResolver.h"
 #include "ports/IExternalSlicer.h"
 #include "ports/IPartFileCache.h"
 #include "ports/ISliceService.h"
@@ -26,6 +27,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -49,6 +51,7 @@ namespace {
     constexpr const char* k_usage =
         "Usage: pistachio_cli <workspace.json> [options]\n"
         "       pistachio_cli --ab-models <STL folder> --ab <folder> [options]\n"
+        "       pistachio_cli --resolve <printer.step> [--with <file or folder>]...\n"
         "\n"
         "Opens a workspace and lists its build plates. Run it from the Pistachio\n"
         "folder, because the settings and the build plate model are found there.\n"
@@ -76,6 +79,12 @@ namespace {
         "  --ab-own-settings    Use PrusaSlicer's own profile for the A/B test. Without\n"
         "                       this it gets our layer height, line width, number of\n"
         "                       walls, infill and solid layers\n"
+        "  --resolve <file>     Find every toolhead that fits on the printer in this STEP file,\n"
+        "                       and the parts between them, instead of opening a workspace.\n"
+        "                       ZIP files with a STEP file in them work too. The first time\n"
+        "                       takes minutes, because every file has to be read\n"
+        "  --with <path>        File or folder to find the toolheads in, for --resolve. Can be\n"
+        "                       given more than once (default: the folders of the library)\n"
         "  --nozzle <mm>        Nozzle size to use instead of the one in the settings.\n"
         "                       The line width follows from it\n"
         "  --layer-height <mm>  Height of every layer, instead of the ones in the settings\n"
@@ -101,6 +110,8 @@ namespace {
         float layerHeight = 0.0f;
         std::string library;
         std::vector<std::string> parts;   // files to add
+        std::string resolvePrinter;
+        std::vector<std::string> resolveWith;   // files and folders
         bool extract = false;
         bool arrange = false;
         bool slice = false;
@@ -145,6 +156,8 @@ namespace {
             else if (arg == "--ab-gcode") options.abGcode = value();
             else if (arg == "--ab-models") options.abModels = value();
             else if (arg == "--ab-own-settings") options.abOwnSettings = true;
+            else if (arg == "--resolve") options.resolvePrinter = value();
+            else if (arg == "--with") options.resolveWith.push_back(value());
             else if (arg == "--nozzle") options.nozzle = millimetres();
             else if (arg == "--layer-height") options.layerHeight = millimetres();
             else if (arg == "--prusaslicer") options.prusaSlicer = value();
@@ -155,7 +168,7 @@ namespace {
             else if (options.workspace.empty()) options.workspace = arg;
             else throw UsageError("more than one workspace given");
         }
-        if (options.workspace.empty() && options.abModels.empty() && !options.help) throw UsageError("no workspace given");
+        if (options.workspace.empty() && options.abModels.empty() && options.resolvePrinter.empty() && !options.help) throw UsageError("no workspace given");
         if (!options.abGcode.empty() && options.abFolder.empty()) throw UsageError("--ab-gcode needs --ab");
         if (!options.abModels.empty())
         {
@@ -164,6 +177,11 @@ namespace {
                 || options.slice || !options.saveAs.empty() || !options.prusaGcode.empty())
                 throw UsageError("--ab-models does not work with a workspace or what is done to one");
         }
+        if (!options.resolveWith.empty() && options.resolvePrinter.empty()) throw UsageError("--with needs --resolve");
+        if (!options.resolvePrinter.empty()
+            && (!options.workspace.empty() || !options.plate.empty() || !options.parts.empty() || options.arrange || options.extract
+                || options.slice || !options.saveAs.empty() || !options.prusaGcode.empty() || !options.abFolder.empty()))
+            throw UsageError("--resolve does not work with a workspace or what is done to one");
         return options;
     }
 
@@ -374,17 +392,25 @@ namespace {
         fprintf(out, "Saved the results in %s\n", result.folder.c_str());
     }
 
-    // As UTF-8, in alphabetical order.
-    std::vector<std::string> stlFilesIn(const std::filesystem::path& folder)
+    // The files with one of these extensions, in alphabetical order.
+    std::vector<std::filesystem::path> filesIn(const std::filesystem::path& folder, const std::set<std::string>& extensions)
     {
-        std::vector<std::string> files;
+        std::vector<std::filesystem::path> files;
         for (const auto& entry : std::filesystem::recursive_directory_iterator(folder))
         {
             std::string extension = entry.path().extension().string();
             for (char& c : extension) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            if (entry.is_regular_file() && extension == ".stl") files.push_back(entry.path().u8string());
+            if (entry.is_regular_file() && extensions.count(extension)) files.push_back(entry.path());
         }
         std::sort(files.begin(), files.end());
+        return files;
+    }
+
+    // As UTF-8.
+    std::vector<std::string> stlFilesIn(const std::filesystem::path& folder)
+    {
+        std::vector<std::string> files;
+        for (const auto& file : filesIn(folder, { ".stl" })) files.push_back(file.u8string());
         return files;
     }
 
@@ -436,6 +462,78 @@ namespace {
         if (failed > 0) throw std::runtime_error(std::to_string(failed) + " model(s) could not be tested");
     }
 
+    void printCombination(const ports::ComponentCombination& combination, int number, double lowestNow, FILE* out)
+    {
+        static const char* const k_confidence[] = { "possible", "likely", "certain" };
+        const auto nameOf = [](const std::string& file) { return std::filesystem::u8path(file).filename().u8string(); };
+
+        std::string title;
+        for (auto mate = combination.mates.rbegin(); mate != combination.mates.rend(); ++mate)
+            title += (title.empty() ? "" : " on ") + nameOf(mate->file);
+        fprintf(out, "\n%d. %s (%s)\n", number, title.c_str(), k_confidence[static_cast<int>(combination.confidence)]);
+        for (const auto& mate : combination.mates)
+        {
+            fprintf(out, "   %s: %s on %s\n", nameOf(mate.file).c_str(), mate.partOnFile.c_str(), mate.partBefore.c_str());
+            fprintf(out, "     %s, %.2f mm apart\n", mate.connector.c_str(), mate.gap);
+            for (const auto& reason : mate.reasons) fprintf(out, "     + %s\n", reason.c_str());
+            for (const auto& doubt : mate.doubts) fprintf(out, "     ? %s\n", doubt.c_str());
+            if (!mate.leftOut.empty()) fprintf(out, "     leave out: %s\n", mate.leftOut.c_str());
+            const glm::dmat4& p = mate.placement;
+            fprintf(out, "     moved to %.3f, %.3f, %.3f, axes (%.3f %.3f %.3f) (%.3f %.3f %.3f) (%.3f %.3f %.3f)\n", p[3].x, p[3].y, p[3].z,
+                p[0].x, p[0].y, p[0].z, p[1].x, p[1].y, p[1].z, p[2].x, p[2].y, p[2].z);
+        }
+        fprintf(out, "   %s at %.2f, %.2f, %.2f, which is %.2f mm %s than the lowest point now\n", combination.hasNozzle ? "nozzle" : "hot end",
+            combination.nozzle.x, combination.nozzle.y, combination.nozzle.z, std::abs(combination.nozzle.z - lowestNow),
+            combination.nozzle.z < lowestNow ? "lower" : "higher");
+        if (combination.overlaps.empty()) return;
+        fprintf(out, "   may be inside the rail or the frame:");
+        for (size_t i = 0; i < combination.overlaps.size(); ++i) fprintf(out, "%s %s", i ? "," : "", combination.overlaps[i].c_str());
+        fprintf(out, "\n");
+    }
+
+    void resolveComponents(core::Application& app, const Options& options, FILE* out)
+    {
+        auto& services = app.services();
+        auto& resolver = require<ports::IComponentResolver>(services, "component resolver");
+
+        std::vector<std::filesystem::path> places(options.resolveWith.begin(), options.resolveWith.end());
+        if (places.empty())
+        {
+            auto& library = require<ports::IStlLibrary>(services, "STL library");
+            library.scan();
+            finishTasks(app.taskRunner(), require<ports::ITaskProgressReporter>(services, "progress reporter"));
+            for (const auto& folder : library.folders()) places.push_back(std::filesystem::u8path(folder.folderLocation));
+            if (places.empty()) throw std::runtime_error("there are no folders in the library, use --with");
+        }
+        std::vector<std::string> files;
+        for (const auto& place : places)
+        {
+            if (!std::filesystem::exists(place)) throw std::runtime_error("there is no " + place.string());
+            if (!std::filesystem::is_directory(place)) files.push_back(place.string());
+            else
+                for (const auto& file : filesIn(place, { ".step", ".stp", ".zip" }))
+                    if (!std::filesystem::equivalent(file, options.resolvePrinter)) files.push_back(file.string());
+        }
+
+        const ports::ComponentResolveResult result = resolver.resolve(options.resolvePrinter, files,
+            [](const std::string& file) { fprintf(stderr, "Reading %s\n", file.c_str()); });
+        if (!result.problem.empty()) throw std::runtime_error(result.problem);
+
+        const auto list = [&](const char* title, const std::vector<std::string>& lines)
+            {
+                if (!lines.empty()) fprintf(out, "\n%s\n", title);
+                for (const auto& line : lines) fprintf(out, "  %s\n", line.c_str());
+            };
+        fprintf(out, "Toolheads go on the %s\n", result.slot.c_str());
+        list("These parts are there now, and come off:", result.replaced);
+        fprintf(out, "\n%zu combination(s)\n", result.combinations.size());
+        for (size_t i = 0; i < result.combinations.size(); ++i)
+            printCombination(result.combinations[i], static_cast<int>(i) + 1, result.lowestNow, out);
+        list("Fits on the printer, but no toolhead was found for it:", result.unfinished);
+        list("Nothing was found for:", result.unused);
+        list("Could not be read:", result.problems);
+    }
+
     // What the command line says instead of the project's profile, for this run.
     void changeProfile(ports::IConfigPort& config, const Options& options)
     {
@@ -483,6 +581,11 @@ namespace {
             app.config().set("slicer.prusa", "executable", std::filesystem::path(options.prusaSlicer).u8string());
         const ports::ExternalSettings abSettings =
             options.abOwnSettings ? ports::ExternalSettings::Own : ports::ExternalSettings::Matched;
+        if (!options.resolvePrinter.empty())
+        {
+            resolveComponents(app, options, out);
+            return;
+        }
         if (!options.abModels.empty())
         {
             changeProfile(app.config(), options);

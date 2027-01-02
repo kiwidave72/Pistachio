@@ -1,6 +1,6 @@
 # Pistachio Mating
 
-How Pistachio finds out which parts belong together, such as a toolhead and the rail it rides on, and moves them into place. This is the design of 2 January 2027. Nothing here is built. **From Dave** marks what Dave has asked for. Everything else is **proposed**, except [what was tested](#tested-on-the-real-files).
+How Pistachio finds out which parts belong together, such as a toolhead and the rail it rides on, and moves them into place. This is the design of 2 January 2027. The first version is [built](#what-is-built), without a window. **From Dave** marks what Dave has asked for. Everything else is **proposed**, except [what is built](#what-is-built) and [what was tested](#tested-on-the-real-files).
 
 ## What we want
 
@@ -22,9 +22,61 @@ How Pistachio finds out which parts belong together, such as a toolhead and the 
 - **A short description per mod** says what shapes can't: what it is, and what it replaces.
 - **It gets its own assembly view.** It is the missing step between the [library](Pistachio-Library.md) and the [digital twin](Pistachio-Twin.md): the twin says which mods are on the printer, and the resolver says where they go.
 
+## What is built
+
+Since 2 January 2027 there is a first version **without a window**: the service plugin `pistachio_component_resolver` (the name ComponentResolver is **from Dave**), and a command that prints every combination:
+
+```text
+pistachio_cli --resolve <printer.step> [--with <file or folder>]...
+```
+
+Both take STEP files, and ZIP files with a STEP file in them. Without `--with`, it uses the folders of the [library](Pistachio-Library.md). It needs the [STEP plugin](Pistachio-STEP.md), and it moves and saves nothing. The assembly view comes next.
+
+**How it works now:**
+
+1. The STEP plugin measures each part: holes and pins, flat faces, size, volume and number of faces. That takes minutes for a big file, so it is saved in `%LOCALAPPDATA%\Pistachio\ComponentCache`.
+2. The place for a toolhead is the rail block that shares the smallest assembly with a toolhead in the printer's file. What is next to the block in that assembly would come off.
+3. Files are joined to the block, and then to each other, up to four in a row, until there is a toolhead. A toolhead is a file with a nozzle or a hot end in it.
+4. A combination is dropped if the hot end is not at the bottom.
+
+| Joined by | Rule |
+| --- | --- |
+| Rail block | The same block is in both files, or four screw holes have its distances, for MGN7 to MGN15, C and H |
+| Pins | Three or more in bushings of the same size and distances |
+| Screws | Three or more holes in the same pattern, where at least half of the screws go through one side and hold in the other |
+| Copied holes | Five or more holes of the same kind, in the same places and facing the same way: this part takes the place of the other one. StealthChanger's XOL backplate copies the Xol carriage like this |
+
+**Level:** **certain** needs two reasons for every joint and no doubt. **Possible** is for what has too few reasons together with a doubt, and for two answers that are as good as each other.
+
+**Result with Voron 2.4, StealthChanger with its 12 backplates, AntHead and [Xol](https://github.com/Armchair-Heavy-Industries/Xol-Toolhead) (`c00b13e`):** 8 combinations, in about a second once the files have been read.
+
+| Combination | Level | Height of the tip |
+| --- | --- | --- |
+| AntHead on the rail | Certain | 26.9 |
+| Xol on the rail | Certain | 28.6 |
+| AntHead on its StealthChanger backplate | Certain | 34.2 |
+| Xol on its StealthChanger backplate | Certain | 38.9 |
+| Xol on the A4T backplate | Certain | 38.9 |
+| AntHead on the DragonBurner and the RapidBurner backplate | Possible | 35.1 |
+| Xol on the StealthBurner backplate | Possible | 30.4 |
+
+- **Nobody told it which parts to compare**, and Xol was added after the rules for the other three files were written. But Xol did show two mistakes: it has no nozzle in its file, and it was first put on its backplate back to front. Both were fixed with general rules, so Xol is no longer an independent test.
+- The first four were drawn and looked at: they are the right way round and in front of the rail. The heights are only as good as the drawings.
+- The A4T backplate has the same holes as the one for Xol, and A4T has parts for the Xol carriage. The three possible ones were not checked, and are probably wrong.
+- Six backplates are listed as fitting, without a toolhead for them.
+
+**Limits of this version:**
+
+- The whole toolhead has to be in one file. A4T comes as separate parts, so it is not found.
+- Only the rail block under the toolhead is used, not the other axes.
+- Only screws of about M3 are matched, and M2 for the smallest rails.
+- Variants in a file are not separated, and there are no [descriptions of mods](#what-a-mod-declares). Only the one carriage that is copied is named to leave out.
+- "May be inside the rail or the frame" compares boxes, so it names parts that do not really touch.
+- Everything is compared again each time. Only the measuring is saved.
+
 ## Tested on the real files
 
-Done on 2 January 2027 with the STEP files of [Voron-2](https://github.com/VoronDesign/Voron-2) (`fa5d851`), [StealthChanger](https://github.com/DraftShift/StealthChanger) (`2bbd25f`) and [AntHead](https://github.com/PrintersForAnts/AntHead) (`901ba39`). These were small scripts with OpenCASCADE, outside the app. A person chose which connectors to compare, so this tests the matching, not a finished resolver.
+Done before anything was built, on 2 January 2027 with the STEP files of [Voron-2](https://github.com/VoronDesign/Voron-2) (`fa5d851`), [StealthChanger](https://github.com/DraftShift/StealthChanger) (`2bbd25f`) and [AntHead](https://github.com/PrintersForAnts/AntHead) (`901ba39`). These were small scripts with OpenCASCADE, outside the app. A person chose which connectors to compare, so this tests the matching, not a finished resolver. [What is built](#what-is-built) has the results of the resolver itself.
 
 **Two things in the files differ from the example:**
 
@@ -58,10 +110,10 @@ Route 1 is what the example asks for, and gives a printer with one fixed toolhea
 | Toolhead on the Voron | X | Y | Height of the tip |
 | --- | --- | --- | --- |
 | Stealthburner, as in the Voron file | 127.0 | 131.0 | 26.9 |
-| AntHead, route 1 | 127.0 | 130.8 | 26.9 |
+| AntHead, route 1 | 127.0 | 130.8, or 130.4 in the built version | 26.9 |
 | AntHead, route 2 | 127.0 | 126.0 | 34.2 |
 
-Route 1 puts the AntHead nozzle where the Stealthburner's was. Route 2 is 7 mm higher and 5 mm further forward, which is build height and bed size that the [printer profile](Pistachio-Twin.md#from-the-twin-to-a-printer-profile) would need to know. It rests on the one depth that is not confirmed.
+Route 1 puts the AntHead nozzle where the Stealthburner's was. The built version puts the mount on the raised pads of the block, where the screws are, and not on the lower face between them. Route 2 is 7 mm higher and 5 mm further forward, which is build height and bed size that the [printer profile](Pistachio-Twin.md#from-the-twin-to-a-printer-profile) would need to know. It rests on the one depth that is not confirmed.
 
 **What the tests teach:**
 
@@ -263,10 +315,10 @@ When a repository is updated, only mates whose file changed are checked again. I
 | Part | What it does |
 | --- | --- |
 | `domain::v1::Connector`, `Mate`, `Assembly` | Plain data, without OpenCASCADE types |
-| `ports::IMateResolver` | Takes the printer and all groups in the library, returns every combination with level, reasons and transform. Changes nothing |
+| `ports::IComponentResolver` | **Built.** Takes the printer and the files, returns every combination with level, reasons and transform. Changes nothing |
 | Mate index | The groups, connectors and mates that were found, saved next to the library, so that only new files are compared |
-| `ports::IPartFeatures` | Holes, pins, flat faces and shape of each nested part. `pistachio_step` fills it from true faces, and another source could do it from triangles |
-| `pistachio_mating` | Service plugin with the resolver, so that it also runs from `pistachio_cli` and in tests |
+| `ports::IComponentFeatureReader` | **Built.** Holes, pins, flat faces and shape of each nested part. `pistachio_step` fills it from true faces, and another source could do it from triangles |
+| `pistachio_component_resolver` | **Built.** Service plugin with the resolver, so that it also runs from `pistachio_cli` and in tests |
 | UI plugin | The assembly view |
 
 ## What is missing
@@ -274,12 +326,12 @@ When a repository is updated, only mates whose file changed are checked again. I
 | Part | Today | Needed |
 | --- | --- | --- |
 | [STEP reader](Pistachio-STEP.md#opening-step-files) | The place of each nested part is built, as `MeshPart::placement`. [Extracting](Pistachio-Library.md#extracting-nested-parts) also finds the same shape in one file | The same shape in two different files, where rounding can differ |
-| Faces | Only triangles are kept | Flat faces and cylinders with position, axis and radius. This is [step 2 of the curves plan](Pistachio-STEP.md#steps), so it is needed twice |
+| Faces | **Built** for the resolver: flat faces and cylinders with position, axis and radius | The rest of [step 2 of the curves plan](Pistachio-STEP.md#steps) |
 | Nested parts | Can be hidden, not moved | Move a group of them together. Can stay inside the assembly view |
 | `Transform` | Three angles in degrees, and floats | A quaternion in double precision for mates |
 | Identity of a part | Hash of the file, or its path | [Repository, path and commit](Pistachio-Library.md#knowing-that-it-is-the-same-part-proposed), and the path inside the file |
-| Zip files | Not read | The Voron 2.4 and the AntHead assembly only come as STEP files in zip files |
-| Collision check | Only parts over the edge of the plate | Boxes first, then triangles. [Manifold](Pistachio-Manifold.md) needs the outline of a toolhead too |
+| Zip files | Read by the resolver only | The Voron 2.4 and the AntHead assembly only come as STEP files in zip files |
+| Collision check | Boxes, against the rail and beam near the toolhead | Triangles. [Manifold](Pistachio-Manifold.md) needs the outline of a toolhead too |
 | Assembly view | Plates only | New |
 | Descriptions of mods | None | A few written by us, to start with |
 
@@ -287,15 +339,15 @@ When a repository is updated, only mates whose file changed are checked again. I
 
 ## Order of work
 
-1. **Holes, pins and flat faces from the STEP reader**, saved with the copy. Also needed for better curves. The place of each nested part is there already.
-2. **Resolver without a window:** `pistachio_cli --mate <file> --to <file>` prints every combination. Starts with the same part, rail blocks and hole patterns.
+1. **Built: holes, pins and flat faces from the STEP reader**, saved in a cache. Also needed for better curves.
+2. **Built: resolver without a window.** `pistachio_cli --resolve` prints every combination, also the chains.
 3. **Solved examples:** the mates in this document first, then StealthChanger's other backplates, which each name the toolhead they fit, and pairs that must **not** match. Counting right and wrong answers gives the first honest number for how often it is right.
 4. **Descriptions** for Voron 2.4, StealthChanger and AntHead, with roles, variants and what is replaced.
-5. **Chains and the index** of the library, so that all combinations are found, also for a repository that is added later. Tested by adding a toolhead that nobody prepared for.
+5. **An index** of the library, so that a repository that is added later is compared by itself. Chains are built.
 6. **Assembly view** with the list, accepting and picking by hand. Then saving to the twin, and values for the printer profile.
 7. **STL files**, with holes guessed from triangles.
 
-Steps 1 to 3 show if the idea works before any window is built.
+Dave can choose to have the assembly view first, because the list of combinations is there.
 
 ## Open questions
 

@@ -804,6 +804,37 @@ foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
 endforeach()
 
 # -------------------------
+# pistachio_component_resolver (ComponentResolverPlugin, IServiceModule)
+# Finds how toolheads fit on a printer. Gets what is in STEP files from
+# pistachio_step, and must not use OpenCASCADE itself. Must not link imgui or OpenGL.
+# -------------------------
+add_library(pistachio_component_resolver SHARED
+    src/adapters/plugins/ComponentResolverPlugin/ComponentResolver.cpp
+    src/adapters/plugins/ComponentResolverPlugin/ComponentResolverPlugin.cpp
+    src/adapters/plugins/ComponentResolverPlugin/Connectors.cpp
+    src/adapters/plugins/ComponentResolverPlugin/FeatureStore.cpp
+    src/adapters/plugins/ComponentResolverPlugin/Mating.cpp
+)
+
+target_include_directories(pistachio_component_resolver PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_link_libraries(pistachio_component_resolver PRIVATE
+    pistachio_core
+    miniz
+)
+
+foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
+    string(TOUPPER "${cfg}" CFGU)
+    set_target_properties(pistachio_component_resolver PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/services"
+        LIBRARY_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/bin/${cfg}/services"
+        ARCHIVE_OUTPUT_DIRECTORY_${CFGU} "${CMAKE_BINARY_DIR}/lib/${cfg}"
+    )
+endforeach()
+
+# -------------------------
 # pistachio_abtest (AbTestPlugin, IServiceModule)
 # Compares our own slicer with another one. Must not link imgui or OpenGL.
 # -------------------------
@@ -847,6 +878,7 @@ if(WIN32 AND EXISTS "${STEP_OCCT_DIR}/inc/STEPControl_Reader.hxx")
 
     add_library(pistachio_step SHARED
         src/adapters/plugins/StepPlugin/StepDocument.cpp
+        src/adapters/plugins/StepPlugin/StepFeatures.cpp
         src/adapters/plugins/StepPlugin/StepPartWriter.cpp
         src/adapters/plugins/StepPlugin/StepPlugin.cpp
         src/adapters/plugins/StepPlugin/StepReader.cpp
@@ -1024,7 +1056,7 @@ target_link_libraries(pistachio_cli PRIVATE
 )
 
 # Loaded at run time, so CMake does not see that they are needed.
-add_dependencies(pistachio_cli pistachio_application pistachio_kinetica pistachio_prusa pistachio_abtest)
+add_dependencies(pistachio_cli pistachio_application pistachio_kinetica pistachio_prusa pistachio_abtest pistachio_component_resolver)
 
 set_target_properties(pistachio_cli PROPERTIES
     VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")

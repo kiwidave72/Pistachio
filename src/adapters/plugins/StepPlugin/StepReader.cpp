@@ -1,5 +1,6 @@
 #include "adapters/plugins/StepPlugin/StepReader.h"
 #include "adapters/plugins/StepPlugin/StepDocument.h"
+#include "adapters/plugins/StepPlugin/StepFeatures.h"
 #include "adapters/plugins/StepPlugin/StepPartWriter.h"
 
 #include <BRepMesh_IncrementalMesh.hxx>
@@ -51,6 +52,9 @@ namespace {
     // before keep the old ones.
     constexpr int k_version = 1;
 
+    // The same for readFeatures().
+    constexpr int k_featureVersion = 1;
+
     constexpr Detail k_fine{ 0.005, 0.1 };
     constexpr Detail k_coarse{ 0.05, 0.35 };
 
@@ -98,15 +102,6 @@ namespace {
         color.Values(red, green, blue, Quantity_TOC_sRGB);
         const auto byte = [](double value) { return static_cast<uint8_t>(std::lround(std::clamp(value, 0.0, 1.0) * 255.0)); };
         return { byte(red), byte(green), byte(blue), 255 };
-    }
-
-    glm::dmat4 toMatrix(const TopLoc_Location& place)
-    {
-        const gp_Trsf transform = place.Transformation();
-        glm::dmat4 matrix(1.0);
-        for (int row = 1; row <= 3; ++row)
-            for (int column = 1; column <= 4; ++column) matrix[column - 1][row - 1] = transform.Value(row, column);
-        return matrix;
     }
 
     void addFace(const TopoDS_Face& face, const VertexColor& color, domain::v1::Mesh& mesh)
@@ -182,7 +177,7 @@ namespace {
         {
             const int part = static_cast<int>(m_mesh.parts.size());
             m_mesh.parts.push_back({ name.empty() ? "Part " + std::to_string(part + 1) : std::move(name), m_parent, 0,
-                toMatrix(place) });
+                step::toMatrix(place) });
             m_mesh.partRanges.push_back({ static_cast<uint32_t>(m_mesh.indices.size()), 0 });
             m_parent = part;
             return part;
@@ -372,6 +367,32 @@ std::string StepReader::saveParts(const std::string& path, const domain::v1::Mes
     catch (const Standard_Failure& error)
     {
         return std::string("OpenCASCADE could not save a part: ") + error.GetMessageString();
+    }
+    catch (const std::exception& error)
+    {
+        return error.what();
+    }
+}
+
+std::string StepReader::featureVersion() const
+{
+    return "features " + std::to_string(k_featureVersion) + ", OpenCASCADE " OCC_VERSION_COMPLETE;
+}
+
+std::string StepReader::readFeatures(const std::string& path, domain::v1::ComponentFile& file)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    try
+    {
+        return step::readFeatures(path, file);
+    }
+    catch (const std::bad_alloc&)
+    {
+        return "there is not enough memory to read it";
+    }
+    catch (const Standard_Failure& error)
+    {
+        return std::string("OpenCASCADE could not read it: ") + error.GetMessageString();
     }
     catch (const std::exception& error)
     {

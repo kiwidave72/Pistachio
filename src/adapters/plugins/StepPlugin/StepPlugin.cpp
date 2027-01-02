@@ -21,11 +21,13 @@ public:
     {
         m_reader = std::make_unique<StepReader>();
         app.services().registerService<ports::IStepReader>(m_reader.get());
+        app.services().registerService<ports::IComponentFeatureReader>(m_reader.get());
         printf("[Step] OpenCASCADE %s, STEP reader ready\n", OCCT_Version_String_Complete());
     }
 
     void onUnload(core::IApplication& app) override
     {
+        app.services().unregisterService<ports::IComponentFeatureReader>(m_reader.get());
         app.services().unregisterService<ports::IStepReader>(m_reader.get());
         m_reader.reset();
     }
