@@ -58,6 +58,12 @@ namespace {
         return false;
     }
 
+    ports::PartInFile inFile(const ComponentFile& file, int part)
+    {
+        const int parent = file.parts[part].parent;
+        return { file.parts[part].name, parent >= 0 ? file.parts[parent].name : std::string(), file.parts[part].placement };
+    }
+
     // The nozzle itself, not its mount or its light.
     bool isNozzle(const ComponentFile& file, const ComponentPart& part)
     {
@@ -135,7 +141,7 @@ namespace {
 
     // What is next to the block in its assembly rides on it. Its own assembly, with
     // the seals and end caps, is part of the block.
-    std::set<int> partsToReplace(const ComponentFile& file, const Slot& slot, std::vector<std::string>& names)
+    std::set<int> partsToReplace(const ComponentFile& file, const Slot& slot, ComponentResolveResult& result)
     {
         int block = slot.block->part;
         while (file.parts[block].parent != slot.assembly) block = file.parts[block].parent;
@@ -145,7 +151,9 @@ namespace {
         {
             if (!isIn(file, i, slot.assembly) || i == slot.assembly || isIn(file, i, block)) continue;
             replaced.insert(i);
-            if (file.parts[i].parent == slot.assembly && !isFastener(file.parts[i].name)) names.push_back(file.parts[i].name);
+            if (file.parts[i].parent != slot.assembly) continue;
+            result.replacedParts.push_back(inFile(file, i));
+            if (!isFastener(file.parts[i].name)) result.replaced.push_back(file.parts[i].name);
         }
         return replaced;
     }
@@ -254,7 +262,7 @@ namespace {
                 const Component& before = i > 0 ? m_components[steps[i - 1].component] : m_printer;
                 combination.mates.push_back({ component.file.path, component.file.parts[mate.partOnAdded].name,
                     before.file.parts[mate.partOnOther].name, mate.connector, mate.gap, steps[i].placement, mate.reasons, mate.doubts,
-                    mate.replacedPart >= 0 ? component.file.parts[mate.replacedPart].name : std::string() });
+                    mate.replacedPart >= 0 ? inFile(component.file, mate.replacedPart) : ports::PartInFile() });
                 fewestReasons = std::min(fewestReasons, mate.reasons.size());
                 doubts += mate.doubts.size();
                 score += mate.score;
@@ -363,7 +371,7 @@ namespace {
 }
 
 ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath, const std::vector<std::string>& files,
-    const std::function<void(const std::string&)>& progress)
+    const std::function<bool(const std::string&)>& progress)
 {
     ComponentResolveResult result;
     ports::IComponentFeatureReader* reader = m_reader();
@@ -374,7 +382,11 @@ ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath
     }
     const auto read = [&](const std::string& path, Component& component)
         {
-            if (progress) progress(path);
+            if (progress && !progress(path))
+            {
+                result.isStopped = true;
+                return std::string("stopped");
+            }
             ComponentFile file;
             const std::string problem = m_store.load(path, *reader, file);
             if (problem.empty()) component = describe(std::move(file));
@@ -383,6 +395,7 @@ ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath
 
     Component printer;
     const std::string problem = read(printerPath, printer);
+    if (result.isStopped) return result;
     if (!problem.empty())
     {
         result.problem = "can't read the printer: " + problem;
@@ -401,6 +414,11 @@ ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath
     {
         Component component;
         const std::string fileProblem = read(path, component);
+        if (result.isStopped)
+        {
+            result.problems.clear();
+            return result;
+        }
         if (fileProblem.empty()) components.push_back(std::move(component));
         else result.problems.push_back(std::filesystem::path(path).u8string() + ": " + fileProblem);
     }
@@ -408,7 +426,7 @@ ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath
     const ComponentFile& file = printer.file;
     const int parent = file.parts[slot.block->part].parent;
     result.slot = std::string(slot.block->size->name) + " rail block in " + file.parts[parent].name;
-    const std::set<int> replaced = partsToReplace(file, slot, result.replaced);
+    const std::set<int> replaced = partsToReplace(file, slot, result);
     Box now;
     for (const int part : replaced)
         if (file.parts[part].shape >= 0) now.add(boxOf(file, file.parts[part]));

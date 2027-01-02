@@ -2,6 +2,7 @@
 
 #include "adapters/rendering/ViewportController.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/AssemblyGLRender.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/EditableSceneGLRender.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/MultiPlateSceneGLRender.h"
 
@@ -10,10 +11,12 @@
 #include <string>
 #include <vector>
 
-// The two 3D scenes of the open workspace, the camera they share, and
-// switching between them:
+// The 3D scenes, the camera they share, and switching between them:
 // - editable_scene shows the current plate, centered at the world origin.
 // - multi_plate_scene shows all plates of the project in a grid.
+// - toolpath_ribbon, from another plugin, shows a toolpath on its plate.
+// - assembly_scene shows a printer with a toolhead. It has nothing to do with the
+//   workspace, and the camera comes back to where it was there.
 class BuildPlateViews
 {
 public:
@@ -45,6 +48,16 @@ public:
 
     // The toolpath on its plate, without animation.
     void showToolpath();
+    bool canShowToolpath() const;
+
+    // From the toolpath or the assembly back to one plate or all plates, whichever
+    // was shown last.
+    void showPlates();
+
+    // Opens the printer of last time the first time.
+    void showAssembly();
+    enum class AssemblyFocus { Toolhead, Printer };
+    void focusAssembly(AssemblyFocus focus);
 
     // No animation. For the plate cycler.
     void showPlateNow(domain::v1::BuildPlate* plate);
@@ -77,10 +90,16 @@ public:
     bool isEditableActive() const { return m_controller.activeId() == "editable_scene"; }
     bool isMultiPlateActive() const { return m_controller.activeId() == "multi_plate_scene"; }
 
+    bool isAssemblyActive() const { return m_controller.activeId() == "assembly_scene"; }
+    bool isToolpathActive() const { return m_controller.activeId() == "toolpath_ribbon"; }
+    bool isPlatesActive() const { return isEditableActive() || isMultiPlateActive(); }
+
     // The view that is shown, or that a running switch is going to.
     bool isShowingAllPlates() const { return isMultiPlateActive() && !m_pendingSwitchToEditable; }
 
     ViewportController& controller() { return m_controller; }
+    // Null until ready().
+    AssemblyGLRender* assemblyScene() { return m_assemblyScene.get(); }
     MultiPlateSceneLayout* multiPlateLayout() { return m_multiPlateScene ? &m_multiPlateScene->sceneLayout() : nullptr; }
 
     // Call every frame with the size of the viewport and how much of its left
@@ -102,6 +121,11 @@ private:
     void makeRoomFor(const CameraState& camera);
     void animateToAllPlates();
 
+    // Puts the camera back on the plate. Does nothing in the other views.
+    void leaveAssembly();
+    // Zooms to a newly opened printer.
+    void followAssembly();
+
     // Makes the settings those of the current project's profile, and shows its
     // plates if it was not the current project before.
     void followProject();
@@ -113,6 +137,13 @@ private:
     ViewportController m_controller;
     std::unique_ptr<EditableSceneGLRender> m_editableScene;
     std::unique_ptr<MultiPlateSceneGLRender> m_multiPlateScene;
+    std::unique_ptr<AssemblyGLRender> m_assemblyScene;
+
+    bool m_wasShowingAllPlates = false;   // before the toolpath or the assembly
+    AssemblyFocus m_assemblyFocus = AssemblyFocus::Printer;
+    std::string m_shownPrinter;           // that the camera was zoomed to
+    int m_shownCombination = ports::Assembly::k_asInFile;
+    std::optional<CameraState> m_assemblyCamera;   // while another view is shown
 
     // True while multi_plate_scene is fading itself out ahead of an
     // impending swap to editable_scene -- see switchToEditable() and

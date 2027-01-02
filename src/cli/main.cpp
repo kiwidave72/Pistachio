@@ -10,6 +10,7 @@
 // plugins is hidden, or goes to stderr with --verbose.
 // -----------------------------------------------------------------------
 
+#include "adapters/loaders/StepArchive.h"
 #include "rootstock/core/TaskProgressReporterConsole.h"
 #include "core/Application.h"
 #include "domain/ToolpathBinaryIO.h"
@@ -477,7 +478,7 @@ namespace {
             fprintf(out, "     %s, %.2f mm apart\n", mate.connector.c_str(), mate.gap);
             for (const auto& reason : mate.reasons) fprintf(out, "     + %s\n", reason.c_str());
             for (const auto& doubt : mate.doubts) fprintf(out, "     ? %s\n", doubt.c_str());
-            if (!mate.leftOut.empty()) fprintf(out, "     leave out: %s\n", mate.leftOut.c_str());
+            if (!mate.leftOut.name.empty()) fprintf(out, "     leave out: %s\n", mate.leftOut.name.c_str());
             const glm::dmat4& p = mate.placement;
             fprintf(out, "     moved to %.3f, %.3f, %.3f, axes (%.3f %.3f %.3f) (%.3f %.3f %.3f) (%.3f %.3f %.3f)\n", p[3].x, p[3].y, p[3].z,
                 p[0].x, p[0].y, p[0].z, p[1].x, p[1].y, p[1].z, p[2].x, p[2].y, p[2].z);
@@ -511,12 +512,12 @@ namespace {
             if (!std::filesystem::exists(place)) throw std::runtime_error("there is no " + place.string());
             if (!std::filesystem::is_directory(place)) files.push_back(place.string());
             else
-                for (const auto& file : filesIn(place, { ".step", ".stp", ".zip" }))
+                for (const auto& file : adapters::findStepFiles(place))
                     if (!std::filesystem::equivalent(file, options.resolvePrinter)) files.push_back(file.string());
         }
 
         const ports::ComponentResolveResult result = resolver.resolve(options.resolvePrinter, files,
-            [](const std::string& file) { fprintf(stderr, "Reading %s\n", file.c_str()); });
+            [](const std::string& file) { fprintf(stderr, "Reading %s\n", file.c_str()); return true; });
         if (!result.problem.empty()) throw std::runtime_error(result.problem);
 
         const auto list = [&](const char* title, const std::vector<std::string>& lines)

@@ -1,13 +1,11 @@
 #include "adapters/plugins/ComponentResolverPlugin/FeatureStore.h"
 
+#include "adapters/loaders/StepArchive.h"
 #include "adapters/scanning/FileHash.h"
 #include "ports/IComponentFeatureReader.h"
 
-#include <miniz.h>
 #include <nlohmann/json.hpp>
 
-#include <algorithm>
-#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -82,76 +80,12 @@ namespace {
         }
     }
 
-    std::string hashOf(const fs::path& path)
-    {
-        std::ifstream file(path, std::ios::binary);
-        if (!file) return {};
-        adapters::scanning::FileHash hash;
-        std::vector<char> buffer(1 << 20);
-        while (file)
-        {
-            file.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
-            hash.add(buffer.data(), static_cast<size_t>(file.gcount()));
-        }
-        return hash.text();
-    }
-
     std::string randomName()
     {
         std::random_device random;
         char name[17];
         std::snprintf(name, sizeof(name), "%08x%08x", random(), random());
         return name;
-    }
-
-    std::string extensionOf(const std::string& name)
-    {
-        std::string extension = fs::u8path(name).extension().string();
-        for (char& c : extension) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        return extension;
-    }
-
-    // Deletes the file when it is no longer needed.
-    struct TemporaryFile
-    {
-        fs::path path;
-        ~TemporaryFile()
-        {
-            std::error_code ignored;
-            if (!path.empty()) fs::remove(path, ignored);
-        }
-    };
-
-    // Saves the biggest STEP file in the archive. Its name in there is not used, so
-    // that it can't be written anywhere else.
-    std::string unpackStep(const fs::path& archive, TemporaryFile& unpacked)
-    {
-        mz_zip_archive zip{};
-        // miniz takes UTF-8.
-        if (!mz_zip_reader_init_file(&zip, archive.u8string().c_str(), 0)) return "this is not a ZIP file, or it is damaged";
-
-        int biggest = -1;
-        mz_uint64 size = 0;
-        for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&zip); ++i)
-        {
-            mz_zip_archive_file_stat entry;
-            if (!mz_zip_reader_file_stat(&zip, i, &entry) || entry.m_is_directory) continue;
-            const std::string extension = extensionOf(entry.m_filename);
-            if ((extension != ".step" && extension != ".stp") || entry.m_uncomp_size <= size) continue;
-            biggest = static_cast<int>(i);
-            size = entry.m_uncomp_size;
-        }
-
-        std::string problem;
-        if (biggest < 0) problem = "there is no STEP file in this ZIP file";
-        else
-        {
-            unpacked.path = fs::temp_directory_path() / ("pistachio-" + randomName() + ".step");
-            if (!mz_zip_reader_extract_to_file(&zip, static_cast<mz_uint>(biggest), unpacked.path.u8string().c_str(), 0))
-                problem = "the STEP file in it can't be unpacked, it is damaged or the disk is full";
-        }
-        mz_zip_reader_end(&zip);
-        return problem;
     }
 
 }
@@ -169,7 +103,7 @@ fs::path FeatureStore::defaultFolder()
 std::string FeatureStore::load(const std::string& path, ports::IComponentFeatureReader& reader, ComponentFile& file) const
 {
     const fs::path source(path);
-    const std::string hash = hashOf(source);
+    const std::string hash = adapters::scanning::hashOfFile(source);
     if (hash.empty()) return "it can't be opened";
 
     const std::string version = std::to_string(k_format) + ", " + reader.featureVersion();
@@ -195,10 +129,10 @@ std::string FeatureStore::load(const std::string& path, ports::IComponentFeature
         file = {};
     }
 
-    TemporaryFile unpacked;
-    if (extensionOf(source.u8string()) == ".zip")
+    adapters::TemporaryFile unpacked;
+    if (adapters::isZipFile(source))
     {
-        const std::string problem = unpackStep(source, unpacked);
+        const std::string problem = adapters::unpackStep(source, unpacked);
         if (!problem.empty()) return problem;
     }
     const std::string problem = reader.readFeatures(unpacked.path.empty() ? path : unpacked.path.string(), file);
@@ -211,7 +145,7 @@ std::string FeatureStore::load(const std::string& path, ports::IComponentFeature
         j["version"] = version;
         fs::create_directories(m_folder);
         // Under another name until it is complete, so that nobody finds half a file.
-        TemporaryFile unfinished{ m_folder / (randomName() + ".tmp") };
+        adapters::TemporaryFile unfinished{ m_folder / (randomName() + ".tmp") };
         std::ofstream saved(unfinished.path, std::ios::binary);
         // Names that are not UTF-8 would make dump() throw.
         saved << j.dump(-1, ' ', false, json::error_handler_t::replace);

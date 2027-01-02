@@ -34,6 +34,8 @@ void BuildPlateViewport::renderView(bool inputEnabled)
 {
     m_views.update();
     ViewportController& controller = m_views.controller();
+    // For the whole frame, also if one of the buttons below goes to another view.
+    const bool isAssembly = m_views.isAssemblyActive();
 
     ImVec2 viewportTopLeft = ImGui::GetCursorScreenPos();
     ImVec2 avail = ImGui::GetContentRegionAvail();
@@ -46,9 +48,10 @@ void BuildPlateViewport::renderView(bool inputEnabled)
     // The profile panel goes beside the parts panel, and the plates and the
     // overlays on the left go beside both. Together they leave room for the
     // plates.
-    const float panelMaxWidth = avail.x * (m_profile.isOpen() && m_parts.isOpen() ? 0.36f : 0.6f);
+    const float panelMaxWidth = avail.x * (!isAssembly && m_profile.isOpen() && m_parts.isOpen() ? 0.36f : 0.6f);
     const float partsWidth = m_parts.coveredWidth(panelMaxWidth, avail.y);
-    const float panelWidth = partsWidth + m_profile.coveredWidth(panelMaxWidth, avail.y);
+    const float panelWidth = isAssembly ? m_assembly.coveredWidth(panelMaxWidth, avail.y)
+        : partsWidth + m_profile.coveredWidth(panelMaxWidth, avail.y);
     const ImVec2 besidePanel(viewportTopLeft.x + panelWidth, viewportTopLeft.y);
     const ImVec2 besideSize(avail.x - panelWidth, avail.y);
     m_views.setViewArea(avail.x, avail.y, panelWidth);
@@ -68,8 +71,8 @@ void BuildPlateViewport::renderView(bool inputEnabled)
         ImGui::Image((ImTextureID)(intptr_t)tex, avail);
 
         // These use the rect of the last item, so they must directly follow Image().
-        if (m_registry && viewHovered) m_registry->renderDragDropTargets("ASSET_PATHS");
-        if (m_registry && viewHovered && inputEnabled) m_registry->renderFileDropTarget();
+        if (m_registry && viewHovered && !isAssembly) m_registry->renderDragDropTargets("ASSET_PATHS");
+        if (m_registry && viewHovered && inputEnabled && !isAssembly) m_registry->renderFileDropTarget();
     }
 
     // ImGui::Image() registers with id=0, so IsItemHovered() on it
@@ -93,7 +96,8 @@ void BuildPlateViewport::renderView(bool inputEnabled)
     if (imageAreaHovered && (leftClicked || wheel != 0.0f))
     {
         const Ray ray = mouseRay(viewportTopLeft, w, h);
-        if (leftClicked) { clickHit = controller.raycast(ray.origin, ray.direction); haveClickHit = true; }
+        // In the assembly a click is only known when the button is released, see below.
+        if (leftClicked && !isAssembly) { clickHit = controller.raycast(ray.origin, ray.direction); haveClickHit = true; }
         if (wheel != 0.0f) { wheelHit = controller.raycast(ray.origin, ray.direction); haveWheelHit = true; }
     }
 
@@ -129,19 +133,27 @@ void BuildPlateViewport::renderView(bool inputEnabled)
         besidePanel.y + besideSize.y - gizmoMargin - CameraGizmoOverlay::k_size);
     m_gizmo.render(controller, gizmoTopLeft, !m_views.isMultiPlateActive() && inputEnabled);
 
-    m_parts.render(viewportTopLeft, panelMaxWidth, avail.y);
-    m_profile.render(ImVec2(viewportTopLeft.x + partsWidth, viewportTopLeft.y), panelMaxWidth, avail.y);
+    if (isAssembly)
+    {
+        m_assembly.render(viewportTopLeft, panelMaxWidth, avail.y);
+        renderAssemblyMessage(besidePanel, besideSize);
+    }
+    else
+    {
+        m_parts.render(viewportTopLeft, panelMaxWidth, avail.y);
+        m_profile.render(ImVec2(viewportTopLeft.x + partsWidth, viewportTopLeft.y), panelMaxWidth, avail.y);
+    }
 
     const ImVec2 layerControlsEnd = renderLayerControls(besidePanel, besideSize,
         gizmoMargin + CameraGizmoOverlay::k_size);
     renderHiddenPlateMessage(besidePanel, besideSize);
-    const ImVec2 toggleEnd = renderViewToggle(besidePanel, besideSize, layerControlsEnd);
-    if (auto* layout = m_views.multiPlateLayout())
-        renderMultiPlateMinimap(*layout, controller.camera(), m_views.aspect(), ImVec2(toggleEnd.x, toggleEnd.y + 8.0f));
+    const ImVec2 switcherEnd = renderViewSwitcher(besidePanel, besideSize, layerControlsEnd);
+    if (auto* layout = isAssembly ? nullptr : m_views.multiPlateLayout())
+        renderMultiPlateMinimap(*layout, controller.camera(), m_views.aspect(), ImVec2(switcherEnd.x, switcherEnd.y + 8.0f));
     renderNotice(besidePanel, besideSize, ImVec2(gizmoTopLeft.x + CameraGizmoOverlay::k_size, gizmoTopLeft.y));
 
     // Not a widget for ImGui, so IsAnyItemHovered() does not know about it.
-    const bool onMoveHandle = m_moveGizmo.render(m_views, m_actions, viewportTopLeft, avail, inputEnabled);
+    const bool onMoveHandle = !isAssembly && m_moveGizmo.render(m_views, m_actions, viewportTopLeft, avail, inputEnabled);
 
     // Everything that can visually sit on top of the viewport this
     // frame (gizmo, layer sliders, checkboxes) has now been
@@ -152,7 +164,25 @@ void BuildPlateViewport::renderView(bool inputEnabled)
     bool blockedByOtherWidget = ImGui::IsAnyItemHovered();
     bool viewportInputAllowed = imageAreaHovered && !blockedByOtherWidget;
 
-    if (viewportInputAllowed)
+    if (viewportInputAllowed && isAssembly)
+    {
+        // The printer is everywhere, so a drag always turns it, and a click selects.
+        if (leftClicked) m_orbiting = m_orbitArmed = m_mayPick = true;
+        if (rightClicked) m_panning = true;
+        if (wheel != 0.0f)
+            controller.zoomToPoint(wheel * (std::max)(10.0f, controller.camera().distance * 0.08f),
+                (haveWheelHit && wheelHit.hit) ? &wheelHit.point : nullptr);
+
+        const ImGuiIO& io = ImGui::GetIO();
+        const bool isDrag = io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] >= io.MouseDragThreshold * io.MouseDragThreshold;
+        if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && m_mayPick && !isDrag)
+        {
+            const Ray ray = mouseRay(viewportTopLeft, w, h);
+            m_views.assemblyScene()->select(m_views.assemblyScene()->pick(ray.origin, ray.direction, controller.camera()));
+        }
+    }
+    if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) m_mayPick = false;
+    if (viewportInputAllowed && !isAssembly)
     {
         if (leftClicked && !onMoveHandle)
         {
@@ -263,39 +293,94 @@ void BuildPlateViewport::renderHiddenPlateMessage(ImVec2 viewportTopLeft, ImVec2
     if (ImGui::Button(button)) m_actions.setPlateVisible(plate->Id, true);
 }
 
-// Top centre: switches between one plate and all plates. Named after the view
-// that a click goes to.
-ImVec2 BuildPlateViewport::renderViewToggle(ImVec2 viewportTopLeft, ImVec2 avail, ImVec2 layerControlsEnd)
+// Top centre.
+ImVec2 BuildPlateViewport::renderViewSwitcher(ImVec2 viewportTopLeft, ImVec2 avail, ImVec2 layerControlsEnd)
 {
     if (!m_views.ready()) return ImVec2(viewportTopLeft.x + avail.x * 0.5f, viewportTopLeft.y);
 
+    struct View
+    {
+        const char* label;
+        const char* tip;
+        bool isActive, isEnabled;
+        void (BuildPlateViews::*show)();
+    };
+    const bool hasToolpath = m_views.canShowToolpath();
+    const View views[] = {
+        { ICON_FA_TH_LARGE "  Plates", "Prepare parts for printing (Ctrl+1)", m_views.isPlatesActive(), true, &BuildPlateViews::showPlates },
+        { ICON_FA_LAYER_GROUP "  Toolpath", hasToolpath ? "What the printer will do (Ctrl+2)" : "Slice a plate or open a G-code file first",
+            m_views.isToolpathActive(), hasToolpath, &BuildPlateViews::showToolpath },
+        { ICON_FA_PUZZLE_PIECE "  Assembly", "See which toolheads fit on a printer (Ctrl+3)", m_views.isAssemblyActive(), true,
+            &BuildPlateViews::showAssembly },
+    };
+
+    // Named after the view that a click goes to.
     const char* toMulti = ICON_FA_TH "  Multi view";
     const char* toSingle = ICON_FA_SQUARE "  Single view";
     const bool showingAll = m_views.isShowingAllPlates();
 
-    // As wide as the longer name, so that it does not change size on a click.
     const ImVec2 padding(12.0f, 6.0f);
-    const ImVec2 multiSize = ImGui::CalcTextSize(toMulti);
-    const ImVec2 singleSize = ImGui::CalcTextSize(toSingle);
-    const ImVec2 size((std::max)(multiSize.x, singleSize.x) + padding.x * 2.0f,
-        (std::max)(multiSize.y, singleSize.y) + padding.y * 2.0f);
+    const float between = 1.0f, gap = 12.0f, margin = 8.0f;
+    const auto widthOf = [&](const char* label) { return ImGui::CalcTextSize(label).x + padding.x * 2.0f; };
+    const float height = ImGui::GetTextLineHeight() + padding.y * 2.0f;
+    // As wide as the longer name, so that it does not change size on a click. The
+    // space stays in the other views, so that the buttons stay where they are.
+    const float toggleWidth = (std::max)(widthOf(toMulti), widthOf(toSingle));
+    float width = gap + toggleWidth - between;
+    for (const View& view : views) width += widthOf(view.label) + between;
 
-    const float margin = 8.0f;
-    ImVec2 topLeft(viewportTopLeft.x + (avail.x - size.x) * 0.5f, viewportTopLeft.y + margin);
-    // In a narrow window, go under the checkboxes of the toolpath view.
-    if (topLeft.x < layerControlsEnd.x + margin) topLeft.y = layerControlsEnd.y + margin;
-    ImGui::SetCursorScreenPos(topLeft);
+    ImVec2 topLeft(viewportTopLeft.x + (std::max)((avail.x - width) * 0.5f, margin), viewportTopLeft.y + margin);
+    // In a narrow window, go beside the checkboxes of the toolpath view, or else under them.
+    if (topLeft.x < layerControlsEnd.x + margin)
+    {
+        const float shownWidth = m_views.isPlatesActive() ? width : width - gap - toggleWidth + between;
+        if (layerControlsEnd.x + margin + shownWidth <= viewportTopLeft.x + avail.x) topLeft.x = layerControlsEnd.x + margin;
+        else topLeft.y = (std::max)(topLeft.y, layerControlsEnd.y + margin);
+    }
 
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
-    ImGui::PushID("viewToggle");
-    if (ImGui::Button(showingAll ? toSingle : toMulti, size))
-        m_views.toggle();
+    ImGui::PushID("viewSwitcher");
+    float x = topLeft.x;
+    for (const View& view : views)
+    {
+        const ImVec2 size(widthOf(view.label), height);
+        ImGui::SetCursorScreenPos(ImVec2(x, topLeft.y));
+        x += size.x + between;
+
+        ImGui::BeginDisabled(!view.isEnabled && !view.isActive);
+        if (view.isActive) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+        const bool clicked = ImGui::Button(view.label, size);
+        if (view.isActive) ImGui::PopStyleColor();
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", view.tip);
+        if (clicked && !view.isActive) (m_views.*view.show)();
+    }
+
+    if (m_views.isPlatesActive())
+    {
+        ImGui::SetCursorScreenPos(ImVec2(x - between + gap, topLeft.y));
+        if (ImGui::Button(showingAll ? toSingle : toMulti, ImVec2(toggleWidth, height)))
+            m_views.toggle();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip(showingAll ? "Show only the current build plate" : "Show all build plates");
+    }
     ImGui::PopID();
     ImGui::PopStyleVar();
+    return ImVec2(topLeft.x + width * 0.5f, topLeft.y + height);
+}
 
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(showingAll ? "Show only the current build plate" : "Show all build plates");
-    return ImVec2(topLeft.x + size.x * 0.5f, topLeft.y + size.y);
+// Says why the assembly view is empty.
+void BuildPlateViewport::renderAssemblyMessage(ImVec2 viewportTopLeft, ImVec2 avail)
+{
+    const ports::Assembly& assembly = m_ctx.assembly()->assembly();
+    if (!assembly.files.empty()) return;
+
+    const char* text = assembly.work == ports::Assembly::Work::ReadingPrinter ? "Reading the printer..."
+        : m_assembly.isOpen() ? "Choose a printer on the left to see which toolheads fit on it"
+        : "Choose a printer in Views > Assembly Panel to see which toolheads fit on it";
+    const ImVec2 size = ImGui::CalcTextSize(text);
+    ImGui::GetWindowDrawList()->AddText(ImVec2(viewportTopLeft.x + (avail.x - size.x) * 0.5f, viewportTopLeft.y + (avail.y - size.y) * 0.5f),
+        ImGui::GetColorU32(ImGuiCol_Text), text);
 }
 
 // What the last arrange did to other plates, bottom centre, with an X.

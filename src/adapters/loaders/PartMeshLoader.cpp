@@ -1,8 +1,10 @@
 #include "adapters/loaders/PartMeshLoader.h"
 
+#include "adapters/loaders/StepArchive.h"
 #include "adapters/loaders/StepFileCache.h"
 #include "adapters/loaders/StlLoaderAdapter.h"
 #include "adapters/loaders/ThreeMfReader.h"
+#include "adapters/scanning/FileHash.h"
 #include "ports/IStepReader.h"
 
 #include <algorithm>
@@ -36,7 +38,7 @@ namespace {
     // that was changed meanwhile would be wrong every time after that.
     bool isUnchanged(const std::string& path, const std::string& fileHash)
     {
-        return adapters::scanning::FolderScanner().scanFile(path, adapters::partFileOptions()).file.fileHash == fileHash;
+        return adapters::scanning::hashOfFile(path) == fileHash;
     }
 
     std::shared_ptr<domain::v1::Mesh> readSavedCopy(const std::string& path, const adapters::StepFileCache::Key& key)
@@ -53,20 +55,37 @@ namespace {
         return mesh;
     }
 
+    // Reads a STEP file, or the one in a ZIP file.
+    ports::StepReadResult readWith(ports::IStepReader& reader, const std::string& path)
+    {
+        if (!adapters::isZipFile(path)) return reader.read(path);
+
+        adapters::TemporaryFile unpacked;
+        const std::string problem = adapters::unpackStep(path, unpacked);
+        if (!problem.empty()) return { nullptr, problem };
+        ports::StepReadResult result = reader.read(unpacked.path.string());
+        if (result.mesh)
+        {
+            result.mesh->fileName = std::filesystem::path(path).filename().string();
+            result.mesh->fileLocation = path;
+        }
+        return result;
+    }
+
     ports::StepReadResult readStep(const std::string& path, const std::string& fileHash,
         const core::ServiceRegistry& services)
     {
         auto* reader = services.resolve<ports::IStepReader>();
         if (!reader)
             return { nullptr, "this build of Pistachio can't open STEP files, see \"STEP files\" in README.md" };
-        if (fileHash.empty() || !usesSavedCopies(services)) return reader->read(path);
+        if (fileHash.empty() || !usesSavedCopies(services)) return readWith(*reader, path);
 
         std::error_code error;
         adapters::StepFileCache::Key key{ fileHash, std::filesystem::file_size(path, error), reader->version() };
-        if (error) return reader->read(path);   // says what is wrong
+        if (error) return readWith(*reader, path);   // says what is wrong
         if (auto mesh = readSavedCopy(path, key)) return { mesh, {} };
 
-        ports::StepReadResult result = reader->read(path);
+        ports::StepReadResult result = readWith(*reader, path);
         if (result.mesh && isUnchanged(path, fileHash) && adapters::StepFileCache().save(key, *result.mesh))
             printf("[StepCache] saved a copy of %s\n", result.mesh->fileName.c_str());
         return result;
@@ -132,11 +151,11 @@ std::shared_ptr<domain::v1::Mesh> adapters::loadPartMesh(const std::string& path
 {
     if (auto cached = cache.getMesh(path)) return cached;
 
-    const ports::StepReadResult result = isStepFile(path) ? readStep(path, fileHash, services)
+    const ports::StepReadResult result = isStepFile(path) || isZipFile(path) ? readStep(path, fileHash, services)
         : is3mfFile(path) ? read3mf(path)
         : readStl(path, cache);
     // After the saved copy is made or read, which has the places from the file.
-    if (result.mesh && hasCenteredOrigin(path)) moveOriginToMiddle(*result.mesh);
+    if (result.mesh && (hasCenteredOrigin(path) || isZipFile(path))) moveOriginToMiddle(*result.mesh);
 
     if (result.mesh)
         cache.setMesh(path, result.mesh);

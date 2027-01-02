@@ -21,6 +21,15 @@ namespace ports {
     // nothing about how exactly they line up.
     enum class MateConfidence { Possible, Likely, Certain };
 
+    // A part of a CAD file, by what every reader knows of it. They don't all number
+    // the parts in the same way.
+    struct PartInFile
+    {
+        std::string name;     // UTF-8
+        std::string parent;   // the name of what it is in, or empty
+        glm::dmat4 placement{ 1.0 };   // from its own coordinates to those of the file
+    };
+
     // Two files that are joined, in the order from the printer to the toolhead.
     struct ComponentMate
     {
@@ -33,7 +42,9 @@ namespace ports {
 
         std::vector<std::string> reasons;   // why we think so, in words for the user
         std::vector<std::string> doubts;
-        std::string leftOut;     // a part of the file that the one before takes the place of, or empty
+        // The part of the file that the one before takes the place of. Has a name only
+        // if there is one.
+        PartInFile leftOut;
     };
 
     // One way to get a toolhead on the printer.
@@ -54,12 +65,14 @@ namespace ports {
         std::string problem;       // why it did not work at all, in words for the user
         std::string slot;          // the part of the printer that toolheads go on, UTF-8
         std::vector<std::string> replaced;   // what is on it now, and would come off
+        std::vector<PartInFile> replacedParts;   // the same, with the screws
         double lowestNow = 0.0;    // mm, the lowest point of that
 
         std::vector<ComponentCombination> combinations;   // the best first
         std::vector<std::string> unfinished;   // files that fit, with no toolhead for them
         std::vector<std::string> unused;       // files for which nothing was found
         std::vector<std::string> problems;     // files that could not be read
+        bool isStopped = false;    // then the rest is empty
     };
 
     class IComponentResolver
@@ -71,9 +84,9 @@ namespace ports {
         // files, or ZIP files with a STEP file in them, in the system encoding. Takes
         // minutes the first time, because every file has to be read. After that, what
         // was found in them is on disk. Calls progress with the file that it starts
-        // to read. Can be called on any thread. Changes nothing.
+        // to read, and stops if that returns false. Can be called on any thread. Changes nothing.
         virtual ComponentResolveResult resolve(const std::string& printer, const std::vector<std::string>& files,
-            const std::function<void(const std::string&)>& progress) = 0;
+            const std::function<bool(const std::string&)>& progress) = 0;
     };
 
 } // namespace ports

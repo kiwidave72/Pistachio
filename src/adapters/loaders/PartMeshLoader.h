@@ -4,7 +4,8 @@
 // PartMeshLoader.h
 //
 // Every kind of file that a part can come from, STL, STEP and 3MF, behind one
-// function.
+// function. It also reads the STEP file in a ZIP file, which the library does not
+// look for.
 // -----------------------------------------------------------------------
 
 #include "adapters/scanning/FolderScanner.h"

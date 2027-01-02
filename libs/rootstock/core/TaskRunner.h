@@ -277,6 +277,9 @@ public:
     // haven't run yet. Call before unloading plugins: tasks and callbacks are
     // code inside the plugin that submitted them.
     void shutdown();
+    // True from the start of shutdown(). Long tasks should check it on their thread,
+    // and stop, because the app waits for them.
+    bool isShuttingDown() const { return isShuttingDown_.load(); }
 
     // Dispatches queued per-group onCompleted callbacks, then fires
     // onAllCompleted if the runner just transitioned from running to
@@ -317,6 +320,7 @@ private:
     std::mutex                          cbMtx_;
     std::vector<std::function<void()>>  pendingCallbacks_;
     std::atomic<bool>                   wasAnyRunning_{ false };
+    std::atomic<bool>                   isShuttingDown_{ false };
     void queueCallback(std::function<void()> cb);
 
     void launchGroup(std::shared_ptr<TaskGroup> g);

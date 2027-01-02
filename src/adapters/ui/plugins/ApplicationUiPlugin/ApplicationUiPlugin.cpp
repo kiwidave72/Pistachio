@@ -2,6 +2,7 @@
 #include "rootstock/ui/IconsFontAwesomeRegular.h"
 #include "adapters/loaders/PartMeshLoader.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/AssemblyPanel.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViewport.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/DistributePartsDialog.h"
@@ -53,7 +54,9 @@ namespace {
             , actions(ctx, views, splash, window)
             , parts(ctx, actions, views, host)
             , profile(ctx, actions, host)
-            , viewport(ctx, views, actions, parts, profile, registry, host)
+            , assembly(ctx, views, host, [this]() { return actions.browsePrinter(); },
+                [this]() { splash.open(StartupSplash::Tab::Repositories); })
+            , viewport(ctx, views, actions, parts, profile, assembly, registry, host)
             , cycler(ctx, views)
             , repositories(ctx, [this]() { return actions.browseFolder(L"Choose a Folder"); })
         {
@@ -66,6 +69,7 @@ namespace {
         WorkspaceActions actions;
         PartsPanel parts;
         ProfilePanel profile;
+        AssemblyPanel assembly;
         BuildPlateViewport viewport;
         PlateCycler cycler;
         RepositoriesTab repositories;
@@ -198,8 +202,16 @@ private:
         file->addItem("repositories", "Repositories...", 20,
             [this]() { m_ui->splash.open(StartupSplash::Tab::Repositories); });
 
-        m_registry->contributeMenu(k_pluginId, "Views", 200)->addToggle(
-            "build_volume", "Build Volume", 10, m_ui->views.buildVolumeShown());
+        auto* views = m_registry->contributeMenu(k_pluginId, "Views", 200);
+        const auto isReady = [this]() { return m_ui->views.ready(); };
+        views->addItem("view_plates", "Plates", 0, [this]() { m_ui->views.showPlates(); }, "Ctrl+1", nullptr, isReady);
+        views->addItem("view_toolpath", "Toolpath", 1, [this]() { m_ui->views.showToolpath(); }, "Ctrl+2", nullptr,
+            [this]() { return m_ui->views.ready() && m_ui->views.canShowToolpath(); });
+        views->addItem("view_assembly", "Assembly", 2, [this]() { m_ui->views.showAssembly(); }, "Ctrl+3", nullptr, isReady);
+        views->addSeparator(5);
+        views->addToggle("build_volume", "Build Volume", 10, m_ui->views.buildVolumeShown());
+        views->addItem("assembly_panel", "Assembly Panel", 20, [this]() { m_ui->assembly.toggle(); }, {}, nullptr,
+            [this]() { return m_ui->views.isAssemblyActive(); });
 
         m_registry->contributeMenu(k_pluginId, "Help", 900)->addItem(
             "splash_screen", "Splash Screen", 10,
@@ -218,6 +230,23 @@ private:
         // Once, however long the keys are held.
         if (io.KeyCtrl && io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_S, false) && !io.WantTextInput)
             m_ui->actions.slice();
+
+        if (!io.KeyCtrl || io.KeyShift || io.KeyAlt || io.WantTextInput) return;
+        if (ImGui::IsKeyPressed(ImGuiKey_1, false)) m_ui->views.showPlates();
+        if (ImGui::IsKeyPressed(ImGuiKey_2, false) && m_ui->views.canShowToolpath()) m_ui->views.showToolpath();
+        if (ImGui::IsKeyPressed(ImGuiKey_3, false)) m_ui->views.showAssembly();
+    }
+
+    // For panels that belong to the plates: the other views don't show them.
+    template<typename Panel>
+    void togglePlatePanel(Panel& panel)
+    {
+        if (m_ui->views.isAssemblyActive())
+        {
+            m_ui->views.showPlates();
+            if (panel.isOpen()) return;
+        }
+        panel.toggle();
     }
 
     void addRibbon()
@@ -225,8 +254,8 @@ private:
         auto* slicer = m_registry->contributeRibbon(k_pluginId, "Slicer", 300);
         slicer->addButton("toggle_viewport", "Toggle View", "", 60, [this]() { m_ui->views.toggle(); });
         slicer->addButton("slice_now", "Slice", ICON_FA_CUBES, 10, [this]() { m_ui->actions.slice(); });
-        slicer->addButton("project_panel", "Parts", "", 95, [this]() { m_ui->parts.toggle(); });
-        slicer->addButton("profile_panel", "Profile", "", 96, [this]() { m_ui->profile.toggle(); });
+        slicer->addButton("project_panel", "Parts", "", 95, [this]() { togglePlatePanel(m_ui->parts); });
+        slicer->addButton("profile_panel", "Profile", "", 96, [this]() { togglePlatePanel(m_ui->profile); });
         slicer->addSeparator(20);
         slicer->addButton("arrange_build_plate", "Arrange", ICON_FA_TH, 20, [this]() { m_ui->actions.arrange(); });
         slicer->addSeparator(30);

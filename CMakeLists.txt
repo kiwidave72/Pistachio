@@ -355,6 +355,7 @@ add_library(pistachio_core SHARED
     src/adapters/loaders/BuildPlateMesh.cpp
     src/adapters/loaders/GcodeToolpathLoader.cpp
     src/adapters/loaders/PartMeshLoader.cpp
+    src/adapters/loaders/StepArchive.cpp
     src/adapters/loaders/StepFileCache.cpp
     src/adapters/loaders/StlMeshLoader.cpp
     src/adapters/loaders/StlLoaderAdapter.cpp
@@ -710,6 +711,7 @@ endforeach()
 # -------------------------
 add_library(pistachio_application SHARED
     src/adapters/plugins/ApplicationPlugin/ApplicationPlugin.cpp
+    src/adapters/plugins/ApplicationPlugin/AssemblyService.cpp
     src/adapters/plugins/ApplicationPlugin/BuildPlateModels.cpp
     src/adapters/plugins/ApplicationPlugin/FormerStlFolder.cpp
     src/adapters/plugins/ApplicationPlugin/MeshLodService.cpp
@@ -822,7 +824,6 @@ target_include_directories(pistachio_component_resolver PRIVATE
 
 target_link_libraries(pistachio_component_resolver PRIVATE
     pistachio_core
-    miniz
 )
 
 foreach(cfg Debug Release RelWithDebInfo MinSizeRel)
@@ -955,6 +956,8 @@ endif()
 # -------------------------
 add_library(pistachio_application_ui SHARED
     src/adapters/ui/plugins/ApplicationUiPlugin/ApplicationUiPlugin.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/AssemblyGLRender.cpp
+    src/adapters/ui/plugins/ApplicationUiPlugin/AssemblyPanel.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViewport.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.cpp
     src/adapters/ui/plugins/ApplicationUiPlugin/CameraGizmoOverlay.cpp

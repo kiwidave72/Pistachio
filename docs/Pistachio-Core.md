@@ -249,8 +249,10 @@ The first four take the workspace to work on, and build plates are passed by id.
 | `PartSearch` | Finds parts by name for the search box of the parts panel |
 | `PartsPanel` | The panel over the left side of the 3D view: the tree, the properties and the part preview |
 | `ProfilePanel` | The panel next to it: the profile of the current project, its overrides and the Slice button |
-| `FloatingPanel` | What these two panels share |
-| `BuildPlateViews` | The one-plate and all-plates 3D scenes, their camera, and switching between them |
+| `AssemblyPanel` | The panel of the assembly view: the printer, and the toolheads that fit on it |
+| `FloatingPanel` | What these panels share |
+| `AssemblyGLRender` | The 3D scene of the assembly view |
+| `BuildPlateViews` | The 3D scenes, their camera, and switching between them |
 | `BuildPlateViewport` | The "Build Plate" window: draws the view with the panels on top, and handles the mouse |
 | `CameraGizmoOverlay`, `MultiPlateMinimap` | Drawn on top of the viewport |
 | `PlateCycler` | Switching plates with Ctrl+Q |
@@ -384,13 +386,23 @@ In the default view, X runs from front to back on the screen and Y from left to 
 
 ## Switching between one plate and all plates
 
-The button at the top centre of the 3D view switches between the one-plate view and the all-plates view. It is named after the view that a click goes to: **Multi view** or **Single view**. **Toggle View** in the ribbon does the same. From the toolpath view, both go to all plates.
+Three buttons at the top centre of the 3D view choose what it shows. The **Views** menu has the same three.
+
+| View | Shows | Keys |
+| --- | --- | --- |
+| **Plates** | The build plates of the project, one or all | Ctrl+1 |
+| **Toolpath** | What was sliced, or a [G-code file](#g-code-in-the-3d-view). Off until there is one | Ctrl+2 |
+| **Assembly** | A printer with one of the [toolheads that fit on it](Pistachio-Mating.md#in-the-app). It has its own panel and camera, and nothing to do with the workspace | Ctrl+3 |
+
+**Plates** goes back to one plate or all plates, whichever was shown before.
+
+With the plates shown, a fourth button switches between the one-plate view and the all-plates view. It is named after the view that a click goes to: **Multi view** or **Single view**. **Toggle View** in the ribbon does the same. From the other two views, **Toggle View** goes to all plates.
 
 - **Loading a workspace** always ends in the all-plates view, zoomed to fit every plate.
 - **During the change to one plate**, a second click turns back to all plates.
-- **In a narrow window**, the button moves below the checkboxes of the toolpath view.
+- **In a narrow window**, the buttons move beside or below the checkboxes of the toolpath view.
 
-`BuildPlateViewport::renderViewToggle()` draws the button, and `BuildPlateViews::toggle()` switches.
+`BuildPlateViewport::renderViewSwitcher()` draws the buttons, and `BuildPlateViews` switches.
 
 ## G-code in the 3D view
 
