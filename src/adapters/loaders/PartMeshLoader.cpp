@@ -119,6 +119,12 @@ adapters::scanning::ScanOptions adapters::partFileOptions()
     return options;
 }
 
+bool adapters::hasOutdatedCopy(const std::string& path, const std::string& fileHash, const core::ServiceRegistry& services)
+{
+    const auto* reader = isStepFile(path) && usesSavedCopies(services) ? services.resolve<ports::IStepReader>() : nullptr;
+    return reader && StepFileCache().isOutdated({ fileHash, 0, reader->version() });
+}
+
 void adapters::registerPartFileSettings(ports::IConfigPort& config)
 {
     config.registerSetting(ports::SettingInfo(k_optimizationsNamespace, k_savedCopiesKey, "Keep opened STEP files ready",

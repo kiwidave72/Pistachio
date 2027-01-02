@@ -23,7 +23,8 @@ namespace {
     constexpr const char* k_extension = ".stepcache";
     constexpr const char* k_unfinishedExtension = ".tmp";
 
-    // Change the last digits when the layout of the file changes.
+    // Change the last digits when the layout of the file changes. Copies with the old
+    // ones are then made again from the STEP file.
     constexpr char k_format[8] = { 'P', 'S', 'T', 'E', 'P', 'C', '0', '2' };
 
     // So many vertices after each other have this color.
@@ -60,6 +61,15 @@ namespace {
         }
         for (; i < size; ++i) add(static_cast<unsigned char>(data[i]));
         return sum;
+    }
+
+    // The normal case after an update, so not a problem like the other reasons not to use
+    // a copy. It gets replaced, because the new one has the same name.
+    std::shared_ptr<Mesh> outdated(const fs::path& path)
+    {
+        printf("[StepCache] the saved copy %s is from an earlier version, making a new one from the STEP file\n",
+            path.filename().u8string().c_str());
+        return nullptr;
     }
 
     class Writer
@@ -191,10 +201,10 @@ std::shared_ptr<Mesh> adapters::StepFileCache::load(const Key& key) const
 
         Reader reader(bytes.data(), size);
         if (std::memcmp(reader.take(sizeof(k_format), 1), k_format, sizeof(k_format)) != 0)
-            throw std::runtime_error("it is from another version of Pistachio");
+            return outdated(path);
         if (checksum(bytes.data(), size) != sum) throw std::runtime_error("it is damaged");
         if (reader.text(reader.get<uint32_t>()) != key.readerVersion)
-            throw std::runtime_error("it is from another version of the STEP reader");
+            return outdated(path);
         if (reader.get<uint64_t>() != key.fileSize) throw std::runtime_error("it is of another file");
 
         const auto mesh = domain::v1::createMesh({});
@@ -249,6 +259,24 @@ std::shared_ptr<Mesh> adapters::StepFileCache::load(const Key& key) const
         printf("[StepCache] can't use %s: %s\n", path.filename().u8string().c_str(), error.what());
         return nullptr;
     }
+}
+
+bool adapters::StepFileCache::isOutdated(const Key& key) const
+{
+    if (m_folder.empty() || key.fileHash.empty()) return false;
+
+    std::ifstream file(pathOf(key), std::ios::binary);
+    char format[sizeof(k_format)];
+    if (!file.read(format, sizeof(format))) return false;
+    // The last two are the version. With anything else before them it is damaged.
+    if (std::memcmp(format, k_format, sizeof(k_format) - 2) != 0) return false;
+    if (std::memcmp(format, k_format, sizeof(k_format)) != 0) return true;
+
+    uint32_t length = 0;
+    if (!file.read(reinterpret_cast<char*>(&length), sizeof(length))) return false;
+    if (length != key.readerVersion.size()) return true;
+    std::string version(length, '\0');
+    return file.read(version.data(), length) && version != key.readerVersion;
 }
 
 bool adapters::StepFileCache::save(const Key& key, const Mesh& mesh, std::uintmax_t mostBytes) const

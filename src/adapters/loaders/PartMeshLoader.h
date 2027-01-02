@@ -39,6 +39,11 @@ namespace adapters {
     std::shared_ptr<domain::v1::Mesh> loadPartMesh(const std::string& path, const std::string& fileHash,
         domain::v1::ModelCache& cache, const core::ServiceRegistry& services, std::string* problem = nullptr);
 
+    // Does the saved copy of this STEP file have to be made again, because it is from
+    // another version of Pistachio? loadPartMesh() does that, and then takes as long as
+    // the first time. False for other files. The hash is that of the file.
+    bool hasOutdatedCopy(const std::string& path, const std::string& fileHash, const core::ServiceRegistry& services);
+
     // Switches the saved copies of STEP files on and off.
     void registerPartFileSettings(ports::IConfigPort& config);
 
