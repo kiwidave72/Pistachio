@@ -1,12 +1,11 @@
 #include "adapters/plugins/PrusaSlicerPlugin/PlateStl.h"
 
-#include "domain/MeshParts.h"
+#include "domain/MeshPieces.h"
 
 #include <array>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
-#include <set>
 #include <vector>
 
 namespace prusa {
@@ -18,16 +17,19 @@ namespace prusa {
         constexpr size_t k_triangleBytes = 50;
 
         void addPart(std::vector<char>& triangles, const domain::v1::Mesh& mesh,
-            const std::set<int>& hiddenParts, const glm::mat4& toBed)
+            const domain::v1::ModelInstance& part)
         {
-            for (const auto& range : domain::v1::visibleRanges(mesh, hiddenParts))
+            const glm::mat4 toBed = part.transform.matrix();
+            for (const auto& piece : domain::v1::meshPieces(mesh, part.hiddenParts, part.movedParts))
+            for (const auto& range : piece.ranges(mesh))
             for (size_t i = range.first; i + 2 < size_t(range.first) + range.count; i += 3)
             {
+                const glm::vec3 offset(piece.offset(), 0.0f);
                 std::array<float, 12> numbers{};
                 for (size_t corner = 0; corner < 3; ++corner)
                 {
                     const glm::vec3 local = mesh.vertices[mesh.indices[i + corner]].position;
-                    const glm::vec3 onBed = glm::vec3(toBed * glm::vec4(local, 1.0f));
+                    const glm::vec3 onBed = glm::vec3(toBed * glm::vec4(local, 1.0f)) + offset;
                     for (int axis = 0; axis < 3; ++axis) numbers[3 + corner * 3 + axis] = onBed[axis];
                 }
                 const size_t at = triangles.size();
@@ -55,7 +57,7 @@ namespace prusa {
                         {
                             if (!part || !part->visible) continue;
                             const auto model = cache.getModel(part->modelHash);
-                            if (model && model->mesh) addPart(triangles, *model->mesh, part->hiddenParts, part->transform.matrix());
+                            if (model && model->mesh) addPart(triangles, *model->mesh, *part);
                             else missing += "\n  " + part->name;
                         }
                     }

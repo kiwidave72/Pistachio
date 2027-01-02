@@ -128,7 +128,7 @@ Saves the parts nested in a STEP or 3MF file as files of their own, in a file ca
 | Right-click a nested part, **Extract this part** | One file, with everything that is in it |
 | `pistachio_cli --extract` | The innermost parts of every STEP and 3MF file on the plate |
 
-It runs in the background. Then a notice says how many parts were extracted, to how many files, how many of those are new, and where they are. The workspace does not change. Hidden parts are extracted too.
+It runs in the background. Then a notice says how many parts were extracted, to how many files, how many of those are new, and where they are. Each of them is then a [component](Pistachio-Core.md#components), which can be selected and moved on its own. The workspace does not change. Hidden parts are extracted too.
 
 **The files** are in `%LOCALAPPDATA%\Pistachio\ExtractedParts`:
 
@@ -170,7 +170,7 @@ It runs in the background. Then a notice says how many parts were extracted, to 
 - The same part in two different source files can get two files, because of rounding.
 - A new version of OpenCASCADE can write a STEP file in another way, and then the parts get new files.
 
-**In the code:** both readers put the place in `MeshPart::placement`, and the saved copies of STEP files keep it. `ports::IPartFileCache`, implemented by `PartFileCache` in `pistachio_application`. `ports::IStepReader::saveParts()` writes the STEP files, in `StepPartWriter` in `pistachio_step`. It leaves out the date and everything else that would change the hash. The triangles are only used to find out which parts have the same shape. `ownRanges()` in `domain/MeshParts.h` finds what belongs to one part only. Loose surfaces next to the bodies of a part get a file of their own, so nothing is left out. `adapters::scanning::FileHash` is the hash, shared with `FolderScanner`.
+**In the code:** `extractedParts()` finds the parts of an object in its list again, by their name and place. Both readers put the place in `MeshPart::placement`, and the saved copies of STEP files keep it. `ports::IPartFileCache`, implemented by `PartFileCache` in `pistachio_application`. `ports::IStepReader::saveParts()` writes the STEP files, in `StepPartWriter` in `pistachio_step`. It leaves out the date and everything else that would change the hash. The triangles are only used to find out which parts have the same shape. `ownRanges()` in `domain/MeshParts.h` finds what belongs to one part only. Loose surfaces next to the bodies of a part get a file of their own, so nothing is left out. `adapters::scanning::FileHash` is the hash, shared with `FolderScanner`.
 
 ## Knowing that it is the same part (proposed)
 

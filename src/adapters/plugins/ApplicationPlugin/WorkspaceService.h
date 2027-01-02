@@ -38,6 +38,9 @@ public:
     bool updateBedSize(domain::v1::WorkspaceStore& store) override;
 
 private:
+    // Puts a component of the object at this position, see ports::PartMove.
+    void moveComponent(domain::v1::ModelInstance& instance, int component, glm::vec2 position) const;
+
     // With one empty plate, which has no mesh yet, and the profile in use.
     domain::v1::Project* createProject(const std::string& name, const std::string& plateName) const;
 

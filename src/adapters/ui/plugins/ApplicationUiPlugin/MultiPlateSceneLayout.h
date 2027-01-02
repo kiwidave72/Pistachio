@@ -166,17 +166,9 @@ public:
                 auto model = cache.getModel(instance->modelHash);
                 if (!model || !model->mesh) continue;
 
-                auto rm = std::make_shared<RenderModel>();
-                if (!rm->create(model, entry.instanceRenderCenter)) continue;
-                rm->instanceId = instance->id;
-                rm->hiddenParts = instance->hiddenParts;
-
-                auto anim = std::make_shared<AnimatedModel>(rm, m_standardStrategy,
-                    std::make_unique<core::CubicEasedTransition>(), std::make_unique<core::CubicEasedTransition>());
-                anim->setImmediateTransform(instance->transform);
-                const bool selected = m_selectedIds.count(instance->id) > 0;
-                anim->setImmediateColor(selected ? kSelectedPartColor : instance->color, selected);
-                entry.parts.add(*instance, *model->mesh, anim);
+                const auto components = m_componentSource ? m_componentSource(instance->modelHash) : nullptr;
+                entry.parts.add(*instance, model, components ? *components : std::set<int>{}, m_standardStrategy,
+                    entry.instanceRenderCenter, m_selectedIds, kSelectedPartColor);
             }
 
             m_plates.push_back(std::move(entry));
@@ -188,6 +180,9 @@ public:
 
         printf("[MultiPlateSceneLayout] createLayout: %zu plates, grid=%dx%d\n", m_plates.size(), cols, rows);
     }
+
+    // Which nested parts can be selected and moved on their own.
+    void setComponentSource(ComponentSource source) { m_componentSource = std::move(source); }
 
     // How high the printer can print, in mm.
     void setBuildHeight(float height) { m_buildHeight = height; }
@@ -278,7 +273,7 @@ public:
     {
         for (auto& p : m_plates)
             for (auto& part : p.parts)
-                if ((!selectedOnly || m_selectedIds.count(part.id))
+                if ((!selectedOnly || part.isIn(m_selectedIds))
                     && part.model->isInView(cameraContext, p.instanceRenderCenter))
                     part.model->renderEdges(edges, cameraContext, p.instanceRenderCenter);
     }
@@ -446,7 +441,7 @@ public:
         for (auto& p : m_plates)
             for (auto& part : p.parts)
             {
-                const bool selected = ids.count(part.id) > 0;
+                const bool selected = part.isIn(ids);
                 part.model->animateColorTo(selected ? kSelectedPartColor : part.color, 0.15f, selected);
             }
     }
@@ -485,13 +480,13 @@ public:
     {
         for (auto& p : m_plates)
         {
-            for (auto& part : p.parts)
-                if (ids.count(part.id) && !m_dragTargets.count(part.id))
-                    m_dragTargets[part.id] = { p.plateId, platesUnder(p, part.bounds) };
+            // An object with components is drawn in pieces, but changes plate as a whole.
+            for (const auto& [id, box] : dragBoxes(p, ids))
+                if (!m_dragTargets.count(id)) m_dragTargets[id] = { p.plateId, platesUnder(p, box) };
 
             p.parts.setDragOffset(ids, offset);
-            for (auto& part : p.parts)
-                if (ids.count(part.id)) updateDragTarget(p, part);
+            for (const auto& [id, box] : dragBoxes(p, ids))
+                if (domain::v1::splitComponentId(id).second < 0) updateDragTarget(p, id, box);
         }
     }
 
@@ -501,15 +496,18 @@ public:
     {
         if (m_dragTargets.empty()) return {};
 
+        std::unordered_set<std::string> ids;
+        for (const auto& [id, target] : m_dragTargets) ids.insert(id);
+
         std::vector<ports::PartMove> moves;
         for (auto& p : m_plates)
-            for (auto& part : p.parts)
+            for (const auto& part : p.parts.currentPositions(ids))
             {
                 const auto target = m_dragTargets.find(part.id);
                 if (target == m_dragTargets.end()) continue;
                 const auto* plate = findPlate(target->second.plateId);
                 if (!plate) continue;   // hidden or removed during the drag
-                moves.push_back({ part.id, plate->plateId, part.currentPosition()
+                moves.push_back({ part.id, plate->plateId, part.position
                     + offsetBetween(p.instanceRenderCenter, plate->instanceRenderCenter) });
             }
         return moves;
@@ -765,13 +763,30 @@ private:
         return under;
     }
 
+    // The box around each thing that is being dragged, where it is drawn now.
+    static std::unordered_map<std::string, domain::v1::BoundingBox> dragBoxes(const PlateEntry& plate,
+        const std::unordered_set<std::string>& ids)
+    {
+        std::unordered_map<std::string, domain::v1::BoundingBox> boxes;
+        for (auto& part : plate.parts)
+        {
+            const auto* owner = part.ownerIn(ids);
+            if (!owner) continue;
+            const auto current = part.currentBounds();
+            auto& box = boxes.try_emplace(owner->id, current).first->second;
+            box.min = glm::min(box.min, current.min);
+            box.max = glm::max(box.max, current.max);
+        }
+        return boxes;
+    }
+
     // A part changes plate when it enters another one, or when it leaves its own
     // while it is still over another. Not just because it is over another one:
     // a big part can be over two plates at once, and would keep changing.
-    void updateDragTarget(const PlateEntry& from, const PlacedPart& part)
+    // Not for components, which stay with their object.
+    void updateDragTarget(const PlateEntry& from, const std::string& id, const domain::v1::BoundingBox& box)
     {
-        DragTarget& target = m_dragTargets[part.id];
-        const auto box = part.currentBounds();
+        DragTarget& target = m_dragTargets[id];
         auto under = platesUnder(from, box);
         const bool leftOwnPlate = !under.count(target.plateId);
 
@@ -799,8 +814,9 @@ private:
         for (auto& p : m_plates)
             for (auto& part : p.parts)
             {
-                if (!m_selectedIds.count(part.id)) continue;
-                const auto target = m_dragTargets.find(part.id);
+                const auto* owner = part.ownerIn(m_selectedIds);
+                if (!owner) continue;
+                const auto target = m_dragTargets.find(owner->id);
                 const std::string& plateId = target != m_dragTargets.end() ? target->second.plateId : p.plateId;
                 if (plateId != plate.plateId) continue;
 
@@ -895,7 +911,8 @@ private:
     }
 
     std::vector<PlateEntry> m_plates;
-    std::unordered_map<std::string, DragTarget> m_dragTargets;   // by part id, empty if nothing is being dragged
+    ComponentSource m_componentSource;
+    std::unordered_map<std::string, DragTarget> m_dragTargets;   // by the id of an object or component, empty if nothing is being dragged
     AxisArrows m_axisArrows;   // the same arrows are drawn on every plate
 
     glm::vec3 m_sceneCenter{ 0.0f };

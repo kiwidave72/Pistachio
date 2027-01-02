@@ -10,6 +10,7 @@
 #include <imgui.h>
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -52,8 +53,8 @@ private:
         int first, int end, bool isShown);
     // The right mouse button on the row above it, of an object or a part nested in it.
     void renderExtractMenu(const domain::v1::ModelInstance& instance, const domain::v1::Mesh& mesh, int nestedPart);
-    void selectPart(const domain::v1::Project& project, const domain::v1::BuildPlate& plate,
-        const domain::v1::ModelInstance& instance);
+    // By the id of an object or of a component.
+    void selectPart(const domain::v1::Project& project, const domain::v1::BuildPlate& plate, const std::string& id);
     // Switching projects or plates clears the selection, so do that before
     // selecting a part.
     void goToPlate(const domain::v1::Project& project, const domain::v1::BuildPlate& plate);
@@ -77,7 +78,10 @@ private:
     void finishRename();
     void finishPlacing();
     std::optional<domain::v1::BoundingBox> partBounds(const domain::v1::ModelInstance& instance,
-        const glm::vec3& position);
+        int component, const glm::vec3& position);
+    // Where a component is, for which its object would be there without moving the
+    // component. Of the object itself for -1.
+    glm::vec3 partPosition(const domain::v1::ModelInstance& instance, int component) const;
     void renderPreview();
 
     ApplicationContext& m_ctx;
@@ -116,13 +120,15 @@ private:
     };
     std::optional<Placing> m_placing;
 
-    // The box around the part whose properties are shown, as if it was at 0, 0, 0.
-    // Kept, because measuring goes through all vertices.
+    // The box around the part whose properties are shown, as if partPosition() was at
+    // 0, 0, 0. Kept, because measuring goes through all vertices.
     struct MeasuredPart
     {
         std::weak_ptr<domain::v1::Mesh> mesh;
         glm::vec3 rotation{ 0.0f };
         glm::vec3 scale{ 0.0f };
+        int component = -1;
+        std::map<int, glm::vec2> movedParts;
         domain::v1::BoundingBox bounds;
     };
     MeasuredPart m_measured;

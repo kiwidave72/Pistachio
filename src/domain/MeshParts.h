@@ -14,11 +14,18 @@ namespace domain::v1 {
     // What is left of 0 to `total` without the hidden parts, in as few ranges as
     // possible. `ranges` has the range of each part, for example Mesh::partRanges.
     // Hiding a part also hides the parts in it. Numbers that do not exist are ignored.
+    // With `only`, it is what is left of that part, and only parts in it can be hidden.
     inline std::vector<IndexRange> visibleRanges(const std::vector<MeshPart>& parts,
-        const std::vector<IndexRange>& ranges, uint32_t total, const std::set<int>& hidden)
+        const std::vector<IndexRange>& ranges, uint32_t total, const std::set<int>& hidden, int only = -1)
     {
         std::vector<IndexRange> visible;
         uint32_t from = 0;
+        if (only >= 0)
+        {
+            if (static_cast<size_t>(only) >= ranges.size()) return visible;
+            from = ranges[only].first;
+            total = from + ranges[only].count;
+        }
         for (const int part : hidden)   // in the order of the mesh
         {
             if (part < 0 || static_cast<size_t>(part) >= (std::min)(parts.size(), ranges.size())) continue;
@@ -31,9 +38,9 @@ namespace domain::v1 {
         return visible;
     }
 
-    inline std::vector<IndexRange> visibleRanges(const Mesh& mesh, const std::set<int>& hidden)
+    inline std::vector<IndexRange> visibleRanges(const Mesh& mesh, const std::set<int>& hidden, int only = -1)
     {
-        return visibleRanges(mesh.parts, mesh.partRanges, static_cast<uint32_t>(mesh.indices.size()), hidden);
+        return visibleRanges(mesh.parts, mesh.partRanges, static_cast<uint32_t>(mesh.indices.size()), hidden, only);
     }
 
     // The triangles of a part without those of the parts in it, or for -1 those that

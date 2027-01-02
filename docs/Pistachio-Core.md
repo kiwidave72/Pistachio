@@ -481,7 +481,7 @@ Every build plate and every part on it has a tickbox in the tree of the parts wi
 
 A STEP file can be an assembly: a tree of parts, with a name and a place for each. A 3MF file can hold several objects in the same way. That tree shows under the part, with a tickbox for every part in it. It starts collapsed. STL files have no nested parts, and no arrow.
 
-- **They stay together.** On the plate it is still one part, so nested parts can't be moved or selected on their own. Clicking one selects the whole part. Hiding one never moves the others: each keeps its place in the assembly, even if nothing is left under it.
+- **They stay together.** On the plate it is still one part, so nested parts can't be moved or selected on their own, except for those that were extracted, see [components](#components). Clicking one selects the whole part. Hiding one never moves the others: each keeps its place in the assembly, even if nothing is left under it.
 - **Hiding a nested part** also hides the parts in it. Those keep their own tickboxes, as on a hidden plate.
 - **Names** are the part names from the CAD program, or the object names from the slicer. A part with several bodies lists them as Body 1, Body 2 and so on. If the whole file is one assembly, the part on the plate stands for it.
 - **Extracting:** the right mouse button on an object or a nested part [saves it as files of their own](Pistachio-Library.md#extracting-nested-parts).
@@ -490,6 +490,21 @@ A STEP file can be an assembly: a tree of parts, with a name and a place for eac
 - **The size, Arrange and the plate check** still use the whole part, as if nothing is hidden.
 
 **Current limit:** Kinetica starts the first layer at the lowest point that is still visible. If only parts higher up are left, there is nothing under them, and no support is made.
+
+### Components
+
+**From Dave:** a nested part that was [extracted](Pistachio-Library.md#extracting-nested-parts) can be selected, moved, and hidden or shown on its own. The parts tree shows that it was extracted, with "(Component)" behind its name.
+
+- **What is a component:** every part in the list of extracted parts that still has its file, also if it was extracted earlier or from another workspace. A part that was moved stays a component, also on a computer that does not have the file.
+- **Selecting:** a click on it in the 3D view or in the tree. Clicking the object in the tree selects all of it. Once everything in an object is extracted, that is the only way to select the whole object.
+- **Moving** works as for any part, with the handles or by typing the location, and can be undone. Components and other parts inside it move with it. Moving the object moves all its components.
+- **It stays on the plate of its object.** Dragged over another plate, it is only beside its own. Moving the object does change the plate. **Proposed:** give a component a plate of its own.
+- **It keeps its height** in the object, so a part from the top of an assembly stays in the air. **Proposed:** a command that puts it on the plate.
+- **Slicing** uses the new places. **Arrange** keeps the components where they are in the object, and makes room for them.
+- **The extracted file does not change.** Its place in the list is still the one from the source model.
+- **State:** `ModelInstance::movedParts` has how far each one was moved in X and Y. In the workspace file it is `"movedParts"`, and only there if something was moved.
+- **In the code:** `meshPieces()` in `domain/MeshPieces.h` splits an object into its components and the rest. The 3D views, both slicing engines and arrange use it. The id of a component is the one of its object with the number of the part, from `componentId()`. `ports::IPartFileCache::extractedParts()` says which parts were extracted.
+- **Speed:** each component is drawn on its own. 2,000 of them took 13 ms more per frame in a test without a graphics card.
 
 ## Command line
 

@@ -1,6 +1,7 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/PartsPanel.h"
 
 #include "adapters/loaders/PartMeshLoader.h"
+#include "domain/MeshPieces.h"
 #include "domain/PlateFit.h"
 
 #include <imgui.h>
@@ -380,7 +381,7 @@ const domain::v1::ModelInstance* PartsPanel::renderPlateParts(const domain::v1::
         ImGui::PushStyleColor(ImGuiCol_Text,
             ImGui::GetStyleColorVec4(isShown ? ImGuiCol_Text : ImGuiCol_TextDisabled));
         if (ImGui::Selectable(partLabel.c_str(), selection.isSelected(instance->id)))
-            selectPart(project, plate, *instance);
+            selectPart(project, plate, instance->id);
         ImGui::PopStyleColor();
         if (mesh && !mesh->parts.empty()) renderExtractMenu(*instance, *mesh, ports::IPartFileCache::k_wholeObject);
 
@@ -393,20 +394,21 @@ const domain::v1::ModelInstance* PartsPanel::renderPlateParts(const domain::v1::
     return toggled;
 }
 
-void PartsPanel::selectPart(const domain::v1::Project& project, const domain::v1::BuildPlate& plate,
-    const domain::v1::ModelInstance& instance)
+void PartsPanel::selectPart(const domain::v1::Project& project, const domain::v1::BuildPlate& plate, const std::string& id)
 {
     goToPlate(project, plate);
 
     auto& selection = m_ctx.navigation().selection();
-    if (ImGui::GetIO().KeyCtrl) selection.toggle(instance.id);
-    else                        selection.select(instance.id, false);
+    if (ImGui::GetIO().KeyCtrl) selection.toggle(id);
+    else                        selection.select(id, false);
 }
 
 void PartsPanel::renderNestedParts(const domain::v1::Project& project, const domain::v1::BuildPlate& plate,
     const domain::v1::ModelInstance& instance, const domain::v1::Mesh& mesh, const std::vector<bool>* finds,
     int first, int end, bool isShown)
 {
+    const auto extracted = m_ctx.partFiles()->extractedParts(instance.modelHash);
+    const auto& selection = m_ctx.navigation().selection();
     const float indent = ImGui::GetStyle().IndentSpacing;
     ImGui::Indent(indent);
     for (int i = first; i < end; i += mesh.parts[i].nested + 1)
@@ -428,11 +430,14 @@ void PartsPanel::renderNestedParts(const domain::v1::Project& project, const dom
                 { m_actions.setNestedPartVisible(id, i, !isVisible); };
         ImGui::SameLine();
 
-        // It moves with the whole part, so that is what gets selected.
+        // Any other part moves with the whole object, so that is what gets selected.
+        const bool isComponent = extracted->count(i) > 0 || instance.movedParts.count(i) > 0;
+        const std::string id = isComponent ? domain::v1::componentId(instance.id, i) : instance.id;
+        const std::string label = part.name + (isComponent ? " (Component)###part" : "###part");
         const bool isPartShown = isShown && isVisible;
         ImGui::PushStyleColor(ImGuiCol_Text,
             ImGui::GetStyleColorVec4(isPartShown ? ImGuiCol_Text : ImGuiCol_TextDisabled));
-        if (ImGui::Selectable((part.name + "###part").c_str(), false)) selectPart(project, plate, instance);
+        if (ImGui::Selectable(label.c_str(), isComponent && selection.isSelected(id))) selectPart(project, plate, id);
         ImGui::PopStyleColor();
         renderExtractMenu(instance, mesh, i);
 
@@ -456,9 +461,9 @@ void PartsPanel::renderExtractMenu(const domain::v1::ModelInstance& instance, co
             };
         const bool isWhole = nestedPart == ports::IPartFileCache::k_wholeObject;
         if (isWhole || mesh.parts[nestedPart].nested > 0)
-            item("Extract the parts in it", "Save each of them as a file of its own in the file cache", ports::ExtractAs::SeparateFiles);
+            item("Extract the parts in it", "Save each of them as a file of its own in the file cache.\nThen each can be selected and moved as a component", ports::ExtractAs::SeparateFiles);
         if (!isWhole)
-            item("Extract this part", "Save it with everything in it as one file in the file cache", ports::ExtractAs::OneFile);
+            item("Extract this part", "Save it with everything in it as one file in the file cache.\nThen it can be selected and moved as a component", ports::ExtractAs::OneFile);
         ImGui::EndPopup();
     }
     ImGui::PopStyleVar(2);
@@ -676,15 +681,25 @@ void PartsPanel::renderPartProperties(const std::string& instanceId)
     for (const ports::PartMove& move : m_views.dragMoves())
         if (move.instanceId == instanceId) dragged = move;
 
-    const auto [part, plate] = findPart(*m_ctx.workspace, instanceId);
-    if (!part)
+    const auto [objectId, component] = domain::v1::splitComponentId(instanceId);
+    const auto [part, plate] = findPart(*m_ctx.workspace, objectId);
+    const auto model = part ? m_ctx.modelCache->getModel(part->modelHash) : nullptr;
+    if (!part || (component >= 0 && (!model || !model->mesh || component >= static_cast<int>(model->mesh->parts.size()))))
     {
         ImGui::TextDisabled("Selection no longer valid.");
         return;
     }
 
-    sectionHeader("Part Properties");
-    renderPartName(*part);
+    sectionHeader(component < 0 ? "Part Properties" : "Component Properties");
+    if (component < 0)
+    {
+        renderPartName(*part);
+    }
+    else   // its name is from the file
+    {
+        readOnlyRow("Name", model->mesh->parts[component].name);
+        readOnlyRow("In", part->name);
+    }
 
     ImGui::Spacing();
     ImGui::Separator();
@@ -694,10 +709,10 @@ void PartsPanel::renderPartProperties(const std::string& instanceId)
     if (shownPlate)
         readOnlyRow("Plate", shownPlate->name.empty() ? std::string("Build Plate") : shownPlate->name);
 
-    glm::vec3 position = part->transform.position;
+    glm::vec3 position = partPosition(*part, component);
     if (dragged) position = glm::vec3(dragged->position, position.z);
 
-    const auto bounds = partBounds(*part, position);
+    const auto bounds = partBounds(*part, component, position);
     if (!bounds)
     {
         ImGui::TextDisabled("The model of this part was not found.");
@@ -762,17 +777,19 @@ void PartsPanel::finishPlacing()
     if (!m_placing || m_placing->isTyping) return;
 
     const Placing placing = *std::exchange(m_placing, std::nullopt);
-    const auto [part, plate] = findPart(*m_ctx.workspace, placing.instanceId);
+    const auto [objectId, component] = domain::v1::splitComponentId(placing.instanceId);
+    const auto [part, plate] = findPart(*m_ctx.workspace, objectId);
     if (!part || !std::isfinite(placing.center)) return;
-    const auto bounds = partBounds(*part, part->transform.position);
+    const glm::vec3 now = partPosition(*part, component);
+    const auto bounds = partBounds(*part, component, now);
     if (!bounds) return;
 
     const float distance = std::clamp(placing.center, -furthest, furthest) - bounds->center()[placing.axis];
     if (std::fabs(distance) < smallestMove) return;
 
-    glm::vec2 position(part->transform.position);
+    glm::vec2 position(now);
     position[placing.axis] += distance;
-    m_actions.placePart({ part->id, plate->Id, position });
+    m_actions.placePart({ placing.instanceId, plate->Id, position });
 }
 
 void PartsPanel::finishRename()
@@ -785,21 +802,36 @@ void PartsPanel::finishRename()
         m_actions.renamePart(rename.instanceId, rename.name);
 }
 
+glm::vec3 PartsPanel::partPosition(const domain::v1::ModelInstance& instance, int component) const
+{
+    glm::vec3 position = instance.transform.position;
+    const auto model = m_ctx.modelCache->getModel(instance.modelHash);
+    if (!model || !model->mesh) return position;
+
+    const auto& parts = model->mesh->parts;
+    for (int i = component; i >= 0 && i < static_cast<int>(parts.size()); i = parts[i].parent)
+        if (const auto moved = instance.movedParts.find(i); moved != instance.movedParts.end())
+            position += glm::vec3(moved->second, 0.0f);
+    return position;
+}
+
 // Empty if the part has no mesh, because its file was not found.
 std::optional<domain::v1::BoundingBox> PartsPanel::partBounds(const domain::v1::ModelInstance& instance,
-    const glm::vec3& position)
+    int component, const glm::vec3& position)
 {
     const auto model = m_ctx.modelCache->getModel(instance.modelHash);
     if (!model || !model->mesh) return std::nullopt;
 
     const Transform& transform = instance.transform;
     if (m_measured.mesh.lock() != model->mesh || m_measured.rotation != transform.rotation
-        || m_measured.scale != transform.scale)
+        || m_measured.scale != transform.scale || m_measured.component != component
+        || m_measured.movedParts != instance.movedParts)
     {
         Transform atOrigin = transform;
-        atOrigin.position = glm::vec3(0.0f);
-        m_measured = { model->mesh, transform.rotation, transform.scale,
-            domain::v1::boundsOnPlate(*model->mesh, atOrigin) };
+        atOrigin.position = transform.position - partPosition(instance, component);
+        m_measured = { model->mesh, transform.rotation, transform.scale, component, instance.movedParts,
+            component < 0 && instance.movedParts.empty() ? domain::v1::boundsOnPlate(*model->mesh, atOrigin)
+                : domain::v1::boundsWithMoved(*model->mesh, instance.movedParts, component, atOrigin) };
     }
 
     domain::v1::BoundingBox bounds = m_measured.bounds;

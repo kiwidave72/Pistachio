@@ -9,6 +9,7 @@
 #include <glad/glad.h>
 #include <glm/glm.hpp>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 
@@ -25,6 +26,12 @@ public:
     // Of the parts nested in it, see ModelInstance. Not drawn, and raycasts go
     // through them.
     std::set<int> hiddenParts;
+
+    // If set, this is only that nested part of the mesh.
+    int nestedPart = -1;
+    // Around what is left of the mesh, or else the box of the whole mesh is used.
+    std::optional<domain::v1::BoundingBox> ownBounds;
+    const domain::v1::BoundingBox& bounds() const { return ownBounds ? *ownBounds : model->mesh->bounds; }
 
     RenderModel() = default;
     ~RenderModel() override = default;
