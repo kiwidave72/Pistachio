@@ -73,12 +73,12 @@ namespace {
 
 }
 
-glm::vec3 AssemblyGLRender::fileColor(int file)
+glm::vec3 AssemblyGLRender::fileColor(int color)
 {
     static const glm::vec3 k_printer(0.62f, 0.64f, 0.68f);
     static const glm::vec3 k_added[] = {
         { 0.27f, 0.62f, 0.95f }, { 0.45f, 0.80f, 0.42f }, { 0.80f, 0.50f, 0.90f }, { 0.30f, 0.80f, 0.80f } };
-    return file <= 0 ? k_printer : k_added[(file - 1) % 4];
+    return color <= 0 ? k_printer : k_added[(color - 1) % 4];
 }
 
 glm::mat4 AssemblyGLRender::toWorld(const Assembly& assembly, int file)
@@ -220,7 +220,7 @@ void AssemblyGLRender::drawFile(const Assembly& assembly, int file) const
 {
     const auto& shown = assembly.files[file];
     glUniformMatrix4fv(glGetUniformLocation(m_shader, "uModel"), 1, GL_FALSE, glm::value_ptr(toWorld(assembly, file)));
-    glUniform3fv(glGetUniformLocation(m_shader, "uBaseColor"), 1, glm::value_ptr(fileColor(file)));
+    glUniform3fv(glGetUniformLocation(m_shader, "uBaseColor"), 1, glm::value_ptr(fileColor(shown.color)));
     glUniform1f(glGetUniformLocation(m_shader, "uMeshColors"), m_cadColors && m_buffers[file]->hasColors() ? 1.0f : 0.0f);
     m_buffers[file]->draw(domain::v1::visibleRanges(*shown.mesh, shown.hiddenParts));
 }
@@ -339,7 +339,22 @@ BoundingBox AssemblyGLRender::boundsOf(const Assembly& assembly, int file, const
 BoundingBox AssemblyGLRender::wholeBounds() const
 {
     const Assembly* assembly = m_source();
-    return assembly && !assembly->files.empty() ? boundsOf(*assembly, 0) : BoundingBox{};
+    if (!assembly || assembly->files.empty()) return {};
+    BoundingBox box = boundsOf(*assembly, 0);
+    for (int i = 1; i < static_cast<int>(assembly->files.size()); ++i)
+    {
+        // Files can have other things in them that are not shown, so not their boxes.
+        const auto& file = assembly->files[i];
+        if (file.mod < 0 || file.isOfToolhead) continue;
+        std::vector<int> parts;
+        for (int part = 0; part < static_cast<int>(file.mesh->parts.size()); ++part)
+            if (file.mesh->parts[part].nested == 0 && !file.hiddenParts.count(part)) parts.push_back(part);
+        if (file.mesh->parts.size() > 0 && parts.empty()) continue;
+        const BoundingBox added = boundsOf(*assembly, i, file.mesh->parts.empty() ? nullptr : &parts);
+        box.min = glm::min(box.min, added.min);
+        box.max = glm::max(box.max, added.max);
+    }
+    return box;
 }
 
 BoundingBox AssemblyGLRender::toolheadBounds() const
@@ -353,12 +368,15 @@ BoundingBox AssemblyGLRender::toolheadBounds() const
     // Files of toolheads can have a rail or a piece of the frame in them.
     const glm::vec3 margin(knowsReplaced ? k_biggerThanReplaced : 0.0f);
     m_toolheadBounds = around;
+    int files = 0;
     for (int i = 1; i < static_cast<int>(assembly->files.size()); ++i)
     {
+        if (!assembly->files[i].isOfToolhead) continue;
+        ++files;
         const BoundingBox box = boundsOf(*assembly, i);
         const glm::vec3 min = glm::max(box.min, around.min - margin), max = glm::min(box.max, around.max + margin);
-        m_toolheadBounds.min = glm::min(knowsReplaced || i > 1 ? m_toolheadBounds.min : min, min);
-        m_toolheadBounds.max = glm::max(knowsReplaced || i > 1 ? m_toolheadBounds.max : max, max);
+        m_toolheadBounds.min = glm::min(knowsReplaced || files > 1 ? m_toolheadBounds.min : min, min);
+        m_toolheadBounds.max = glm::max(knowsReplaced || files > 1 ? m_toolheadBounds.max : max, max);
     }
     m_toolheadBoundsVersion = assembly->version;
     return m_toolheadBounds;

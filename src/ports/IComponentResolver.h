@@ -60,6 +60,32 @@ namespace ports {
         std::vector<std::string> overlaps;  // parts that may be inside the printer's rail or frame
     };
 
+    // A part, or a few of them, that changes the printer or a toolhead: another skirt,
+    // another extruder mount, a top hat. Any number of them can be used together, as
+    // long as they don't replace the same parts and don't have the same place.
+    struct ComponentMod
+    {
+        std::string file;       // UTF-8
+        std::string kind;       // such as "Skirts", in words for the user
+        std::string part;       // of the file, that told where it goes
+        std::string partBefore; // what that is like, or goes on
+        std::string place;      // for those that go on a whole side of the frame, which one. Or empty
+        std::string toolhead;   // the file of the toolhead that it is for, UTF-8, or empty for the printer
+        bool isOnToolheadNow = false;   // for the toolhead in the printer's file, which others replace
+
+        // From the coordinates of the file to those of the printer's or toolhead's
+        // file. More than one if it is needed more than once.
+        std::vector<glm::dmat4> placements;
+        MateConfidence confidence = MateConfidence::Possible;
+        std::vector<std::string> reasons;
+        std::vector<std::string> doubts;
+
+        std::vector<PartInFile> leftOut;    // of its own file, such as other sizes
+        std::vector<PartInFile> replaced;   // of the printer or toolhead
+        std::vector<PartInFile> moved;      // of the printer, which go somewhere else
+        glm::dvec3 movedBy{ 0.0 };
+    };
+
     struct ComponentResolveResult
     {
         std::string problem;       // why it did not work at all, in words for the user
@@ -69,6 +95,7 @@ namespace ports {
         double lowestNow = 0.0;    // mm, the lowest point of that
 
         std::vector<ComponentCombination> combinations;   // the best first
+        std::vector<ComponentMod> mods;        // for the printer and the toolheads above, by their kind
         std::vector<std::string> unfinished;   // files that fit, with no toolhead for them
         std::vector<std::string> unused;       // files for which nothing was found
         std::vector<std::string> printers;     // whole printers, which were left out

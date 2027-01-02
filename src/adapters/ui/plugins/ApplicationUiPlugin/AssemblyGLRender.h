@@ -39,8 +39,8 @@ public:
     // The innermost part that this ray hits first.
     std::optional<PartId> pick(const glm::vec3& origin, const glm::vec3& direction, const CameraState& camera);
 
-    // The color of a file, unless the colors of the CAD files are shown.
-    static glm::vec3 fileColor(int file);
+    // The color for AssemblyFile::color, unless the colors of the CAD files are shown.
+    static glm::vec3 fileColor(int color);
 
     bool* cadColors() { return &m_cadColors; }
     // Leaves out what is between the camera and the toolhead, such as the door.

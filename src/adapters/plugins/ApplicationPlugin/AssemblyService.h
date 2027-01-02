@@ -33,6 +33,8 @@ public:
     void findToolheads() override;
     void stopFinding() override;
     void show(int combination) override;
+    bool isModAvailable(int mod) const override;
+    void setModShown(int mod, bool isShown) override;
     void setPartVisible(int file, int part, bool visible) override;
     std::string sourceName(const std::string& path) const override;
 
@@ -54,8 +56,19 @@ private:
 
     void readPrinter();
     void find();
-    void load(int combination);
-    void put(int combination);
+    // What to show, by the places in Assembly::found.
+    struct Choice
+    {
+        int combination = ports::Assembly::k_asInFile;
+        std::set<int> mods;
+    };
+    // What was asked for last, also if it is not shown yet.
+    Choice choice() const;
+    bool goesWith(int mod, int combination) const;
+    void want(Choice choice);
+    void load(const Choice& choice);
+    void put(const Choice& choice);
+    void addMod(int mod, const Choice& choice, std::map<int, glm::dvec3>& moved);
 
     ports::IRepositoryService& m_repositories;
     ports::IConfigPort& m_config;
@@ -71,7 +84,8 @@ private:
     std::string m_wantedPrinter;
     bool m_wantsLibrary = false;
     bool m_wantsToolheads = false;
-    std::optional<int> m_wantedCombination;
+    std::optional<Choice> m_wantedChoice;
+    std::optional<Choice> m_loadingChoice;   // whose files are being read
 
     // The files read for this printer, by their path.
     std::map<std::string, std::shared_ptr<domain::v1::Mesh>> m_meshes;

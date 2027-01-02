@@ -11,6 +11,7 @@ How Pistachio finds out which parts belong together, such as a toolhead and the 
 - Example: it sees that the AntHead CAD is a toolhead, and that it should replace the StealthChanger in the Voron 2.4 model. The big hint is the X linear rail and carriage that they share.
 - It finds all possible combinations. When another repository with another toolhead is added, that one is resolved too.
 - The user picks from the results what they would like to see in the assembly.
+- More mods than toolheads: "skirts, tophats, extruders" and others.
 - It does not belong on the build plate. The plate is for preparing prints.
 
 ## The plan in short
@@ -24,7 +25,7 @@ How Pistachio finds out which parts belong together, such as a toolhead and the 
 
 ## What is built
 
-Since 2 January 2027 there is a first version: the service plugin `pistachio_component_resolver` (the name ComponentResolver is **from Dave**), the [assembly view](#in-the-app) that shows what it finds, and a command that prints every combination:
+Since 2 January 2027 there is a first version: the service plugin `pistachio_component_resolver` (the name ComponentResolver is **from Dave**), the [assembly view](#in-the-app) that shows what it finds, and a command that prints every combination and [mod](#mods-skirts-top-hats-extruders):
 
 ```text
 pistachio_cli --resolve <printer.step> [--with <file or folder>]...
@@ -77,12 +78,50 @@ Both take STEP files, and ZIP files with a STEP file in them. Without `--with`, 
 
 **Limits of this version:**
 
-- The whole toolhead has to be in one file. A4T comes as separate parts, so it is not found.
+- For a toolhead, all of it has to be in one file. A4T comes as separate parts, so it is not found.
 - Only the rail block under the toolhead is used, not the other axes.
 - Only screws of about M3 are matched, and M2 for the smallest rails.
 - Variants in a file are not separated, and there are no [descriptions of mods](#what-a-mod-declares). Only the one carriage that is copied is named to leave out.
 - "May be inside the rail or the frame" compares boxes, so it names parts that do not really touch.
+- Mods are only found for the printer itself and for toolheads in the list, and not for what is between them, such as a StealthChanger shuttle.
 - Everything is compared again each time. Only the measuring is saved.
+
+### Mods: skirts, top hats, extruders
+
+**From Dave, 2 January 2027:** "we need to do more mod's like skirts, tophats, extruders". A mod changes some parts of the printer or of a toolhead, and any number of them can be used together. There are two ways to find where one goes. Both use shapes only, and no name of a mod is in the code.
+
+**1. It looks like the part that it replaces.** Most mods are a changed copy of the original part. So the part is turned in the 24 ways that keep its axes straight, and moved to where most of its flat sides are on those of the other part.
+
+- The score is the part of the flat area that both have in the same place, and a little more for each hole in the same place. Parts that have nothing to do with each other got 0.67 at most, real ones 0.75 or more. From 1.05 it is **certain**, and from 0.9 **likely**.
+- Only parts of about the same size are compared. Screws, rails, beams, motors, fans, and everything below 800 mm3 never count, because every project has them.
+- The other parts in the file come along. In a file with loose parts, each one gets its own place.
+- A file of a printer can have several sizes of a part in the same place, such as its skirts. All of them are replaced. If the new part then touches something that stays, it is **possible** and the reason is given: it can be for another size.
+
+**2. It fits on a whole side of the frame.** The frame is found by its straight beams.
+
+- **Top hats:** two ends cut at 45 degrees, just as far apart as the frame is long, and screw holes over the middle of the beams. One side is used four times. The top panel, with its clips, moves up and lies on top.
+- **Front:** a ring that is just as wide and high as the front of the frame. The doors move forward by its thickness.
+- A file often has a ring or a side for each size of printer. Only the one that fits within 1 mm is used, so the size is found too.
+
+**Result on the 388 files of the library above,** in the same 10 seconds:
+
+| Goes on | Found |
+| --- | --- |
+| Voron 2.4 | The Tophat in the 250 size. Both DoorBuffers, for the stock doors and for Clicky-Clack. StealthChanger's front skirt, two side skirts and two fan panels of the Vorlong, which are marked as maybe another size |
+| Its Stealthburner | Two front covers |
+| AntHead (`v105`) | 64 mods: bodies for other bearings and logos, ducts, hot end mounts, a WristWatch extruder with a filament cutter, a probe mount, toolhead board mounts |
+| Xol | 35 mods: 24 hot end mounts, 8 extruder mounts, toolhead board mounts, a carriage |
+| Trident, as another printer | The Tophat, two fan panels and two covers for its Stealthburner |
+
+- The Tophat, DoorBuffer, front skirt, an extruder mount on the Xol, and a body and board mount on the AntHead were looked at in the app, and are in the right place. The others were not checked one by one.
+- The Voron file was the example while the rules were written. The Trident was not, and needed one more rule: a file with an open door in it does not say where the rest goes.
+
+**Not found yet:**
+
+- Parts that look different from what they replace, such as StealthChanger's rear skirt, new feet, and filters. Those need their screw holes matched, as is done for toolheads.
+- Mods that are only STL files.
+- Whole new motion parts, such as another gantry.
+- The plates with a logo in the sides of the Tophat.
 
 ## Tested on the real files
 
@@ -318,6 +357,8 @@ When a repository is updated, only mates whose file changed are checked again. I
 - **The printer** is a STEP file, or a ZIP file with one in it. It is picked from a list of all such files in the [library](Pistachio-Library.md), or with **Browse...**. Pistachio remembers it, and opens it again the next time that the assembly view is opened.
 - **The list of combinations** (**from Dave**) fills by itself once the printer is open, with everything in the library that fits. It has one line for each way to connect, under the name of the toolhead's repository. Clicking a line shows that toolhead on the printer, in place of the one before. The first line brings back the toolhead from the printer's own file.
 - **The line that is shown** also gives the files that it is made of, the reasons and doubts, how much higher or lower the nozzle is than the toolhead in the printer's file, and which parts may touch the rail or frame.
+- **Mods for the printer** and **Mods for this toolhead** are lists with tickboxes, by kind: skirts, top hats, doors and panels, extruders, hot end mounts and more. Any number can be shown at the same time. Ticking one takes off another that is in the same place. Those for the printer stay when another toolhead is picked, and a mod for a toolhead is only listed with that toolhead.
+- A ticked mod says what it is in place of, and why it should fit. Ticking one for the printer also switches off **Look inside**, which would leave out the front skirts and the doors.
 - **Comes off the printer** lists the parts that the new toolhead replaces. They are hidden, and a tickbox shows each of them again.
 - **Fits, but its toolhead is missing** lists files such as a StealthChanger backplate for a toolhead that is not in the library. **Look again** is for after a repository was added.
 - **Look inside** leaves out everything between the camera and the toolhead, such as the door. **Colors from the CAD files** can be switched off, and then every file has one color of its own.
@@ -333,18 +374,19 @@ The first time takes minutes for the printer, because a whole printer has to be 
 - **Compare:** two combinations on top of each other, or next to each other.
 - **Accept**, **Pick the faces myself** and **Reject**. Picking by hand uses the same connectors and is the way out when the resolver is wrong.
 - **To the plate:** the printed parts of an accepted mod can be sent to a build plate. There they are normal parts again, laid flat, and their place in the assembly is not used.
-- **Saving** what is shown, see [What is saved](#what-is-saved). Only the printer is remembered now, not the toolhead or the hidden parts.
+- **Saving** what is shown, see [What is saved](#what-is-saved). Only the printer is remembered now, not the toolhead, the mods or the hidden parts.
 
 ## In the code
 
 | Part | What it does |
 | --- | --- |
 | `domain::v1::Connector`, `Mate`, `Assembly` | Plain data, without OpenCASCADE types |
-| `ports::IComponentResolver` | **Built.** Takes the printer and the files, returns every combination with level, reasons and transform. Changes nothing |
+| `ports::IComponentResolver` | **Built.** Takes the printer and the files, returns every combination and mod with level, reasons and transform. Changes nothing |
 | Mate index | The groups, connectors and mates that were found, saved next to the library, so that only new files are compared |
 | `ports::IComponentFeatureReader` | **Built.** Holes, pins, flat faces and shape of each nested part. `pistachio_step` fills it from true faces, and another source could do it from triangles |
 | `pistachio_component_resolver` | **Built.** Service plugin with the resolver, so that it also runs from `pistachio_cli` and in tests |
 | `resolver::isWholePrinter()` | **Built**, in the resolver plugin. Tells a printer from a toolhead by the names in its file |
+| `resolver::findMods()`, `lookAlikes()`, `mountOnTop()`, `mountsOnFront()` | **Built**, in the resolver plugin. The [two ways](#mods-skirts-top-hats-extruders) to find a mod |
 | `ports::IAssemblyService` | **Built**, in `pistachio_application`. Reads the files in the background, asks the resolver, and has what is shown: the meshes, where they are, and what is hidden |
 | `AssemblyPanel`, `AssemblyGLRender` | **Built**, in `pistachio_application_ui`. The panel and the 3D picture |
 | `adapters::StepArchive` | **Built**, in the core. Finds STEP files in a folder, also in ZIP files, and unpacks them |

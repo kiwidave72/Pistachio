@@ -2,6 +2,8 @@
 
 #include "adapters/loaders/StepArchive.h"
 #include "adapters/plugins/ComponentResolverPlugin/Mating.h"
+#include "adapters/plugins/ComponentResolverPlugin/Mods.h"
+#include "adapters/plugins/ComponentResolverPlugin/PartPlaces.h"
 #include "ports/IComponentFeatureReader.h"
 
 #include <algorithm>
@@ -26,44 +28,6 @@ namespace {
 
     constexpr size_t k_longestChain = 4;     // files between the rail and the toolhead, with the toolhead
     constexpr double k_overlap = 1.0;        // mm, less is two parts that touch
-
-    struct Box
-    {
-        glm::dvec3 min{ std::numeric_limits<double>::max() };
-        glm::dvec3 max{ std::numeric_limits<double>::lowest() };
-
-        void add(const Box& other)
-        {
-            min = glm::min(min, other.min);
-            max = glm::max(max, other.max);
-        }
-    };
-
-    Box boxOf(const ComponentFile& file, const ComponentPart& part, const glm::dmat4& placement = glm::dmat4(1.0))
-    {
-        const PartShape& shape = file.shapes[part.shape];
-        Box box;
-        for (int corner = 0; corner < 8; ++corner)
-        {
-            const glm::dvec3 point(placement * part.placement * glm::dvec4(corner & 1 ? shape.max.x : shape.min.x,
-                corner & 2 ? shape.max.y : shape.min.y, corner & 4 ? shape.max.z : shape.min.z, 1.0));
-            box.add({ point, point });
-        }
-        return box;
-    }
-
-    bool isIn(const ComponentFile& file, int part, int assembly)
-    {
-        for (; part >= 0; part = file.parts[part].parent)
-            if (part == assembly) return true;
-        return false;
-    }
-
-    ports::PartInFile inFile(const ComponentFile& file, int part)
-    {
-        const int parent = file.parts[part].parent;
-        return { file.parts[part].name, parent >= 0 ? file.parts[parent].name : std::string(), file.parts[part].placement };
-    }
 
     // The nozzle itself, not its mount or its light.
     bool isNozzle(const ComponentFile& file, const ComponentPart& part)
@@ -501,6 +465,19 @@ ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath
     Search search(printer, components, slot, boxes, isToolheadInFront);
     search.run();
 
+    if (!goOn(printerPath)) return result;
+    std::vector<ModTarget> targets{ { &printer, "", replaced } };
+    std::vector<const Component*> others;
+    for (int i = 0; i < static_cast<int>(components.size()); ++i)
+    {
+        // The parts of a toolhead belong together, and it is in the list already.
+        if (!search.toToolhead.count(i)) others.push_back(&components[i]);
+        else if (components[i].isToolhead) targets.push_back({ &components[i], components[i].file.path, {} });
+    }
+    result.mods = findMods(targets, others);
+    std::set<std::string> modFiles;
+    for (const auto& mod : result.mods) modFiles.insert(mod.file);
+
     for (auto& [chain, combination] : search.found) result.combinations.push_back(std::move(combination));
     std::stable_sort(result.combinations.begin(), result.combinations.end(), [](const ComponentCombination& a, const ComponentCombination& b)
         {
@@ -509,7 +486,7 @@ ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath
         });
     for (int i = 0; i < static_cast<int>(components.size()); ++i)
     {
-        if (search.toToolhead.count(i)) continue;
+        if (search.toToolhead.count(i) || modFiles.count(components[i].file.path)) continue;
         (search.reached.count(i) ? result.unfinished : result.unused).push_back(components[i].file.path);
     }
     return result;

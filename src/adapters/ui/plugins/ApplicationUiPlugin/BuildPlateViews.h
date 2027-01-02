@@ -8,6 +8,7 @@
 
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -143,6 +144,7 @@ private:
     AssemblyFocus m_assemblyFocus = AssemblyFocus::Printer;
     std::string m_shownPrinter;           // that the camera was zoomed to
     int m_shownCombination = ports::Assembly::k_asInFile;
+    std::set<std::string> m_shownMods;    // on the printer, by their names
     std::optional<CameraState> m_assemblyCamera;   // while another view is shown
 
     // True while multi_plate_scene is fading itself out ahead of an

@@ -10,8 +10,8 @@
 #include <optional>
 #include <string>
 
-// On the left of the assembly view: which printer it is, and the toolheads that fit
-// on it. Clicking one shows it.
+// On the left of the assembly view: which printer it is, and the toolheads and mods
+// that fit on it. Clicking one shows it.
 class AssemblyPanel
 {
 public:
@@ -35,6 +35,8 @@ private:
     void renderSources(const ports::Assembly& assembly);
     void renderCombinations(const ports::Assembly& assembly);
     void renderCombination(const ports::Assembly& assembly, int index);
+    void renderMods(const ports::Assembly& assembly);
+    void renderMod(const ports::Assembly& assembly, int index);
     void renderDetails(const ports::Assembly& assembly);
     void renderReplaced(const ports::Assembly& assembly);
     void renderOthers(const ports::Assembly& assembly);
