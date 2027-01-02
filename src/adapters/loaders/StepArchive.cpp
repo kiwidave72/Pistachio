@@ -31,14 +31,13 @@ namespace {
             m_isOpen = mz_zip_reader_init_file(&m_zip, path.u8string().c_str(), 0);
             if (!m_isOpen) return;
 
-            mz_uint64 size = 0;
             for (mz_uint i = 0; i < mz_zip_reader_get_num_files(&m_zip); ++i)
             {
                 mz_zip_archive_file_stat entry;
                 if (!mz_zip_reader_file_stat(&m_zip, i, &entry) || entry.m_is_directory) continue;
-                if (!adapters::isStepFile(fs::u8path(entry.m_filename)) || entry.m_uncomp_size <= size) continue;
+                if (!adapters::isStepFile(fs::u8path(entry.m_filename)) || entry.m_uncomp_size <= m_size) continue;
                 m_biggestStep = static_cast<int>(i);
-                size = entry.m_uncomp_size;
+                m_size = entry.m_uncomp_size;
             }
         }
         ~Archive() { if (m_isOpen) mz_zip_reader_end(&m_zip); }
@@ -47,6 +46,7 @@ namespace {
 
         bool isOpen() const { return m_isOpen; }
         bool hasStep() const { return m_biggestStep >= 0; }
+        std::uintmax_t stepSize() const { return m_size; }
         bool saveStep(const fs::path& file)
         {
             return mz_zip_reader_extract_to_file(&m_zip, static_cast<mz_uint>(m_biggestStep), file.u8string().c_str(), 0);
@@ -56,6 +56,7 @@ namespace {
         mz_zip_archive m_zip{};
         bool m_isOpen = false;
         int m_biggestStep = -1;
+        mz_uint64 m_size = 0;   // unpacked
     };
 
 }
@@ -82,6 +83,14 @@ std::string adapters::unpackStep(const fs::path& archive, TemporaryFile& unpacke
     // The name in the archive is not used, so that it can't be written anywhere else.
     unpacked.path = fs::temp_directory_path() / ("pistachio-" + randomName() + ".step");
     return zip.saveStep(unpacked.path) ? std::string() : "the STEP file in it can't be unpacked, it is damaged or the disk is full";
+}
+
+std::uintmax_t adapters::stepSize(const fs::path& path)
+{
+    if (isZipFile(path)) return Archive(path).stepSize();
+    std::error_code error;
+    const std::uintmax_t size = fs::file_size(path, error);
+    return error ? 0 : size;
 }
 
 std::vector<fs::path> adapters::findStepFiles(const fs::path& folder)

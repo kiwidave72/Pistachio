@@ -17,8 +17,13 @@
 #include <gp_Trsf.hxx>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <exception>
+#include <mutex>
+#include <thread>
 #include <unordered_map>
+#include <vector>
 
 using domain::v1::ComponentFile;
 using domain::v1::FlatFace;
@@ -166,17 +171,48 @@ namespace {
             }
         }
 
+        // After everything was added. Takes as long as reading the file, so this is
+        // done on several threads. They only look at the shapes.
+        void describeShapes()
+        {
+            m_file.shapes.resize(m_found.size());
+            std::atomic<size_t> next{ 0 };
+            std::mutex mutex;
+            std::exception_ptr problem;
+            const auto work = [&]()
+                {
+                    try
+                    {
+                        for (size_t i = next++; i < m_found.size(); i = next++) m_file.shapes[i] = describe(m_found[i]);
+                    }
+                    catch (...)
+                    {
+                        std::lock_guard<std::mutex> lock(mutex);
+                        problem = std::current_exception();
+                        next = m_found.size();
+                    }
+                };
+            // One is left for the window.
+            const size_t count = std::min<size_t>({ std::max(std::thread::hardware_concurrency(), 2u) - 1, 8, m_found.size() });
+            std::vector<std::thread> threads;
+            for (size_t i = 1; i < count; ++i) threads.emplace_back(work);
+            work();
+            for (std::thread& thread : threads) thread.join();
+            if (problem) std::rethrow_exception(problem);
+        }
+
     private:
         int shapeOf(const TopoDS_Shape& shape)
         {
             if (shape.IsNull()) return -1;
-            const auto [known, isNew] = m_shapes.emplace(shape.TShape().get(), static_cast<int>(m_file.shapes.size()));
-            if (isNew) m_file.shapes.push_back(describe(shape));
+            const auto [known, isNew] = m_shapes.emplace(shape.TShape().get(), static_cast<int>(m_found.size()));
+            if (isNew) m_found.push_back(shape);
             return known->second;
         }
 
         ComponentFile& m_file;
         std::unordered_map<const void*, int> m_shapes;
+        std::vector<TopoDS_Shape> m_found;   // as in m_file.shapes
     };
 
 }
@@ -188,5 +224,6 @@ std::string step::readFeatures(const std::string& path, ComponentFile& file)
 
     FeatureCollector collector(file);
     for (const TDF_Label& root : source.roots) collector.add(root, nameOf(root), TopLoc_Location(), -1);
+    collector.describeShapes();
     return file.shapes.empty() ? "there is no solid model in this STEP file" : std::string();
 }

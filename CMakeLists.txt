@@ -816,6 +816,7 @@ add_library(pistachio_component_resolver SHARED
     src/adapters/plugins/ComponentResolverPlugin/Connectors.cpp
     src/adapters/plugins/ComponentResolverPlugin/FeatureStore.cpp
     src/adapters/plugins/ComponentResolverPlugin/Mating.cpp
+    src/adapters/plugins/ComponentResolverPlugin/WholePrinter.cpp
 )
 
 target_include_directories(pistachio_component_resolver PRIVATE

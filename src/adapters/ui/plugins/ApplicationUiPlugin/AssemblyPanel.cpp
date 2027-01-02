@@ -53,6 +53,13 @@ namespace {
         ImGui::PopTextWrapPos();
     }
 
+    void wrappedDisabled(const std::string& text)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        wrapped(text);
+        ImGui::PopStyleColor();
+    }
+
     void colored(const ImVec4& color, const std::string& text)
     {
         ImGui::PushStyleColor(ImGuiCol_Text, color);
@@ -100,6 +107,7 @@ void AssemblyPanel::render(ImVec2 topLeft, float maxWidth, float height)
     else
     {
         renderPrinter(assembly);
+        renderSources(assembly);
         renderWork(assembly);
         if (assembly.hasFound) renderCombinations(assembly);
     }
@@ -173,6 +181,31 @@ void AssemblyPanel::renderPrinter(const Assembly& assembly)
     ImGui::Checkbox("Colors from the CAD files", m_views.assemblyScene()->cadColors());
 }
 
+// Which repositories to look for toolheads in.
+void AssemblyPanel::renderSources(const Assembly& assembly)
+{
+    if (assembly.sources.empty()) return;
+    const auto included = std::count_if(assembly.sources.begin(), assembly.sources.end(), [](const auto& source) { return source.isIncluded; });
+    ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+    if (!ImGui::TreeNode("##sources", "Look in (%d of %d)", (int)included, (int)assembly.sources.size())) return;
+
+    std::string changed;
+    for (const auto& source : assembly.sources)
+    {
+        ImGui::PushID(source.id.c_str());
+        bool isIncluded = source.isIncluded;
+        if (ImGui::Checkbox(source.name.c_str(), &isIncluded)) changed = source.id;
+        tip("Look for toolheads, and what they go on, in this repository");
+        ImGui::SameLine();
+        ImGui::TextDisabled("%d", source.files);
+        ImGui::PopID();
+    }
+    ImGui::TreePop();
+    if (changed.empty()) return;
+    const auto source = std::find_if(assembly.sources.begin(), assembly.sources.end(), [&](const auto& s) { return s.id == changed; });
+    m_ctx.assembly()->setSourceIncluded(changed, !source->isIncluded);
+}
+
 void AssemblyPanel::renderWork(const Assembly& assembly)
 {
     if (assembly.work == Assembly::Work::None)
@@ -195,7 +228,7 @@ void AssemblyPanel::renderWork(const Assembly& assembly)
     case Assembly::Work::LoadingToolhead: ImGui::TextDisabled("Reading %s%s", file.c_str(), shownDots); break;
     case Assembly::Work::FindingToolheads:
         ImGui::TextDisabled("Finding toolheads that fit%s", shownDots);
-        ImGui::TextDisabled("Takes minutes the first time.");
+        wrappedDisabled("Reads every file of the repositories that are ticked. That can take long the first time.");
         if (ImGui::SmallButton("Stop")) m_ctx.assembly()->stopFinding();
         tip("Stops after the file that it is reading. What was read is kept for next time.");
         break;
@@ -232,7 +265,7 @@ void AssemblyPanel::renderCombinations(const Assembly& assembly)
         for (const int index : indices) renderCombination(assembly, index);
         ImGui::Unindent(10.0f);
     }
-    if (combinations.empty()) wrapped("Nothing in your library fits on this printer.");
+    if (combinations.empty()) wrapped("Nothing in the ticked repositories fits on this printer.");
 
     if (ImGui::SmallButton("Look again")) m_ctx.assembly()->findToolheads();
     tip("After you have added a repository or a folder");
@@ -337,11 +370,12 @@ void AssemblyPanel::renderOthers(const Assembly& assembly)
             ImGui::TreePop();
         };
     const auto& found = assembly.found;
-    if (found.unfinished.empty() && found.unused.empty() && found.problems.empty()) return;
+    if (found.unfinished.empty() && found.unused.empty() && found.printers.empty() && found.problems.empty()) return;
     ImGui::Spacing();
     ImGui::Separator();
     list("##unfinished", "Fits, but its toolhead is missing", found.unfinished, true);
     list("##unused", "Does not fit", found.unused, true);
+    list("##printers", "Whole printers, left out", found.printers, true);
     list("##problems", "Could not be read", found.problems, false);
 }
 

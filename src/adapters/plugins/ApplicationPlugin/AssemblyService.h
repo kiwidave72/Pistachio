@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,7 @@ public:
     void start() override;
     void refreshLibrary() override;
     void openPrinter(const std::string& path) override;
+    void setSourceIncluded(const std::string& id, bool isIncluded) override;
     void findToolheads() override;
     void stopFinding() override;
     void show(int combination) override;
@@ -45,6 +47,10 @@ private:
     void run(Work work, const std::string& label, std::function<void(Job&)> task, std::function<void()> finished);
     // Starts what was asked for while it was busy.
     void continueWithWanted();
+
+    // The innermost repository or folder that this file is in, or null.
+    const ports::RepositoryInfo* sourceOf(const std::string& path) const;
+    std::set<std::string> excludedSources() const;   // ids, from the config
 
     void readPrinter();
     void find();

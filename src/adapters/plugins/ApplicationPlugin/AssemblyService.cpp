@@ -33,6 +33,7 @@ namespace {
 
     constexpr const char* k_namespace = "pistachio.assembly";
     constexpr const char* k_printerKey = "printer";
+    constexpr const char* k_excludedKey = "excludedRepositories";
 
     bool isSamePlace(const glm::dmat4& a, const glm::dmat4& b)
     {
@@ -80,6 +81,13 @@ namespace {
     std::string fileName(const std::string& path)
     {
         return fs::u8path(path).filename().u8string();
+    }
+
+    std::vector<std::string> filesOf(const ComponentCombination& combination)
+    {
+        std::vector<std::string> files;
+        for (const auto& mate : combination.mates) files.push_back(mate.file);
+        return files;
     }
 
     ports::AssemblyFile placed(const std::string& path, const std::shared_ptr<Mesh>& mesh, const glm::dmat4& placement)
@@ -177,6 +185,15 @@ void AssemblyService::refreshLibrary()
         {
             m_assembly.libraryFiles = std::move(*files);
             m_assembly.hasLibraryFiles = true;
+
+            std::map<std::string, int> counts;
+            for (const std::string& file : m_assembly.libraryFiles)
+                if (const auto* source = sourceOf(file)) ++counts[source->repository.id];
+            const std::set<std::string> excluded = excludedSources();
+            m_assembly.sources.clear();
+            for (const auto& info : m_repositories.repositories())
+                if (const auto& repository = info.repository; counts.count(repository.id))
+                    m_assembly.sources.push_back({ repository.id, repository.name, counts[repository.id], excluded.count(repository.id) == 0 });
         });
 }
 
@@ -216,6 +233,33 @@ void AssemblyService::readPrinter()
         });
 }
 
+void AssemblyService::setSourceIncluded(const std::string& id, bool isIncluded)
+{
+    std::set<std::string> excluded = excludedSources();
+    if (isIncluded) excluded.erase(id);
+    else excluded.insert(id);
+    m_config.set(k_namespace, k_excludedKey, std::vector<std::string>(excluded.begin(), excluded.end()));
+    m_config.save();
+    for (auto& source : m_assembly.sources)
+        if (source.id == id) source.isIncluded = isIncluded;
+
+    const bool isFinding = m_assembly.work == Work::FindingToolheads && !m_job->isStopped;
+    if (!isFinding && !m_wantsToolheads && !m_assembly.hasFound) return;
+    if (isFinding) stopFinding();
+    m_wantsToolheads = true;
+    continueWithWanted();
+}
+
+std::set<std::string> AssemblyService::excludedSources() const
+{
+    std::set<std::string> ids;
+    const nlohmann::json saved = m_config.get(k_namespace, k_excludedKey);
+    if (saved.is_array())
+        for (const auto& id : saved)
+            if (id.is_string()) ids.insert(id.get<std::string>());
+    return ids;
+}
+
 void AssemblyService::findToolheads()
 {
     m_wantsLibrary = m_wantsToolheads = true;
@@ -243,8 +287,11 @@ void AssemblyService::find()
 
     std::vector<std::string> files;
     std::error_code ignored;
+    const std::set<std::string> excluded = excludedSources();
     for (const std::string& file : m_assembly.libraryFiles)
     {
+        const auto* source = sourceOf(file);
+        if (source && excluded.count(source->repository.id)) continue;
         const auto path = core::toSystemPath(file);
         if (path && !fs::equivalent(fs::u8path(file), fs::u8path(m_assembly.printer), ignored)) files.push_back(*path);
     }
@@ -252,11 +299,10 @@ void AssemblyService::find()
     auto result = std::make_shared<ports::ComponentResolveResult>();
     run(Work::FindingToolheads, "Finding toolheads that fit", [resolver, printer = *printer, files, result, &taskRunner = m_taskRunner](Job& job)
         {
-            size_t started = 0;
-            *result = resolver->resolve(printer, files, [&](const std::string& file)
+            *result = resolver->resolve(printer, files, [&](const std::string& file, double done)
                 {
                     job.progress->setMessage(fs::path(file).filename().u8string());
-                    job.progress->fraction = static_cast<float>(started++) / static_cast<float>(files.size() + 1);
+                    job.progress->fraction = static_cast<float>(done);
                     return !job.isStopped && !taskRunner.isShuttingDown();
                 });
         },
@@ -268,8 +314,16 @@ void AssemblyService::find()
                 m_assembly.problem = "Can't find toolheads: " + result->problem;
                 return;
             }
-            // Another list, in which the numbers mean something else.
+            // Another list, in which the numbers mean something else. What was shown
+            // stays, if it is in there.
             m_wantedCombination.reset();
+            if (m_assembly.shown >= 0)
+            {
+                const auto before = filesOf(m_assembly.found.combinations[m_assembly.shown]);
+                const auto& now = result->combinations;
+                const auto same = std::find_if(now.begin(), now.end(), [&](const ComponentCombination& c) { return filesOf(c) == before; });
+                if (same != now.end()) m_wantedCombination = static_cast<int>(same - now.begin());
+            }
             m_assembly.found = std::move(*result);
             m_assembly.hasFound = true;
 
@@ -349,15 +403,21 @@ void AssemblyService::setPartVisible(int file, int part, bool visible)
 
 std::string AssemblyService::sourceName(const std::string& path) const
 {
+    const auto* source = sourceOf(path);
+    return source ? source->repository.name : fs::u8path(path).stem().u8string();
+}
+
+const ports::RepositoryInfo* AssemblyService::sourceOf(const std::string& path) const
+{
     const fs::path file = fs::u8path(path);
-    std::string name = file.stem().u8string();
-    size_t longest = 0;   // the innermost one
+    const ports::RepositoryInfo* source = nullptr;
+    size_t longest = 0;
     for (const auto& info : m_repositories.repositories())
     {
         const fs::path relative = file.lexically_relative(fs::u8path(info.repository.folder));
         if (relative.empty() || *relative.begin() == ".." || info.repository.folder.size() <= longest) continue;
         longest = info.repository.folder.size();
-        name = info.repository.name;
+        source = &info;
     }
-    return name;
+    return source;
 }

@@ -1,6 +1,7 @@
 #include "adapters/plugins/ComponentResolverPlugin/FeatureStore.h"
 
 #include "adapters/loaders/StepArchive.h"
+#include "adapters/plugins/ComponentResolverPlugin/WholePrinter.h"
 #include "adapters/scanning/FileHash.h"
 #include "ports/IComponentFeatureReader.h"
 
@@ -88,6 +89,17 @@ namespace {
         return name;
     }
 
+    std::string versionOf(const ports::IComponentFeatureReader& reader)
+    {
+        return std::to_string(k_format) + ", " + reader.featureVersion();
+    }
+
+    // Empty if there is no place for it.
+    fs::path copyOf(const fs::path& folder, const std::string& hash)
+    {
+        return folder.empty() ? fs::path() : folder / (hash + ".json");
+    }
+
 }
 
 fs::path FeatureStore::defaultFolder()
@@ -100,26 +112,25 @@ fs::path FeatureStore::defaultFolder()
     return appData && *appData ? fs::path(appData) / "Pistachio" / "ComponentCache" : fs::path();
 }
 
-std::string FeatureStore::load(const std::string& path, ports::IComponentFeatureReader& reader, ComponentFile& file) const
+FeatureStore::Known FeatureStore::find(const std::string& path, const ports::IComponentFeatureReader& reader, ComponentFile& file) const
 {
     const fs::path source(path);
     const std::string hash = adapters::scanning::hashOfFile(source);
-    if (hash.empty()) return "it can't be opened";
+    if (hash.empty()) return Known::Nothing;   // read() says what is wrong
 
-    const std::string version = std::to_string(k_format) + ", " + reader.featureVersion();
-    const fs::path copy = m_folder.empty() ? fs::path() : m_folder / (hash + ".json");
     std::error_code ignored;
+    const fs::path copy = copyOf(m_folder, hash);
     if (!copy.empty() && fs::exists(copy, ignored))
     {
         try
         {
             std::ifstream saved(copy, std::ios::binary);
             const json j = json::parse(saved);
-            if (j.at("version").get<std::string>() == version)
+            if (j.at("version").get<std::string>() == versionOf(reader))
             {
                 fromJson(j, file);
                 file.path = source.u8string();
-                return {};
+                return resolver::isWholePrinter(file) ? Known::IsPrinter : Known::Features;
             }
         }
         catch (const std::exception& error)
@@ -129,6 +140,29 @@ std::string FeatureStore::load(const std::string& path, ports::IComponentFeature
         file = {};
     }
 
+    // An empty file, so that a big ZIP file is not unpacked every time.
+    const fs::path mark = m_folder.empty() ? fs::path()
+        : m_folder / (hash + ".printer" + std::to_string(resolver::k_wholePrinterVersion));
+    if (!mark.empty() && fs::exists(mark, ignored)) return Known::IsPrinter;
+
+    adapters::TemporaryFile unpacked;
+    if (adapters::isZipFile(source) && !adapters::unpackStep(source, unpacked).empty()) return Known::Nothing;
+    if (!resolver::isWholePrinter(unpacked.path.empty() ? source : unpacked.path)) return Known::Nothing;
+    if (!mark.empty())
+    {
+        fs::create_directories(m_folder, ignored);
+        std::ofstream(mark, std::ios::binary);
+    }
+    return Known::IsPrinter;
+}
+
+std::string FeatureStore::read(const std::string& path, ports::IComponentFeatureReader& reader, ComponentFile& file) const
+{
+    const fs::path source(path);
+    const std::string hash = adapters::scanning::hashOfFile(source);
+    if (hash.empty()) return "it can't be opened";
+
+    file = {};
     adapters::TemporaryFile unpacked;
     if (adapters::isZipFile(source))
     {
@@ -137,12 +171,13 @@ std::string FeatureStore::load(const std::string& path, ports::IComponentFeature
     }
     const std::string problem = reader.readFeatures(unpacked.path.empty() ? path : unpacked.path.string(), file);
     file.path = source.u8string();
+    const fs::path copy = copyOf(m_folder, hash);
     if (!problem.empty() || copy.empty()) return problem;
 
     try
     {
         json j = toJson(file);
-        j["version"] = version;
+        j["version"] = versionOf(reader);
         fs::create_directories(m_folder);
         // Under another name until it is complete, so that nobody finds half a file.
         adapters::TemporaryFile unfinished{ m_folder / (randomName() + ".tmp") };

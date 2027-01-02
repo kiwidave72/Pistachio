@@ -39,6 +39,8 @@ Both take STEP files, and ZIP files with a STEP file in them. Without `--with`, 
 3. Files are joined to the block, and then to each other, up to four in a row, until there is a toolhead. A toolhead is a file with a nozzle or a hot end in it.
 4. A combination is dropped if the hot end is not at the bottom.
 
+**Whole printers are left out**, because they take the longest to read and are not what goes on another printer. A file is one if it has at least 1,000 parts, at least five names with "extrusion" or a size such as 2020, and a bed. Their names are in the text of the STEP file, so this takes about a second. The result lists them. The printer that was chosen is always read. So a toolhead that is only in the file of a whole printer is not found.
+
 | Joined by | Rule |
 | --- | --- |
 | Rail block | The same block is in both files, or four screw holes have its distances, for MGN7 to MGN15, C and H |
@@ -314,7 +316,9 @@ When a repository is updated, only mates whose file changed are checked again. I
 - **Look inside** leaves out everything between the camera and the toolhead, such as the door. **Colors from the CAD files** can be switched off, and then every file has one color of its own.
 - **Clicking a part** in the 3D view selects it, gives its name and what it is in, and can hide it. Dragging turns the printer, also when the drag starts on a part.
 
-The first time takes minutes, because a whole printer has to be read twice: once for its triangles, and once for its holes and pins. Both are kept on disk. **Stop** ends the search after the file that it is reading, and the next search goes on from there.
+- **Look in** has a tickbox for each repository or folder with STEP files in it (**from Dave**), and the number of those files. Pistachio remembers what is not ticked. A change starts the search again, also while it is busy, and what was read is kept.
+
+The first time takes minutes for the printer, because a whole printer has to be read twice: once for its triangles, and once for its holes and pins. Both are kept on disk. **Stop** ends the search after the file that it is reading, and the next search goes on from there. The time that is left is an estimate from the size of the files that are not read yet.
 
 **Proposed, not built:**
 
@@ -333,6 +337,7 @@ The first time takes minutes, because a whole printer has to be read twice: once
 | Mate index | The groups, connectors and mates that were found, saved next to the library, so that only new files are compared |
 | `ports::IComponentFeatureReader` | **Built.** Holes, pins, flat faces and shape of each nested part. `pistachio_step` fills it from true faces, and another source could do it from triangles |
 | `pistachio_component_resolver` | **Built.** Service plugin with the resolver, so that it also runs from `pistachio_cli` and in tests |
+| `resolver::isWholePrinter()` | **Built**, in the resolver plugin. Tells a printer from a toolhead by the names in its file |
 | `ports::IAssemblyService` | **Built**, in `pistachio_application`. Reads the files in the background, asks the resolver, and has what is shown: the meshes, where they are, and what is hidden |
 | `AssemblyPanel`, `AssemblyGLRender` | **Built**, in `pistachio_application_ui`. The panel and the 3D picture |
 | `adapters::StepArchive` | **Built**, in the core. Finds STEP files in a folder, also in ZIP files, and unpacks them |

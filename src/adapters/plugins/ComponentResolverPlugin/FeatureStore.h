@@ -19,9 +19,15 @@ public:
 
     explicit FeatureStore(std::filesystem::path folder = defaultFolder()) : m_folder(std::move(folder)) {}
 
-    // A STEP file, or a ZIP file with one in it. Returns why it did not work, in
-    // words for the user, or an empty text.
-    std::string load(const std::string& path, ports::IComponentFeatureReader& reader, domain::v1::ComponentFile& file) const;
+    enum class Known { Nothing, Features, IsPrinter };
+    // What can be said about a STEP file, or a ZIP file with one in it, without reading
+    // all of it: from its copy, or because it is a whole printer, see WholePrinter.h.
+    // Takes seconds at most.
+    Known find(const std::string& path, const ports::IComponentFeatureReader& reader, domain::v1::ComponentFile& file) const;
+
+    // Reads the file, and saves what was found. Returns why it did not work, in words
+    // for the user, or an empty text.
+    std::string read(const std::string& path, ports::IComponentFeatureReader& reader, domain::v1::ComponentFile& file) const;
 
 private:
     std::filesystem::path m_folder;
