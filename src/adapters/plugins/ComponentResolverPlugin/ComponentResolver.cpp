@@ -1,5 +1,6 @@
 #include "adapters/plugins/ComponentResolverPlugin/ComponentResolver.h"
 
+#include "adapters/plugins/ComponentResolverPlugin/BeamMount.h"
 #include "adapters/loaders/StepArchive.h"
 #include "adapters/plugins/ComponentResolverPlugin/Mating.h"
 #include "adapters/plugins/ComponentResolverPlugin/Mods.h"
@@ -460,6 +461,12 @@ ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath
         if (file.parts[part].shape >= 0) now.add(boxOf(file, file.parts[part]));
     if (!replaced.empty()) result.lowestNow = now.min.z;
 
+    // What goes on a beam and not on a rail is no toolhead, also if it has one in it:
+    // a tool dock.
+    if (const auto frame = findFrame(file))
+        for (Component& component : components)
+            if (component.isToolhead && component.connectors.mounts.empty() && isMadeForBeam(component.file, frame->beam)) component.isToolhead = false;
+
     const std::vector<Box> boxes = obstacles(file, slot, replaced);
     const bool isToolheadInFront = !replaced.empty() && isInFront(*slot.block, (now.min + now.max) * 0.5);
     Search search(printer, components, slot, boxes, isToolheadInFront);
@@ -474,7 +481,9 @@ ComponentResolveResult ComponentResolver::resolve(const std::string& printerPath
         if (!search.toToolhead.count(i)) others.push_back(&components[i]);
         else if (components[i].isToolhead) targets.push_back({ &components[i], components[i].file.path, {} });
     }
-    result.mods = findMods(targets, others);
+    FoundMods mods = findMods(targets, others);
+    result.mods = std::move(mods.mods);
+    result.beams = std::move(mods.beams);
     std::set<std::string> modFiles;
     for (const auto& mod : result.mods) modFiles.insert(mod.file);
 

@@ -566,18 +566,24 @@ void BuildPlateViews::followAssembly()
         && m_assemblyFocus == AssemblyFocus::Printer)
         focusAssembly(AssemblyFocus::Toolhead);
 
-    // Skirts and doors are in front of the toolhead, where looking inside leaves them out.
+    // Skirts and doors are in front of the toolhead, where looking inside leaves them
+    // out. It shows what is screwed to a beam.
     std::set<std::string> mods;
+    bool hasNewOnPrinter = false, hasNewOutside = false;
     for (const int shownMod : assembly.shownMods)
     {
         const auto& mod = assembly.found.mods[shownMod];
-        if (mod.toolhead.empty() && !mod.isOnToolheadNow) mods.insert(mod.file + "\n" + mod.part);
+        if (!mod.toolhead.empty() || mod.isOnToolheadNow) continue;
+        const std::string name = mod.file + "\n" + mod.part;
+        mods.insert(name);
+        if (m_shownMods.count(name)) continue;
+        hasNewOnPrinter = true;
+        hasNewOutside = hasNewOutside || !mod.seat;
     }
-    const bool hasNewOnPrinter = !std::includes(m_shownMods.begin(), m_shownMods.end(), mods.begin(), mods.end());
     m_shownMods = std::move(mods);
-    if (hasNewOnPrinter && (*m_assemblyScene->lookInside() || m_assemblyFocus == AssemblyFocus::Toolhead))
+    if (hasNewOnPrinter && ((hasNewOutside && *m_assemblyScene->lookInside()) || m_assemblyFocus == AssemblyFocus::Toolhead))
     {
-        *m_assemblyScene->lookInside() = false;
+        if (hasNewOutside) *m_assemblyScene->lookInside() = false;
         focusAssembly(AssemblyFocus::Printer);
     }
     if (assembly.files.empty() || assembly.printer == m_shownPrinter) return;

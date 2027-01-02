@@ -1,5 +1,6 @@
 #include "adapters/plugins/ComponentResolverPlugin/Mods.h"
 
+#include "adapters/plugins/ComponentResolverPlugin/BeamMount.h"
 #include "adapters/plugins/ComponentResolverPlugin/FrameMount.h"
 #include "adapters/plugins/ComponentResolverPlugin/PartPlaces.h"
 #include "adapters/plugins/ComponentResolverPlugin/Solid.h"
@@ -32,6 +33,8 @@ namespace {
 
     constexpr const char* k_topHats = "Top hats";
     constexpr const char* k_doors = "Doors and panels";
+    constexpr const char* k_docks = "Tool docks";
+    constexpr const char* k_onBeam = "Screwed to a beam";
 
     // Every printer and toolhead has these, and they are the same for all.
     bool isCommonPart(const std::string& name)
@@ -401,7 +404,7 @@ namespace {
 
 }
 
-std::vector<ComponentMod> resolver::findMods(const std::vector<ModTarget>& targets, const std::vector<const Component*>& files)
+FoundMods resolver::findMods(const std::vector<ModTarget>& targets, const std::vector<const Component*>& files)
 {
     std::vector<Solids> targetSolids(targets.size()), fileSolids(files.size());
     runAll(targets.size(), [&](size_t i) { targetSolids[i] = solidsOf(*targets[i].component); });
@@ -411,6 +414,16 @@ std::vector<ComponentMod> resolver::findMods(const std::vector<ModTarget>& targe
 
     const Component& printer = *targets.front().component;
     const auto frame = findFrame(printer.file);
+    std::vector<ports::FrameBeam> beams;
+    if (frame) beams = findBeams(printer.file, *frame);
+    std::vector<ToolheadName> toolheads;
+    for (const ModTarget& target : targets)
+    {
+        ToolheadName name{ target.toolhead, target.toolhead };
+        if (target.toolhead.empty())
+            for (const int part : target.toolheadNow) name.text += namesOf(printer.file, part);
+        toolheads.push_back(std::move(name));
+    }
     std::vector<std::vector<ComponentMod>> found(files.size());
     runAll(files.size(), [&](size_t i)
         {
@@ -427,6 +440,10 @@ std::vector<ComponentMod> resolver::findMods(const std::vector<ModTarget>& targe
             }
             for (const auto& finder : finders)
                 for (ComponentMod& mod : finder->modsFrom(fileSolids[i])) found[i].push_back(std::move(mod));
+            if (!frame || !found[i].empty()) return;
+            found[i] = mountsOnBeam(*files[i], *frame, beams, toolheads);
+            for (ComponentMod& mod : found[i])
+                mod.kind = lowerCase(std::filesystem::u8path(mod.file).filename().u8string()).find("dock") != std::string::npos ? k_docks : k_onBeam;
         });
 
     std::vector<ComponentMod> mods;
@@ -438,5 +455,5 @@ std::vector<ComponentMod> resolver::findMods(const std::vector<ModTarget>& targe
             if (a.kind != b.kind) return a.kind < b.kind;
             return a.confidence > b.confidence;
         });
-    return mods;
+    return { std::move(mods), std::move(beams) };
 }

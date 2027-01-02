@@ -35,6 +35,8 @@ public:
     void show(int combination) override;
     bool isModAvailable(int mod) const override;
     void setModShown(int mod, bool isShown) override;
+    void setModPlacing(int mod, const ports::BeamPlacing& placing) override;
+    const ports::ComponentVersion* modVersion(int mod) const override { return versionFor(mod, m_assembly.shown); }
     void setPartVisible(int file, int part, bool visible) override;
     std::string sourceName(const std::string& path) const override;
 
@@ -65,6 +67,7 @@ private:
     // What was asked for last, also if it is not shown yet.
     Choice choice() const;
     bool goesWith(int mod, int combination) const;
+    const ports::ComponentVersion* versionFor(int mod, int combination) const;
     void want(Choice choice);
     void load(const Choice& choice);
     void put(const Choice& choice);

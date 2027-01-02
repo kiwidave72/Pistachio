@@ -31,6 +31,7 @@ namespace {
     const glm::vec3 k_selectedColor(1.0f, 0.62f, 0.15f);
     constexpr float k_biggerThanReplaced = 50.0f;  // mm that a new toolhead can stick out more, to each side
     constexpr float k_inFrontOfToolhead = 5.0f;   // mm that stay when looking inside
+    constexpr float k_onFrame = 0.5f;             // mm, panels can be a little into it
 
     GLuint compile(GLenum type, const char* source)
     {
@@ -52,6 +53,11 @@ namespace {
         box.min = isEmpty ? point : glm::min(box.min, point);
         box.max = isEmpty ? point : glm::max(box.max, point);
         isEmpty = false;
+    }
+
+    glm::vec3 forwardOf(const CameraState& camera)
+    {
+        return { -std::cos(camera.pitch) * std::cos(camera.yaw), -std::sin(camera.pitch), -std::cos(camera.pitch) * std::sin(camera.yaw) };
     }
 
     // Distance along the ray, or less than 0 if it misses. Direction does not have
@@ -81,14 +87,19 @@ glm::vec3 AssemblyGLRender::fileColor(int color)
     return color <= 0 ? k_printer : k_added[(color - 1) % 4];
 }
 
-glm::mat4 AssemblyGLRender::toWorld(const Assembly& assembly, int file)
+glm::mat4 AssemblyGLRender::printerToWorld(const Assembly& assembly)
 {
     // The printer is not moved in its file, so this is its box there.
     const auto& printer = assembly.files.front();
     const BoundingBox& box = printer.mesh->bounds;
     const glm::vec3 offset(printer.placement[3]);
     const glm::vec3 origin = offset + glm::vec3(box.center().x, box.center().y, box.min.z);
-    return domain::v1::axisFixMatrix() * glm::translate(glm::mat4(1.0f), -origin) * assembly.files[file].placement;
+    return domain::v1::axisFixMatrix() * glm::translate(glm::mat4(1.0f), -origin);
+}
+
+glm::mat4 AssemblyGLRender::toWorld(const Assembly& assembly, int file)
+{
+    return printerToWorld(assembly) * assembly.files[file].placement;
 }
 
 void AssemblyGLRender::ensureGl()
@@ -209,20 +220,20 @@ void AssemblyGLRender::render(uint32_t width, uint32_t height, const CameraState
         glUniform1f(place("uGridSpacing"), 0.0f);
         glUniform1i(place("uMirrored"), 0);
 
-        for (int i = 0; i < count; ++i) drawFile(*assembly, i);
+        for (int i = 0; i < count; ++i) drawFile(*assembly, i, camera);
         drawSelected(*assembly);
         glDisable(GL_DEPTH_TEST);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void AssemblyGLRender::drawFile(const Assembly& assembly, int file) const
+void AssemblyGLRender::drawFile(const Assembly& assembly, int file, const CameraState& camera) const
 {
     const auto& shown = assembly.files[file];
     glUniformMatrix4fv(glGetUniformLocation(m_shader, "uModel"), 1, GL_FALSE, glm::value_ptr(toWorld(assembly, file)));
     glUniform3fv(glGetUniformLocation(m_shader, "uBaseColor"), 1, glm::value_ptr(fileColor(shown.color)));
     glUniform1f(glGetUniformLocation(m_shader, "uMeshColors"), m_cadColors && m_buffers[file]->hasColors() ? 1.0f : 0.0f);
-    m_buffers[file]->draw(domain::v1::visibleRanges(*shown.mesh, shown.hiddenParts));
+    m_buffers[file]->draw(domain::v1::visibleRanges(*shown.mesh, hiddenParts(assembly, file, camera)));
 }
 
 // Over the same part that is there already, and over others in the same place: a file
@@ -231,8 +242,9 @@ void AssemblyGLRender::drawSelected(const Assembly& assembly) const
 {
     if (!m_selected || m_selected->part < 0) return;
     const auto& file = assembly.files[m_selected->file];
+    const std::set<int> hidden = hiddenParts(assembly, m_selected->file, m_picture.camera);
     for (int part = m_selected->part; part >= 0; part = file.mesh->parts[part].parent)
-        if (file.hiddenParts.count(part)) return;
+        if (hidden.count(part)) return;
 
     glUniformMatrix4fv(glGetUniformLocation(m_shader, "uModel"), 1, GL_FALSE, glm::value_ptr(toWorld(assembly, m_selected->file)));
     glUniform3fv(glGetUniformLocation(m_shader, "uBaseColor"), 1, glm::value_ptr(k_selectedColor));
@@ -240,7 +252,7 @@ void AssemblyGLRender::drawSelected(const Assembly& assembly) const
     glDepthFunc(GL_LEQUAL);
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(-1.0f, -4.0f);
-    m_buffers[m_selected->file]->draw(domain::v1::visibleRanges(*file.mesh, file.hiddenParts, m_selected->part));
+    m_buffers[m_selected->file]->draw(domain::v1::visibleRanges(*file.mesh, hidden, m_selected->part));
     glDisable(GL_POLYGON_OFFSET_FILL);
     glDepthFunc(GL_LESS);
 }
@@ -248,14 +260,64 @@ void AssemblyGLRender::drawSelected(const Assembly& assembly) const
 float AssemblyGLRender::nearPlaneFor(const CameraState& camera) const
 {
     float nearest = (std::max)(0.05f, camera.distance * 0.03f);
-    if (!m_lookInside) return nearest;
+    if (!m_lookInside || showsInsideOfFrame()) return nearest;
 
     const BoundingBox box = toolheadBounds();
-    const glm::vec3 forward(-std::cos(camera.pitch) * std::cos(camera.yaw), -std::sin(camera.pitch),
-        -std::cos(camera.pitch) * std::sin(camera.yaw));
+    const glm::vec3 forward = forwardOf(camera);
     const glm::vec3 eye = camera.target - forward * camera.distance;
     const glm::vec3 half = box.size() * 0.5f;
     return (std::max)(nearest, glm::dot(box.center() - eye, forward) - glm::dot(half, glm::abs(forward)) - k_inFrontOfToolhead);
+}
+
+bool AssemblyGLRender::showsInsideOfFrame() const
+{
+    const Assembly* assembly = m_source();
+    return m_lookInside && assembly && !assembly->files.empty() && !assembly->found.beams.empty()
+        && std::any_of(assembly->shownMods.begin(), assembly->shownMods.end(), [&](int mod) { return assembly->found.mods[mod].seat.has_value(); });
+}
+
+std::set<int> AssemblyGLRender::hiddenParts(const Assembly& assembly, int file, const CameraState& camera) const
+{
+    const auto& shown = assembly.files[file];
+    std::set<int> hidden = shown.hiddenParts;
+    if (shown.color != 0 || !showsInsideOfFrame()) return hidden;
+
+    const Mesh& mesh = *shown.mesh;
+    if (m_partBoxesOf != shown.mesh)
+    {
+        m_partBoxesOf = shown.mesh;
+        m_partBoxes.assign(mesh.parts.size(), {});
+        for (size_t part = 0; part < mesh.parts.size(); ++part)
+        {
+            bool isEmpty = true;
+            const IndexRange& range = mesh.partRanges[part];
+            for (size_t k = range.first; k < size_t(range.first) + range.count; ++k) grow(m_partBoxes[part], isEmpty, mesh.vertices[mesh.indices[k]].position);
+        }
+    }
+
+    BoundingBox frame{};
+    bool isEmpty = true;
+    for (const auto& beam : assembly.found.beams)
+    {
+        grow(frame, isEmpty, glm::vec3(beam.min));
+        grow(frame, isEmpty, glm::vec3(beam.max));
+    }
+    const auto& beam = assembly.found.beams.front();
+    const float thickness = static_cast<float>(beam.max[(beam.axis + 1) % 3] - beam.min[(beam.axis + 1) % 3]);
+    // The same axes as the file of the printer, in which z is up.
+    const glm::vec3 forward = glm::inverse(glm::mat3(printerToWorld(assembly))) * forwardOf(camera);
+    for (int part = 0; part < static_cast<int>(mesh.parts.size()); ++part)
+    {
+        if (mesh.partRanges[part].count == 0) continue;
+        // Not turned, only moved.
+        const glm::vec3 a(shown.placement * glm::vec4(m_partBoxes[part].min, 1.0f)), b(shown.placement * glm::vec4(m_partBoxes[part].max, 1.0f));
+        // The skirts stay, which are below the openings.
+        if (b.z < frame.min.z + 2.0f * thickness) continue;
+        for (int axis = 0; axis < 3; ++axis)
+            if ((forward[axis] > 0.1f && b[axis] < frame.min[axis] + k_onFrame) || (forward[axis] < -0.1f && a[axis] > frame.max[axis] - k_onFrame))
+                hidden.insert(part);
+    }
+    return hidden;
 }
 
 std::optional<AssemblyGLRender::Hit> AssemblyGLRender::nearest(const glm::vec3& origin, const glm::vec3& direction,
@@ -272,7 +334,7 @@ std::optional<AssemblyGLRender::Hit> AssemblyGLRender::nearest(const glm::vec3& 
         const glm::vec3 from(toMesh * glm::vec4(origin, 1.0f));
         const glm::vec3 along(toMesh * glm::vec4(direction, 0.0f));
         const Mesh& mesh = *file.mesh;
-        for (const IndexRange& range : domain::v1::visibleRanges(mesh, file.hiddenParts))
+        for (const IndexRange& range : domain::v1::visibleRanges(mesh, hiddenParts(*assembly, i, camera)))
         {
             for (size_t k = range.first; k + 3 <= size_t(range.first) + range.count; k += 3)
             {

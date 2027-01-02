@@ -492,13 +492,19 @@ namespace {
         fprintf(out, "\n");
     }
 
-    void printMod(const ports::ComponentMod& mod, FILE* out)
+    void printMod(const ports::ComponentMod& mod, const std::vector<ports::FrameBeam>& beams, FILE* out)
     {
         static const char* const k_confidence[] = { "possible", "likely", "certain" };
         const auto nameOf = [](const std::string& file) { return std::filesystem::u8path(file).filename().u8string(); };
         fprintf(out, "\n%s: %s, %s (%s)\n", mod.kind.c_str(), nameOf(mod.file).c_str(), mod.part.c_str(), k_confidence[static_cast<int>(mod.confidence)]);
         fprintf(out, "   %s %s of %s\n", mod.replaced.empty() ? "on" : "in place of", mod.partBefore.c_str(),
             mod.toolhead.empty() ? "the printer" : nameOf(mod.toolhead).c_str());
+        if (mod.seat)
+        {
+            const auto& beam = beams[mod.placing.beam];
+            fprintf(out, "     suggested: %s, %s, at most %d next to each other\n", beam.name.c_str(), ports::sideName(beam, mod.placing.side),
+                ports::mostOnBeam(beam, mod.versions.front().reach));
+        }
         for (const auto& reason : mod.reasons) fprintf(out, "     + %s\n", reason.c_str());
         for (const auto& doubt : mod.doubts) fprintf(out, "     ? %s\n", doubt.c_str());
         for (const glm::dmat4& p : mod.placements)
@@ -545,9 +551,9 @@ namespace {
         for (size_t i = 0; i < result.combinations.size(); ++i)
             printCombination(result.combinations[i], static_cast<int>(i) + 1, result.lowestNow, out);
         fprintf(out, "\n%zu mod(s)\n", result.mods.size());
-        for (const auto& mod : result.mods) printMod(mod, out);
+        for (const auto& mod : result.mods) printMod(mod, result.beams, out);
         list("Fits on the printer, but no toolhead was found for it:", result.unfinished);
-        list("Nothing was found for:", result.unused);
+        list("Don't know where these go:", result.unused);
         list("Left out, because they are whole printers:", result.printers);
         list("Could not be read:", result.problems);
     }

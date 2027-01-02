@@ -25,7 +25,7 @@ How Pistachio finds out which parts belong together, such as a toolhead and the 
 
 ## What is built
 
-Since 2 January 2027 there is a first version: the service plugin `pistachio_component_resolver` (the name ComponentResolver is **from Dave**), the [assembly view](#in-the-app) that shows what it finds, and a command that prints every combination and [mod](#mods-skirts-top-hats-extruders):
+Since 2 January 2027 there is a first version: the service plugin `pistachio_component_resolver` (the name ComponentResolver is **from Dave**), the [assembly view](#in-the-app) that shows what it finds, and a command that prints every combination and [mod](#mods-skirts-top-hats-extruders-docks):
 
 ```text
 pistachio_cli --resolve <printer.step> [--with <file or folder>]...
@@ -86,9 +86,9 @@ Both take STEP files, and ZIP files with a STEP file in them. Without `--with`, 
 - Mods are only found for the printer itself and for toolheads in the list, and not for what is between them, such as a StealthChanger shuttle.
 - Everything is compared again each time. Only the measuring is saved.
 
-### Mods: skirts, top hats, extruders
+### Mods: skirts, top hats, extruders, docks
 
-**From Dave, 2 January 2027:** "we need to do more mod's like skirts, tophats, extruders". A mod changes some parts of the printer or of a toolhead, and any number of them can be used together. There are two ways to find where one goes. Both use shapes only, and no name of a mod is in the code.
+**From Dave, 2 January 2027:** "we need to do more mod's like skirts, tophats, extruders". A mod changes some parts of the printer or of a toolhead, and any number of them can be used together. There are three ways to find where one goes. They use shapes, and no name of a mod is in the code.
 
 **1. It looks like the part that it replaces.** Most mods are a changed copy of the original part. So the part is turned in the 24 ways that keep its axes straight, and moved to where most of its flat sides are on those of the other part.
 
@@ -103,6 +103,14 @@ Both take STEP files, and ZIP files with a STEP file in them. Without `--with`, 
 - **Front:** a ring that is just as wide and high as the front of the frame. The doors move forward by its thickness.
 - A file often has a ring or a side for each size of printer. Only the one that fits within 1 mm is used, so the size is found too.
 
+**3. It is screwed into the slot of a beam.** **From Dave, 2 January 2027:** he asked why the ModularDock for the StealthChanger does not fit, and "any extrusion could have screw on mods". Such a part replaces nothing, and a slot has no fixed places, so only the user knows where it goes.
+
+- It is found by two or more holes for M5 screws in a line, on a flat side. On a frame of 15 mm beams they are M3 holes. If the edge of the part then lines up with that of the beam it is **likely**, or else **possible**. It is never certain.
+- Pistachio suggests a place: upright like in its file, inside the frame, and not through another beam. The user can choose another beam, the side of it, how many there are and where along it, and can turn it around. On another beam it still points into the printer. Several are spread evenly.
+- **Versions:** `Dock.step` has a dock for each of 9 toolheads, and mounts for 2020 and 1515 beams, all in the same place. Parts of about the same size in the same place are versions of each other, and only one is shown. The one that is called after the toolhead goes first. Projects shorten some names, such as SB for Stealthburner, so there is a small list of those. Without a dock for the toolhead, it is the first one in the file.
+- What would be inside the beam is left out, and so is what does not touch the rest.
+- A file that is made for a beam, and has no place for a rail, is not a toolhead. The dock has parts of toolheads in it, and was first put on a carriage as one.
+
 **Result on the 388 files of the library above,** in the same 10 seconds:
 
 | Goes on | Found |
@@ -116,7 +124,17 @@ Both take STEP files, and ZIP files with a STEP file in them. Without `--with`, 
 - The Tophat, DoorBuffer, front skirt, an extruder mount on the Xol, and a body and board mount on the AntHead were looked at in the app, and are in the right place. The others were not checked one by one.
 - The Voron file was the example while the rules were written. The Trident was not, and needed one more rule: a file with an open door in it does not say where the rest goes.
 
+**With the ModularDock added,** the third way found these for the Voron 2.4. The combinations and the other mods stayed the same:
+
+- The dock with its top mount, under the top front beam, in the version for the toolhead that is shown: six for AntHead next to each other, or four for the Stealthburner or Xol. Also its two crossbar mounts, as separate mods.
+- Its two side brackets, on the two upright beams at the back, facing each other.
+- A dock from MadMax, toolhead board mounts, flag plates for the Z endstop, umbilical mounts and bed plates. They have the right holes, but some of them are made for something else than a beam. That is why most are only **possible**.
+- The docks were looked at in the app, under the top front and the top back beam, for AntHead and Xol, and one side bracket too. The others were not.
+
 **Not found yet:**
+
+- Brackets with only one screw for the beam, or with M3 screws on a 2020 frame.
+- What goes on another mod: the links between the docks, the crossbar that the side brackets hold, and the docks with magnets that users made for the ModularDock.
 
 - Parts that look different from what they replace, such as StealthChanger's rear skirt, new feet, and filters. Those need their screw holes matched, as is done for toolheads.
 - Mods that are only STL files.
@@ -359,6 +377,8 @@ When a repository is updated, only mates whose file changed are checked again. I
 - **The line that is shown** also gives the files that it is made of, the reasons and doubts, how much higher or lower the nozzle is than the toolhead in the printer's file, and which parts may touch the rail or frame.
 - **Mods for the printer** and **Mods for this toolhead** are lists with tickboxes, by kind: skirts, top hats, doors and panels, extruders, hot end mounts and more. Any number can be shown at the same time. Ticking one takes off another that is in the same place. Those for the printer stay when another toolhead is picked, and a mod for a toolhead is only listed with that toolhead.
 - A ticked mod says what it is in place of, and why it should fit. Ticking one for the printer also switches off **Look inside**, which would leave out the front skirts and the doors.
+- **A mod that is screwed to a beam**, such as a tool dock, has **Beam**, **Side**, **How many**, **Move along** and **Turn around** under it. While one is shown, **Look inside** leaves out only the doors and panels on the outside of the frame, so that the mod itself can be seen.
+- **Don't know where these go** lists the files for which nothing was found. That does not mean that they don't fit in real life.
 - **Comes off the printer** lists the parts that the new toolhead replaces. They are hidden, and a tickbox shows each of them again.
 - **Fits, but its toolhead is missing** lists files such as a StealthChanger backplate for a toolhead that is not in the library. **Look again** is for after a repository was added.
 - **Look inside** leaves out everything between the camera and the toolhead, such as the door. **Colors from the CAD files** can be switched off, and then every file has one color of its own.
@@ -386,7 +406,8 @@ The first time takes minutes for the printer, because a whole printer has to be 
 | `ports::IComponentFeatureReader` | **Built.** Holes, pins, flat faces and shape of each nested part. `pistachio_step` fills it from true faces, and another source could do it from triangles |
 | `pistachio_component_resolver` | **Built.** Service plugin with the resolver, so that it also runs from `pistachio_cli` and in tests |
 | `resolver::isWholePrinter()` | **Built**, in the resolver plugin. Tells a printer from a toolhead by the names in its file |
-| `resolver::findMods()`, `lookAlikes()`, `mountOnTop()`, `mountsOnFront()` | **Built**, in the resolver plugin. The [two ways](#mods-skirts-top-hats-extruders) to find a mod |
+| `resolver::findMods()`, `lookAlikes()`, `mountOnTop()`, `mountsOnFront()`, `mountsOnBeam()` | **Built**, in the resolver plugin. The [three ways](#mods-skirts-top-hats-extruders-docks) to find a mod |
+| `ports::placeOnBeam()`, `moveToBeam()` | **Built**, in `BeamPlaces.h`. Where a part is for the beam, side, number and shift that the user chose |
 | `ports::IAssemblyService` | **Built**, in `pistachio_application`. Reads the files in the background, asks the resolver, and has what is shown: the meshes, where they are, and what is hidden |
 | `AssemblyPanel`, `AssemblyGLRender` | **Built**, in `pistachio_application_ui`. The panel and the 3D picture |
 | `adapters::StepArchive` | **Built**, in the core. Finds STEP files in a folder, also in ZIP files, and unpacks them |

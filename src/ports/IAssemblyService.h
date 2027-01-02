@@ -14,6 +14,7 @@
 
 #include <glm/glm.hpp>
 
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
@@ -63,6 +64,7 @@ namespace ports {
         // The combination that is shown, by its place in `found`, or k_asInFile.
         int shown = k_asInFile;
         std::set<int> shownMods;            // by their place in `found`
+        std::map<int, BeamPlacing> placings;   // of all mods that are screwed to a beam
         // The printer, then the files of the combination, then those of the mods. A file
         // can be in here several times, also the printer, for parts of it that a mod moves.
         std::vector<AssemblyFile> files;
@@ -106,6 +108,12 @@ namespace ports {
         virtual bool isModAvailable(int mod) const = 0;
         // Shows a mod or takes it off. Takes off others that are in the same place.
         virtual void setModShown(int mod, bool isShown) = 0;
+
+        // For a mod that is screwed to a beam. Puts it on a beam and a side that there
+        // are, no more often than it fits, and not past the ends.
+        virtual void setModPlacing(int mod, const BeamPlacing& placing) = 0;
+        // What to show of such a mod with the toolhead that is shown.
+        virtual const ComponentVersion* modVersion(int mod) const = 0;
 
         virtual void setPartVisible(int file, int part, bool visible) = 0;
 

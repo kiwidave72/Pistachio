@@ -37,6 +37,7 @@ private:
     void renderCombination(const ports::Assembly& assembly, int index);
     void renderMods(const ports::Assembly& assembly);
     void renderMod(const ports::Assembly& assembly, int index);
+    void renderPlacing(const ports::Assembly& assembly, int index);
     void renderDetails(const ports::Assembly& assembly);
     void renderReplaced(const ports::Assembly& assembly);
     void renderOthers(const ports::Assembly& assembly);
