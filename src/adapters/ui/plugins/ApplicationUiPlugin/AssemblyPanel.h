@@ -3,22 +3,22 @@
 #include "adapters/ui/plugins/ApplicationUiPlugin/ApplicationContext.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/BuildPlateViews.h"
 #include "adapters/ui/plugins/ApplicationUiPlugin/FloatingPanel.h"
+#include "adapters/ui/plugins/ApplicationUiPlugin/WorkspaceActions.h"
 
 #include <imgui.h>
 
 #include <functional>
-#include <optional>
-#include <string>
+#include <utility>
 
 // On the left of the assembly view: which printer it is, and the toolheads and mods
 // that fit on it. Clicking one shows it.
 class AssemblyPanel
 {
 public:
-    // browse asks for a printer file, and openRepositories shows where to add them.
-    AssemblyPanel(ApplicationContext& ctx, BuildPlateViews& views, IGuiHost& host,
-        std::function<std::optional<std::string>()> browse, std::function<void()> openRepositories)
-        : m_ctx(ctx), m_views(views), m_browse(std::move(browse)), m_openRepositories(std::move(openRepositories))
+    // openRepositories shows where to add them.
+    AssemblyPanel(ApplicationContext& ctx, BuildPlateViews& views, WorkspaceActions& actions, IGuiHost& host,
+        std::function<void()> openRepositories)
+        : m_ctx(ctx), m_views(views), m_actions(actions), m_openRepositories(std::move(openRepositories))
         , m_panel(host, "Assembly", "Hide this panel. Get it back with Views > Assembly Panel", 340.0f, true) {}
 
     bool isOpen() const { return m_panel.isOpen(); }
@@ -29,6 +29,7 @@ public:
     void render(ImVec2 topLeft, float maxWidth, float height);
 
 private:
+    void renderFile(const ports::Assembly& assembly);
     void renderPrinter(const ports::Assembly& assembly);
     void renderChoosePrinter(const ports::Assembly& assembly);
     void renderWork(const ports::Assembly& assembly);
@@ -45,7 +46,7 @@ private:
 
     ApplicationContext& m_ctx;
     BuildPlateViews& m_views;
-    std::function<std::optional<std::string>()> m_browse;
+    WorkspaceActions& m_actions;
     std::function<void()> m_openRepositories;
     FloatingPanel m_panel;
     bool m_isChoosing = false;   // another printer than the one that is open

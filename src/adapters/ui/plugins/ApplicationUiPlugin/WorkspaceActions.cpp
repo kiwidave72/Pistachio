@@ -70,6 +70,17 @@ namespace {
 
 }
 
+namespace {
+
+    const std::pair<std::wstring, std::wstring> k_assemblyFiles{ L"Assembly Files (*.assembly.json)", L"*.assembly.json" };
+
+    bool isAssemblyFile(const std::filesystem::path& path)
+    {
+        return path.extension() == ".json" && path.stem().extension() == ".assembly";
+    }
+
+}
+
 void WorkspaceActions::newWorkspace()
 {
     m_openingLater.clear();
@@ -120,6 +131,12 @@ bool WorkspaceActions::viewsReady() const
 bool WorkspaceActions::openWorkspace(const std::filesystem::path& filePath)
 {
     if (!viewsReady()) return false;
+    if (isAssemblyFile(filePath))
+    {
+        // The dialog for workspaces lists them too.
+        openAssembly(filePath);
+        return true;
+    }
     m_openingLater.clear();   // the last one that is opened counts
 
     const std::vector<std::string> outdated = m_ctx.workspaces()->withOutdatedCopy(filePath);
@@ -418,6 +435,43 @@ std::optional<std::string> WorkspaceActions::browsePrinter()
         { { L"STEP files, also in a ZIP file", L"*.step;*.stp;*.zip" } }, glfwGetWin32Window(m_window));
     if (!file) return std::nullopt;
     return std::filesystem::path(*file).u8string();
+}
+
+void WorkspaceActions::openAssemblyDialog()
+{
+    if (!viewsReady()) return;
+    const auto file = core::showOpenFileDialog(L"Open Assembly", { k_assemblyFiles, { L"All JSON Files (*.json)", L"*.json" } }, glfwGetWin32Window(m_window));
+    if (file) openAssembly(std::filesystem::path(*file));
+}
+
+void WorkspaceActions::openAssembly(const std::filesystem::path& filePath)
+{
+    // First, or the view starts with the printer of last time.
+    m_ctx.assembly()->openSaved(filePath.u8string());
+    m_views.showAssembly();
+}
+
+void WorkspaceActions::saveAssembly(bool isInNewFile)
+{
+    const std::string known = m_ctx.assembly()->assembly().savedFile;
+    if (!known.empty() && !isInNewFile)
+    {
+        m_ctx.assembly()->save(known);
+        return;
+    }
+    const auto file = core::showSaveFileDialog(L"Save Assembly", { k_assemblyFiles }, L"assembly.json", glfwGetWin32Window(m_window));
+    if (!file) return;
+    std::filesystem::path path(*file);
+    // The dialog may only add the last part of the extension. It asked about
+    // replacing the file under the name without it, so never replace another one.
+    std::error_code error;
+    if (!isAssemblyFile(path) && !std::filesystem::exists(path, error))
+    {
+        std::filesystem::path full = path;
+        full.replace_extension(".assembly.json");
+        if (!std::filesystem::exists(full, error)) path = full;
+    }
+    m_ctx.assembly()->save(path.u8string());
 }
 
 void WorkspaceActions::populateRecentMenu(ports::MenuContribution& menu)

@@ -60,6 +60,9 @@ namespace ports {
 
         bool hasFound = false;   // then `found` is valid
         ComponentResolveResult found;
+        // The JSON file that it was opened from or saved to, UTF-8, or empty.
+        std::string savedFile;
+        bool isOnlySaved = false;   // `found` has only what is in that file, not what else would fit
 
         // The combination that is shown, by its place in `found`, or k_asInFile.
         int shown = k_asInFile;
@@ -89,6 +92,14 @@ namespace ports {
         // A STEP file, or a ZIP file with one in it, UTF-8. Shows it as soon as it is
         // read, and then looks for everything in the library that fits on it.
         virtual void openPrinter(const std::string& path) = 0;
+
+        // An assembly that was saved. Shows it as soon as its files are read, and does not
+        // look for what else fits. What can't be found is left out, and
+        // Assembly::problem tells what.
+        virtual void openSaved(const std::string& path) = 0;
+        // Saves what is shown, with the parts that the user has hidden. Returns false if
+        // that did not work, and then Assembly::problem tells why. UTF-8.
+        virtual bool save(const std::string& path) = 0;
 
         // Whether to look for toolheads in a repository. Remembered. If toolheads were
         // found or are being looked for, it looks again. What was read is kept.
