@@ -51,6 +51,7 @@ TaskBuilder& TaskBuilder::showSubSteps(bool v) { group_.showSubSteps = v; return
 TaskBuilder& TaskBuilder::showProgressBar(bool v) { group_.showProgressBar = v; return *this; }
 TaskBuilder& TaskBuilder::showTimeElapsed(bool v) { group_.showTimeElapsed = v; return *this; }
 TaskBuilder& TaskBuilder::showTimeEstimate(bool v) { group_.showTimeEstimate = v; return *this; }
+TaskBuilder& TaskBuilder::showInList(bool v) { group_.showInList = v; return *this; }
 
 TaskBuilder& TaskBuilder::step(
     const std::string& label,

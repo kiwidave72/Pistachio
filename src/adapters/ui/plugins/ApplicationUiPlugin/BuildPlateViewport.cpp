@@ -44,13 +44,25 @@ void BuildPlateViewport::renderView(bool inputEnabled)
     // blocked by an active item, because a part dragged from the panel is one.
     const bool viewHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
 
+    // The assembly panel is not over the view but beside it, and its details are under it.
+    const ImVec2 windowTopLeft = viewportTopLeft, windowSize = avail;
+    const float assemblyMaxWidth = avail.x * 0.64f;
+    if (isAssembly)
+    {
+        const float wallWidth = m_assembly.coveredWidth(assemblyMaxWidth, avail.y);
+        viewportTopLeft.x += wallWidth;
+        avail.x -= wallWidth;
+        avail.y -= wallWidth > 0.0f ? m_assembly.detailsHeight(avail.y) : 0.0f;
+        ImGui::SetCursorScreenPos(viewportTopLeft);
+    }
+
     uint32_t w = (uint32_t)avail.x, h = (uint32_t)avail.y;
     // The profile panel goes beside the parts panel, and the plates and the
     // overlays on the left go beside both. Together they leave room for the
     // plates.
-    const float panelMaxWidth = avail.x * (!isAssembly && m_profile.isOpen() && m_parts.isOpen() ? 0.36f : 0.6f);
+    const float panelMaxWidth = avail.x * (m_profile.isOpen() && m_parts.isOpen() ? 0.36f : 0.6f);
     const float partsWidth = m_parts.coveredWidth(panelMaxWidth, avail.y);
-    const float panelWidth = isAssembly ? m_assembly.coveredWidth(panelMaxWidth, avail.y)
+    const float panelWidth = isAssembly ? 0.0f
         : partsWidth + m_profile.coveredWidth(panelMaxWidth, avail.y);
     const ImVec2 besidePanel(viewportTopLeft.x + panelWidth, viewportTopLeft.y);
     const ImVec2 besideSize(avail.x - panelWidth, avail.y);
@@ -135,7 +147,8 @@ void BuildPlateViewport::renderView(bool inputEnabled)
 
     if (isAssembly)
     {
-        m_assembly.render(viewportTopLeft, panelMaxWidth, avail.y);
+        m_assembly.render(windowTopLeft, assemblyMaxWidth, windowSize.y, ImVec2(viewportTopLeft.x, viewportTopLeft.y + avail.y),
+            ImVec2(avail.x, windowSize.y - avail.y));
         renderAssemblyMessage(besidePanel, besideSize);
     }
     else
@@ -365,6 +378,27 @@ ImVec2 BuildPlateViewport::renderViewSwitcher(ImVec2 viewportTopLeft, ImVec2 ava
             m_views.toggle();
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip(showingAll ? "Show only the current build plate" : "Show all build plates");
+    }
+    else if (m_views.isAssemblyActive() && !m_ctx.assembly()->assembly().files.empty())
+    {
+        const char* part = "This part";
+        const char* whole = "Whole printer";
+        const bool isWhole = m_views.isWholeAssemblyShown();
+        x = middle - (widthOf(part) + between + widthOf(whole)) * 0.5f;
+        for (const bool isForWhole : { false, true })
+        {
+            const char* label = isForWhole ? whole : part;
+            ImGui::SetCursorScreenPos(ImVec2(x, bottom + gap));
+            x += widthOf(label) + between;
+            const bool isActive = isForWhole == isWhole;
+            if (isActive) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+            const bool clicked = ImGui::Button(label, ImVec2(widthOf(label), height));
+            if (isActive) ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip(isForWhole ? "Zoom out" : "Zoom in on the toolhead or mod that you picked last");
+            if (clicked && isForWhole) m_views.showWholeAssembly();
+            else if (clicked) m_views.showAssemblyPart(m_views.assemblyPart());
+        }
+        bottom += gap + height;
     }
     ImGui::PopID();
     ImGui::PopStyleVar();

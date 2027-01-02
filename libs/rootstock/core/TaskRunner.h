@@ -110,6 +110,7 @@ struct TaskGroup
     bool                    showProgressBar = true;
     bool                    showTimeElapsed = true;
     bool                    showTimeEstimate = true;
+    bool                    showInList = true;  // false if it is shown somewhere else
 
     std::vector<TaskStep>   steps;
 
@@ -137,6 +138,7 @@ struct TaskGroup
         , showProgressBar(o.showProgressBar)
         , showTimeElapsed(o.showTimeElapsed)
         , showTimeEstimate(o.showTimeEstimate)
+        , showInList(o.showInList)
         , steps(std::move(o.steps))
         , onCompleted(std::move(o.onCompleted))
         , startTime(o.startTime)
@@ -158,6 +160,7 @@ struct TaskGroup
             showProgressBar = o.showProgressBar;
             showTimeElapsed = o.showTimeElapsed;
             showTimeEstimate = o.showTimeEstimate;
+            showInList = o.showInList;
             steps = std::move(o.steps);
             onCompleted = std::move(o.onCompleted);
             startTime = o.startTime;
@@ -212,6 +215,7 @@ public:
     TaskBuilder& showProgressBar(bool v = true);
     TaskBuilder& showTimeElapsed(bool v = true);
     TaskBuilder& showTimeEstimate(bool v = true);
+    TaskBuilder& showInList(bool v = true);
 
     // Add a step
     TaskBuilder& step(
