@@ -34,6 +34,16 @@ namespace {
         return text;
     }
 
+    // For files with a saved copy from another version, see withOutdatedCopy().
+    std::string regenerating(const std::vector<std::string>& paths)
+    {
+        std::vector<std::string> names;
+        for (const std::string& path : paths) names.push_back(std::filesystem::path(path).filename().u8string());
+        return "The cache needs regenerating, because it is from another version of Pistachio:" + listed(names)
+            + "\nReading the STEP " + (paths.size() == 1 ? "file" : "files")
+            + " again now. This is only needed once, and can take minutes for a big file.";
+    }
+
     // One line for each thing worth knowing, or empty.
     std::string describe(const ports::ArrangeResult& result)
     {
@@ -62,6 +72,7 @@ namespace {
 
 void WorkspaceActions::newWorkspace()
 {
+    m_openingLater.clear();
     dismissNotice();
     m_ctx.history()->execute(*m_ctx.workspace, "New Workspace",
         [this]() { m_ctx.workspaces()->createNew(*m_ctx.workspace); });
@@ -109,7 +120,32 @@ bool WorkspaceActions::viewsReady() const
 bool WorkspaceActions::openWorkspace(const std::filesystem::path& filePath)
 {
     if (!viewsReady()) return false;
+    m_openingLater.clear();   // the last one that is opened counts
 
+    const std::vector<std::string> outdated = m_ctx.workspaces()->withOutdatedCopy(filePath);
+    auto* taskRunner = m_ctx.app.services().resolve<TaskRunner>();
+    if (outdated.empty() || !taskRunner) return openWorkspaceNow(filePath);
+
+    m_openingLater = filePath;
+    showNotice(regenerating(outdated));
+    taskRunner->group("Part files")
+        .sequential()
+        .step("Regenerating the cache", [workspaces = m_ctx.workspaces(), outdated](std::shared_ptr<TaskProgress>)
+            {
+                workspaces->readParts(outdated);
+            })
+        .completed([this, filePath](bool)
+            {
+                if (m_openingLater != filePath) return;
+                m_openingLater.clear();
+                if (!openWorkspaceNow(filePath)) showNotice("Could not load " + filePath.filename().u8string());
+            })
+        .submit();
+    return true;
+}
+
+bool WorkspaceActions::openWorkspaceNow(const std::filesystem::path& filePath)
+{
     bool loaded = false;
     m_ctx.history()->execute(*m_ctx.workspace, "Load Workspace", [this, &filePath, &loaded]()
         {
@@ -175,8 +211,11 @@ void WorkspaceActions::whenRead(const std::vector<std::string>& paths,
     }
 
     dismissNotice();
+    const std::vector<std::string> outdated = m_ctx.workspaces()->withOutdatedCopy(slowPaths);
+    if (!outdated.empty()) showNotice(regenerating(outdated));
     auto unreadable = std::make_shared<std::vector<ports::UnreadableFile>>();
-    const std::string label = slowPaths.size() == 1
+    const std::string label = !outdated.empty() ? "Regenerating the cache"
+        : slowPaths.size() == 1
         ? "Reading " + std::filesystem::path(slowPaths.front()).filename().u8string()
         : "Reading " + std::to_string(slowPaths.size()) + " files";
     taskRunner->group("Part files")
@@ -187,6 +226,7 @@ void WorkspaceActions::whenRead(const std::vector<std::string>& paths,
             })
         .completed([this, paths, unreadable, add](bool)
             {
+                dismissNotice();
                 std::vector<std::string> readable;
                 std::copy_if(paths.begin(), paths.end(), std::back_inserter(readable), [&](const std::string& path)
                     {

@@ -91,6 +91,15 @@ namespace ports {
         // Returns the files that can't be read. addParts() would try them again.
         virtual std::vector<UnreadableFile> readParts(const std::vector<std::string>& paths) = 0;
 
+        // Which of these files have a saved copy that is from another version of Pistachio,
+        // so that it has to be made again. Reading such a file does that, and takes as
+        // long as the first time. To tell the user beforehand.
+        virtual std::vector<std::string> withOutdatedCopy(const std::vector<std::string>& paths) = 0;
+
+        // The same for the files of the parts in a saved workspace. Empty if it can't be
+        // read, load() then says so.
+        virtual std::vector<std::string> withOutdatedCopy(const std::filesystem::path& workspaceFile) = 0;
+
         // Adds the parts in these STL, STEP or 3MF files, as many of each as the file name
         // asks for (_x2), and arranges the plate as arrange() does. The files
         // do not have to be in the STL library: a part from elsewhere keeps the

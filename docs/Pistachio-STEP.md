@@ -40,6 +40,7 @@ The first time a STEP file is opened, Pistachio saves the finished triangles, co
 
 - **Where:** `%LOCALAPPDATA%\Pistachio\StepCache`, one file for each STEP file. Every copy can be deleted at any time, and the STEP file is then read again.
 - **When a copy is used:** its name is the hash of the STEP file, so a changed file never gets an old copy, and a file that was moved or renamed keeps its copy. It also has to come from the same version of the reader. A damaged copy is ignored and made again.
+- **After an update** of Pistachio or OpenCASCADE, a copy from the earlier version is not used. **From Dave:** the app tells the user that the cache needs regenerating. It then reads the STEP file once more in the background and replaces the copy, without asking. A big file takes as long as the first time. A workspace with such files opens when that is done.
 - **Size:** 36 bytes for each triangle, about 125 MB for the whole Voron assembly. Above 5 GB in total, the copies that were not used for longest are deleted.
 - **Switching it off:** Settings, Editor > Optimizations, **Keep opened STEP files ready**. Do this to debug the reader, because a breakpoint in `StepReader` is not reached for a file that has a copy.
 - **After a change to the reader** that gives other triangles, colors, names or another order of parts, add 1 to `k_version` in `StepReader.cpp`. Hidden nested parts are saved by their place in that order.
